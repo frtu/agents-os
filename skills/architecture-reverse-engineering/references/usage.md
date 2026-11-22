@@ -1,8 +1,9 @@
 # architecture-reverse-engineering — usage reference (humans & AI agents)
 
-Two read-only scripts behind one entry point:
+Three read-only scripts behind one entry point:
 
 - **`scan`** collects the evidence: which files exist, which external touchpoints the code and config show, and the runtime specs.
+- **`out`** says where the document goes: `./vault/raw/components/architecture-{project-name}.md` when `./vault/raw/` exists in the current directory, otherwise `{repo}/docs/architecture-{project-name}.md`. The project name is the repo folder's name.
 - **`check`** is the gate on the document the agent (or you) wrote from `references/templates/component-diagram.md`.
 
 Drawing the diagram is judgement and is not scripted. Humans read [Quick start](#quick-start) and [Options](#options); agents read [Agent contract](#agent-contract).
@@ -15,11 +16,12 @@ S=<skills-dir>/architecture-reverse-engineering/scripts
 $S/architecture-reverse-engineering.sh scan ~/code/orders-service              # readable report
 $S/architecture-reverse-engineering.sh scan ~/code/orders-service --json       # for agents / jq
 $S/architecture-reverse-engineering.sh scan . --bucket middleware --tier confident
-$S/architecture-reverse-engineering.sh check docs/architecture/component-diagram.md --repo .
+$S/architecture-reverse-engineering.sh out ~/code/orders-service --json        # where the doc goes
+$S/architecture-reverse-engineering.sh check docs/architecture-orders-service.md --repo .
 $S/architecture-reverse-engineering.sh --test                                   # unit tests
 ```
 
-Stdlib-only Python 3.9+: no venv, nothing to install. Nothing is ever written: `scan` prints to stdout, `check` only reads.
+Stdlib-only Python 3.9+: no venv, nothing to install. Nothing is ever written: `scan` and `out` print to stdout, `check` only reads.
 
 ## Options
 
@@ -35,6 +37,13 @@ Stdlib-only Python 3.9+: no venv, nothing to install. Nothing is ever written: `
 | `--signals-local FILE` | see below | Local overlay merged on top of the signals |
 | `--no-local` | off | Ignore any local overlay |
 | `-q`, `--quiet` | off | Summary line only (text mode) |
+
+### `out <repo>`
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `--cwd DIR` | `.` | Folder that may contain `vault/raw/` |
+| `--json` | off | JSON result on stdout |
 
 ### `check <doc.md>`
 
@@ -108,10 +117,22 @@ Merge rule: lists are appended, categories merged by name (a new category needs 
 - `tier`: `confident` = evidence; `flag` = a lead to judge (see `references/classification.md`).
 - Exit codes: `0` scan done (even with no hits), `1` repo is not a directory or the signals/overlay file is missing or invalid, `2` bad arguments.
 
+### `out --json`
+
+```json
+{"project": "orders-service", "repo": "/abs/orders-service",
+ "doc": "/abs/orders-service/docs/architecture-orders-service.md",
+ "location": "project", "exists": false, "legacy": null}
+```
+
+- `location`: `vault` (`{cwd}/vault/raw/` exists → `{cwd}/vault/raw/components/architecture-{project}.md`) or `project` (`{repo}/docs/architecture-{project}.md`). The writer creates the parent folder.
+- `exists`: the doc is already there (refresh it). `legacy`: path of an older `{repo}/docs/architecture/component-diagram.md`, or `null`.
+- Exit codes: `0` resolved, `2` bad arguments or the repo is not a directory.
+
 ### `check --json`
 
 ```json
-{"doc": "docs/architecture/component-diagram.md", "ok": false,
+{"doc": "docs/architecture-orders-service.md", "ok": false,
  "findings": [{"code": "UNQUOTED_CHARS", "line": 14, "message": "label of api has brackets; wrap it in double quotes"}]}
 ```
 

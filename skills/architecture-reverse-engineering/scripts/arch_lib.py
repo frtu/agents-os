@@ -11,6 +11,7 @@ Groups:
   Scanning    redact, scan_text, is_noise, extract_specs
   Documents   template_headings, doc_headings, mermaid_blocks, cited_paths
   Mermaid     lint_mermaid
+  Output      project_name, output_path, LEGACY_OUTPUT
 """
 
 from __future__ import annotations
@@ -512,3 +513,33 @@ def lint_mermaid(text: str, first_line: int = 1) -> list[Finding]:
         if name not in class_defs:
             findings.append(Finding("UNKNOWN_CLASS", lineno, f"classDef {name!r} is not defined"))
     return findings
+
+
+# --------------------------------------------------------------------------- #
+# Output
+# --------------------------------------------------------------------------- #
+
+VAULT_RAW = Path("vault") / "raw"
+LEGACY_OUTPUT = Path("docs") / "architecture" / "component-diagram.md"
+
+
+def project_name(repo: Path | str) -> str:
+    """Return the repo folder's name: `~/code/orders-service/` -> `orders-service`."""
+    name = Path(repo).expanduser().resolve().name
+    if not name:
+        raise ValueError(f"cannot derive a project name from {str(repo)!r}")
+    return name
+
+
+def output_path(repo: Path | str, cwd: Path | str) -> tuple[Path, str]:
+    """Return (doc, location) for the generated document.
+
+    `{cwd}/vault/raw/` exists -> (`{cwd}/vault/raw/components/architecture-{name}.md`, "vault")
+    otherwise                -> (`{repo}/docs/architecture-{name}.md`, "project")
+    """
+    repo = Path(repo).expanduser().resolve()
+    file_name = f"architecture-{project_name(repo)}.md"
+    raw = Path(cwd).expanduser().resolve() / VAULT_RAW
+    if raw.is_dir():
+        return raw / "components" / file_name, "vault"
+    return repo / "docs" / file_name, "project"

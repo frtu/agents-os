@@ -1,6 +1,6 @@
 # Template — component diagram
 
-**Use for:** the one document the skill writes, `{repo}/docs/architecture/component-diagram.md`. Agent-filled.
+**Use for:** the one document the skill writes, at the path `out` resolves (`./vault/raw/components/architecture-{project-name}.md` or `{repo}/docs/architecture-{project-name}.md`). Agent-filled.
 **Pairs with:** the scan report from `scripts/scan_repo.py` (evidence), [`../classification.md`](../classification.md) (how to bucket and infer), and `architecture-diagram/references/mermaid-patterns.md` (Mermaid syntax).
 
 Edit this file to change the output: headings, section order, table columns, diagram conventions. `scripts/check_diagram.py` reads the `##` headings of the skeleton below and requires each of them in the generated doc, so a heading you add, rename or remove here changes the gate too, with no code change.

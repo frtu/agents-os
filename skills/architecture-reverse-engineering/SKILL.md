@@ -7,15 +7,17 @@ description: >
   search), runtime specs (language, framework, base image, key libs) and
   components inferred from clues, each citing the files that prove it. A
   read-only script scans the repo for evidence; the agent classifies, draws the
-  Mermaid diagram from a template, and a gate script checks it. Writes
-  {repo}/docs/architecture/component-diagram.md. Use when the user says "build
+  Mermaid diagram from a template, and a gate script checks it. Takes an
+  optional target project folder (the folder name is the project name) and
+  writes ./vault/raw/components/architecture-{project-name}.md when ./vault/raw/
+  exists, otherwise {repo}/docs/architecture-{project-name}.md. Use when the user says "build
   the architecture diagram for this repo", "reverse-engineer the architecture",
   "component diagram of this service", "map the dependencies of this service",
   "what does this service talk to", or is onboarding onto an unknown codebase.
   To draw a diagram from a description, or convert an image/ASCII diagram, use
   /architecture-diagram instead.
 allowed-tools: Bash(*architecture-reverse-engineering/scripts/architecture-reverse-engineering.sh*) Read Glob Grep Write
-version: 0.2.0
+version: 0.3.0
 ---
 
 # Architecture Reverse Engineering
@@ -28,7 +30,7 @@ The scripts collect evidence and check the result; the agent does the judgement 
 
 | File | Load when |
 | --- | --- |
-| `scripts/architecture-reverse-engineering.sh` | Always: the single entry point (`scan`, `check`, `--test`). Stdlib Python, nothing to install |
+| `scripts/architecture-reverse-engineering.sh` | Always: the single entry point (`scan`, `out`, `check`, `--test`). Stdlib Python, nothing to install |
 | `references/classification.md` | Step 3: how to turn scan hits into components, layers, auth and confidence |
 | `references/templates/component-diagram.md` | Step 4: the output skeleton and per-section guidance. Read it before writing |
 | `architecture-diagram/references/mermaid-patterns.md` | Step 4, only if you need Mermaid syntax help (owned by `/architecture-diagram`, which must be linked) |
@@ -41,13 +43,26 @@ Don't read the Python sources to run the skill: `--help` and `references/usage.m
 
 | Template | Use when |
 | --- | --- |
-| `references/templates/component-diagram.md` | Always: the one document this skill writes, at `{repo}/docs/architecture/component-diagram.md` (create `docs/architecture/` if missing) |
+| `references/templates/component-diagram.md` | Always: the one document this skill writes, at the path `out` resolves (below) |
+
+| Location | When | Document |
+| --- | --- | --- |
+| `vault` | `./vault/raw/` exists in the current directory | `./vault/raw/components/architecture-{project-name}.md` |
+| `project` | otherwise (default) | `{repo}/docs/architecture-{project-name}.md` |
+
+The project name is the repo folder's name. Create the parent folder (`components/` or `docs/`) if missing.
 
 The template owns the sections, the diagram conventions and the self-review. To change the format, edit the template; `check` follows it.
 
 ## Process
 
-1. **Resolve the repo.** Default: the current working directory's repo root. Ask once only if it's ambiguous (a monorepo with several services: which one?). If the output file already exists, read it: you are refreshing it, keep any hand-written notes the user wants kept.
+1. **Resolve the repo and the output.** The repo is the target project folder the user gave; default: the current working directory's repo root. Ask once only if it's ambiguous (a monorepo with several services: which one?). Then, from the current directory:
+
+   ```bash
+   <skills-dir>/architecture-reverse-engineering/scripts/architecture-reverse-engineering.sh out "<repo>" --json
+   ```
+
+   Use `doc` as the output path in steps 4–5 and 7. If `exists` is true, read it: you are refreshing it, keep any hand-written notes the user wants kept. If `legacy` is set, read that older `docs/architecture/component-diagram.md` as the previous version and tell the user it can be removed (don't delete it yourself). Exit `2`: the repo path is wrong; ask for it.
 
 2. **Scan for evidence.**
 
@@ -61,12 +76,12 @@ The template owns the sections, the diagram conventions and the self-review. To 
 
 3. **Classify and infer.** Load `references/classification.md`. Merge hits into components, decide direction (upstream / downstream), owned vs shared, auth per edge, and confidence. Open the cited lines to confirm; `flag` hits are leads, not evidence. Then do the **manual sweep** it describes (package tree + main config): the scan only knows its patterns.
 
-4. **Write the document.** Read `references/templates/component-diagram.md` and fill it. Every component cites at least one repo-relative path in backticks. Inferred components are ⚠, styled `inferred`, and listed with clue + confidence. No secret values.
+4. **Write the document** to `doc` (create its folder if missing). Read `references/templates/component-diagram.md` and fill it. Every component cites at least one repo-relative path in backticks. Inferred components are ⚠, styled `inferred`, and listed with clue + confidence. No secret values.
 
 5. **Gate.**
 
    ```bash
-   <skills-dir>/architecture-reverse-engineering/scripts/architecture-reverse-engineering.sh check "<repo>/docs/architecture/component-diagram.md" --repo "<repo>" --json
+   <skills-dir>/architecture-reverse-engineering/scripts/architecture-reverse-engineering.sh check "<doc>" --repo "<repo>" --json
    ```
 
    Exit `1`: fix every finding (`references/usage.md` → *Agent contract* lists the fix per code) and re-run until exit `0`. Exit `2`: the doc or repo path is wrong.
@@ -83,11 +98,11 @@ The template owns the sections, the diagram conventions and the self-review. To 
 
    Then re-run the scan to confirm the new entry matches, run `--test` if you changed the shipped file, and tell the user one line per entry.
 
-7. **Report.** Give the user the file path, the component count by layer, the ⚠ inferred components with their confidence, and any open question that would raise a confidence (a repo to check, an owner to ask). Don't paste the whole document.
+7. **Report.** Give the user the file path and its location (`vault` or `project`), the component count by layer, the ⚠ inferred components with their confidence, and any open question that would raise a confidence (a repo to check, an owner to ask). Don't paste the whole document.
 
 ## Rules
 
-- **Read-only on the repo**, except for the one output file. Scripts never write.
+- **Read-only on the repo**, except for the one output file (none in `vault` mode). Scripts never write.
 - **Evidence or ⚠.** No component without a cited file; no guess without the ⚠ mark and a confidence.
 - **Secrets stay out.** The scan skips `.env` and key files and redacts secret values; when you open files yourself, name keys and mechanisms, never values.
 - **Generic skill, specific overlay.** Organisation-specific names go in the local overlay, never in `config/signals.json`, the template or this file.
