@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for pdf_to_md.py — the orchestrator's decisions (run: ./transcribe-pdf.sh --test)."""
+"""Unit tests for transcribe_to_md.py — the orchestrator's decisions (run: ./transcribe-document.sh --test)."""
 
 import io
 import json
@@ -9,8 +9,9 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+import image_lib as img
 import pdf_lib as lib
-import pdf_to_md as orch
+import transcribe_to_md as orch
 from test_pdf_lib import make_pdf
 
 
@@ -42,8 +43,8 @@ class TestDiscovery(OrchestratorCase):
         (self.dir / ".hidden").mkdir()
         make_pdf(self.dir / ".hidden" / "c.pdf", ["C"])
         (self.dir / "notes.txt").write_text("x")
-        self.assertEqual([p.name for p in orch.discover_pdfs([str(self.dir)], False)], ["a.pdf"])
-        self.assertEqual(sorted(p.name for p in orch.discover_pdfs([str(self.dir)], True)),
+        self.assertEqual([p.name for p in orch.discover_sources([str(self.dir)], False)], ["a.pdf"])
+        self.assertEqual(sorted(p.name for p in orch.discover_sources([str(self.dir)], True)),
                          ["a.pdf", "b.PDF"])
 
 
@@ -95,7 +96,7 @@ class TestDecisions(OrchestratorCase):
 
     def test_password_from_env(self):
         pdf = make_pdf(self.dir / "l.pdf", ["Locked text"], user_pwd="pw")
-        with mock.patch.dict("os.environ", {"TRANSCRIBE_PDF_PASSWORD": "pw"}):
+        with mock.patch.dict("os.environ", {"TRANSCRIBE_DOCUMENT_PASSWORD": "pw"}):
             code, rep = self.report([str(pdf), "--ocr", "never"])
         self.assertEqual(rep["results"][0]["status"], "written")
 
@@ -104,7 +105,7 @@ class TestDecisions(OrchestratorCase):
         bad.write_bytes(b"not a pdf")
         make_pdf(self.dir / "good.pdf", ["Good text content"])
         code, rep = self.report([str(self.dir), "--ocr", "never"])
-        st = {Path(r["pdf"]).name: r["status"] for r in rep["results"]}
+        st = {Path(r["source"]).name: r["status"] for r in rep["results"]}
         self.assertEqual(st, {"bad.pdf": "error", "good.pdf": "written"})
         self.assertEqual(code, 2)
 
@@ -115,7 +116,7 @@ class TestCli(OrchestratorCase):
         with redirect_stdout(out), self.assertRaises(SystemExit) as cm:
             orch.parse_args(["--help"])
         self.assertEqual(cm.exception.code, 0)
-        self.assertIn("transcribe-pdf.sh", out.getvalue())
+        self.assertIn("transcribe-document.sh", out.getvalue())
         self.assertIn("Exit code", out.getvalue())
         self.assertIn("invalid-input", out.getvalue())
 
@@ -129,9 +130,9 @@ class TestCli(OrchestratorCase):
         make_pdf(self.dir / "a.pdf", ["A text content here"])
         code, rep = self.report([str(self.dir / "missing.pdf"), str(self.dir / "notes.txt"),
                                  str(self.dir / "a.pdf"), "--ocr", "never"])
-        st = {Path(r["pdf"]).name: (r["status"], r.get("error")) for r in rep["results"]}
+        st = {Path(r["source"]).name: (r["status"], r.get("error")) for r in rep["results"]}
         self.assertEqual(st["missing.pdf"], ("invalid-input", "not found"))
-        self.assertEqual(st["notes.txt"], ("invalid-input", "not a PDF or directory"))
+        self.assertEqual(st["notes.txt"], ("invalid-input", "not a PDF, image or directory"))
         self.assertEqual(st["a.pdf"][0], "written")
         self.assertEqual(code, 1)
 
@@ -190,6 +191,79 @@ class TestOcrPolicy(OrchestratorCase):
             code, rep = self.report([str(pdf)])
         self.assertEqual(code, 0)
         self.assertTrue(any("OCR failed" in n for n in rep["results"][0]["notes"]))
+
+
+class TestImages(OrchestratorCase):
+    """Images go through OCR only; the backend is mocked (real OCR: test_image_lib)."""
+
+    def image(self, name: str) -> Path:
+        p = self.dir / name
+        p.write_bytes(b"fake image bytes " + name.encode())
+        return p
+
+    def test_discovers_images_by_extension_case_insensitive(self):
+        for n in ("a.png", "b.JPG", "c.heic", "d.HEIF", "e.tiff", "f.webp"):
+            self.image(n)
+        (self.dir / "g.svg").write_text("<svg/>")
+        names = [p.name for p in orch.discover_sources([str(self.dir)], False)]
+        self.assertEqual(names, ["a.png", "b.JPG", "c.heic", "d.HEIF", "e.tiff", "f.webp"])
+
+    def test_image_is_ocred_into_md_next_to_it(self):
+        src = self.image("Receipt.HEIC")
+        with mock.patch.object(img, "ocr_backend", return_value="vision"), \
+             mock.patch.object(img, "ocr_image", return_value="TOTAL  42.00\n") as ocr:
+            code, rep = self.report([str(src)])
+        self.assertEqual(code, 0)
+        self.assertEqual(ocr.call_args.args[0], src.resolve())
+        r = rep["results"][0]
+        self.assertEqual((r["status"], r["pages"], r["methods"]), ("written", 1, "ocr-vision"))
+        md = (self.dir / "Receipt.md").read_text()
+        self.assertIn('source: "Receipt.HEIC"', md)
+        self.assertIn('source_type: "image"', md)
+        self.assertIn("TOTAL  42.00", md)
+        with mock.patch.object(img, "ocr_image") as ocr:
+            _, rep = self.report([str(src)])
+        ocr.assert_not_called()
+        self.assertEqual(rep["results"][0]["status"], "skipped-up-to-date")
+
+    def test_image_with_ocr_never_or_no_backend_is_written_empty(self):
+        src = self.image("a.png")
+        with mock.patch.object(img, "ocr_image") as ocr:
+            _, rep = self.report([str(src), "--ocr", "never"])
+        ocr.assert_not_called()
+        self.assertEqual(rep["results"][0]["status"], "written-empty")
+        self.assertTrue(any("--ocr never" in n for n in rep["results"][0]["notes"]))
+        with mock.patch.object(img, "ocr_backend", return_value=None):
+            _, rep = self.report([str(src), "--force"])
+        self.assertIn("OCR needed but no backend available", rep["results"][0]["notes"])
+
+    def test_image_ocr_failure_is_noted_not_fatal(self):
+        src = self.image("a.jpg")
+        with mock.patch.object(img, "ocr_backend", return_value="vision"), \
+             mock.patch.object(img, "ocr_image", side_effect=RuntimeError("boom")):
+            code, rep = self.report([str(src)])
+        self.assertEqual((code, rep["results"][0]["status"]), (0, "written-empty"))
+        self.assertIn("OCR failed: boom", rep["results"][0]["notes"])
+
+    def test_same_stem_conflict_pdf_wins_and_exit_2(self):
+        make_pdf(self.dir / "scan.pdf", ["PDF text layer content"])
+        self.image("scan.png")
+        self.image("scan.jpg")
+        with mock.patch.object(img, "ocr_image") as ocr:
+            code, rep = self.report([str(self.dir), "--ocr", "never"])
+        ocr.assert_not_called()
+        st = {Path(r["source"]).name: r for r in rep["results"]}
+        self.assertEqual(st["scan.pdf"]["status"], "written")
+        for n in ("scan.png", "scan.jpg"):
+            self.assertEqual(st[n]["status"], "skipped-conflict")
+            self.assertIn("scan.pdf", st[n]["error"])
+        self.assertEqual(code, 2)
+        self.assertIn("PDF text layer", (self.dir / "scan.md").read_text())
+
+    def test_conflict_resolved_by_suffix_only_when_names_differ(self):
+        a, b = self.image("x.png"), self.image("x.jpg")
+        self.assertEqual(orch.find_conflicts([a, b], ".md"), {a: b})    # jpg sorts first
+        self.assertEqual(orch.find_conflicts([a], ".md"), {})
 
 
 if __name__ == "__main__":

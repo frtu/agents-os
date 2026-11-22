@@ -100,7 +100,7 @@ Workflows & Dependencies
 │   │  └─ lint-transcript-normalise (Normalize)
 │   │     └─ second-brain-ingest (Ingest) [Optional]
 │   ├── inbox-triage (Transcript copy status)
-│   ├── transcribe-pdf (PDF → full-text .md next to each PDF)
+│   ├── transcribe-document (PDF / image → full-text .md next to each file)
 │   │  ├─ second-brain-ingest [Optional]
 │   │  └─ lint-unformat [Optional]
 │   ├── lint-unformat (Clean formatting)
@@ -145,7 +145,7 @@ Workflows & Dependencies
 │   └── review-product-strategy (Product lens)
 │
 └── Utilities
-    ├── transcribe-pdf
+    ├── transcribe-document
     ├── claude-permissions-compress
     ├── architecture-diagram
     ├── architecture-reverse-engineering
@@ -228,9 +228,9 @@ Critical reviews from different perspectives (engineering, product, etc.).
 
 Miscellaneous tools for specific tasks.
 
-- **[transcribe-pdf](./transcribe-pdf/)** — Write a full-text Markdown file next to each PDF, with the same name (`a.pdf` → `a.md`). For each page it picks the better of the layout and plain text modes, falls back to OCR (macOS Vision, or tesseract), opens owner-locked or encrypted PDFs, and skips PDFs whose `.md` is unchanged (SHA-256). It never overwrites a `.md` it didn't write. `SKILL.md` only calls the scripts: `pdf_lib.py` holds the reusable functions and `pdf_to_md.py` orchestrates. Usage for humans and agents: [`references/usage.md`](./transcribe-pdf/references/usage.md).
+- **[transcribe-document](./transcribe-document/)** — Write a full-text Markdown file next to each PDF or image (PNG, JPEG, HEIC/HEIF, TIFF, GIF, BMP, WebP), with the same name (`a.pdf` → `a.md`, `IMG_1.HEIC` → `IMG_1.md`). Images are OCR'd (macOS Vision reads HEIC natively and applies EXIF rotation; tesseract fallback). For each PDF page it picks the better of the layout and plain text modes, falls back to OCR (macOS Vision, or tesseract), opens owner-locked or encrypted PDFs, and skips files whose `.md` is unchanged (SHA-256). It never overwrites a `.md` it didn't write, and flags `a.pdf` + `a.png` writing the same `.md` (`skipped-conflict`). `SKILL.md` only calls the scripts: `pdf_lib.py` and `image_lib.py` hold the reusable functions and `transcribe_to_md.py` orchestrates. Formerly `transcribe-pdf`. Usage for humans and agents: [`references/usage.md`](./transcribe-document/references/usage.md).
   ```bash
-  transcribe-pdf/scripts/transcribe-pdf.sh <file-or-dir> [-r] [--dry-run] [--json]   # --test runs the unit tests
+  transcribe-document/scripts/transcribe-document.sh <file-or-dir> [-r] [--dry-run] [--json]   # --test runs the unit tests
   ```
 - **[claude-permissions-compress](./claude-permissions-compress/)** — Interactively compress an agent harness's permission allowlist (`settings.local.json`). Groups entries by topic with danger ratings.
 - **[architecture-diagram](./architecture-diagram/)** — Generate architecture or integration diagrams using Mermaid syntax. Convert existing diagrams (PNG/JPG/SVG) to Mermaid.
@@ -305,7 +305,7 @@ skill-name/
 | `review-engineering-director`                                                            | `templates/` + `cases/` (failure shapes) with a registry; delegates to `rewrite-clarity`                                                               |
 | `interview-1-preparation`                                                                | `templates/` + `steps/` registry (per-step overrides) + `vault-map.md` (pointers into the one vault that owns the specifics) + empty `cases/` registry |
 | `lint-unformat`, `architecture-diagram`                                                  | `scripts/` with a test file next to each script                                                                                                        |
-| `transcribe-pdf`                                                                            | Layered `scripts/`: atomic utils (`pdf_lib.py`) + orchestrator (`pdf_to_md.py`) + entry point (`transcribe-pdf.sh`) + `references/usage.md`             |
+| `transcribe-document`                                                                            | Layered `scripts/`: atomic utils (`pdf_lib.py`, `image_lib.py`) + orchestrator (`transcribe_to_md.py`) + entry point (`transcribe-document.sh`) + `references/usage.md`             |
 | `lint-transcript-normalise`                                                              | `config/corrections.json` read by a script                                                                                                             |
 | `rewrite-clarity`                                                                        | `config/word-replacements.json` (committed default set) read by a script, with a test that validates the shipped JSON                                  |
 | `change-management`, `interview-eval`, `weekly-digest`, `retrospective`, `people-ingest` | Router + numbered sub-skills                                                                                                                           |
@@ -587,7 +587,7 @@ graph TD
     end
     
     subgraph Util["Utility Skills"]
-        PDFX["transcribe-pdf"]
+        PDFX["transcribe-document"]
         DIAGRAM["architecture-diagram"]
         ARE["architecture-reverse-engineering"]
         ARE -.->|mermaid patterns| DIAGRAM
@@ -650,11 +650,11 @@ Some skills read shared environment variables to avoid repeating configuration o
 | `ARCHITECTURE_REVERSE_ENGINEERING_SIGNALS_LOCAL` | `architecture-reverse-engineering` | Local signals overlay (org-specific patterns, never committed), merged on top of `config/signals.json`. | `~/.config/architecture-reverse-engineering/signals.local.json` (if it exists) |
 | `CHANGE_MANAGEMENT_REPO_PATH` | `change-management-7-diff`, `change-management-8-apply`                                          | Persistent directory where patch files are written and read. Lets you share patches across projects or keep them outside the repo.                                 | `.` (current working directory)                  |
 | `RETROSPECTIVE_FOLDER`        | `retrospective`, `retrospective-1-gather`, `retrospective-2-questions`, `retrospective-3-report` | Vault folder holding retro prep files and reports. Precedence: `folder=` parameter → this var → default.                                                           | `wiki/projects/_retrospective_`                  |
-| `TRANSCRIBE_PDF_CACHE` | `transcribe-pdf` | Cache holding the compiled macOS OCR helper. | `~/.cache/transcribe-pdf` |
-| `TRANSCRIBE_PDF_ENV_FILE` | `transcribe-pdf` | Optional `.env` the entry script loads first (keys: `transcribe-pdf/references/.env.example`). | `~/.config/transcribe-pdf/.env` |
-| `TRANSCRIBE_PDF_PASSWORD` | `transcribe-pdf` | Password tried on encrypted PDFs (`--password` or a value the user gives explicitly overrides it for one run). | none |
-| `TRANSCRIBE_PDF_PYTHON` | `transcribe-pdf` | Base interpreter used to create the venv. | `python3` |
-| `TRANSCRIBE_PDF_VENV` | `transcribe-pdf` | Private venv the entry script creates and maintains. | `~/.cache/transcribe-pdf/venv` |
+| `TRANSCRIBE_DOCUMENT_CACHE` | `transcribe-document` | Cache holding the compiled macOS OCR helper. | `~/.cache/transcribe-document` |
+| `TRANSCRIBE_DOCUMENT_ENV_FILE` | `transcribe-document` | Optional `.env` the entry script loads first (keys: `transcribe-document/references/.env.example`). | `~/.config/transcribe-document/.env` |
+| `TRANSCRIBE_DOCUMENT_PASSWORD` | `transcribe-document` | Password tried on encrypted PDFs (`--password` or a value the user gives explicitly overrides it for one run). | none |
+| `TRANSCRIBE_DOCUMENT_PYTHON` | `transcribe-document` | Base interpreter used to create the venv. | `python3` |
+| `TRANSCRIBE_DOCUMENT_VENV` | `transcribe-document` | Private venv the entry script creates and maintains. | `~/.cache/transcribe-document/venv` |
 | `VOICE_MEMO_RISK_CONFIG`      | `transcribe-voice-memo`                                                                          | Thresholds JSON for GPU/CPU selection, used as-is (e.g. a pinned copy shared across machines). Only `mode_selection calibrate` changes thresholds.                 | `transcribe-voice-memo/config/risk_thresholds.json` |
 | `WORKSPACES_ROOT`             | `inbox-triage`                                                                                   | Root folder containing one folder per vault; the origin vault (`global-inbox`) and target vaults live here. Precedence: positional parameter → this var → default. | `/Users/fred.tu/Documents/___Note___/Workspaces` |
 

@@ -1,33 +1,41 @@
 #!/usr/bin/env python3
 """
-pdf_to_md — orchestrator: write a full Markdown file next to every PDF.
+transcribe_to_md — orchestrator: write a full Markdown file next to every PDF or image.
 
 High-level only: discovery, loops, skip/overwrite decisions, choosing when
-to call OCR, reporting. All transformations live in `pdf_lib.py`; the Markdown
+to call OCR, reporting. All transformations live in `pdf_lib.py` and `image_lib.py`; the Markdown
 body format lives in `references/templates/markdown-output.md`.
 
-    transcribe-pdf.sh <file-or-dir> [...] [options]
+    transcribe-document.sh <file-or-dir> [...] [options]
 
 Per input, the decision flow is:
 
-    path missing, or a file that isn't a PDF . "invalid-input"
+Inputs: PDF files, image files (.png .jpg .jpeg .heic .heif .tif .tiff .gif .bmp .webp)
+and directories of them.
+
+    path missing, or not a PDF/image/dir  "invalid-input"
+    two sources -> same .md (a.pdf+a.png) "skipped-conflict" for all but one (PDF wins,
+                                          then name order); rename one or use --suffix
     target exists & not ours ............ skip "skipped-foreign" (unless --force)
     target ours & same source sha256 .... skip "skipped-up-to-date" (unless --force)
-    encrypted ........................... try "" then --password / $TRANSCRIBE_PDF_PASSWORD
+  PDF:
+    encrypted ........................... try "" then --password / $TRANSCRIBE_DOCUMENT_PASSWORD
                                           -> "locked" if none works
     per page: pypdf layout vs plain ..... keep the richer one
     page text < --min-chars ............. OCR that page (--ocr auto, default)
     --ocr always ........................ OCR every page;  --ocr never: no OCR
+  Image (one page, no text layer):
+    OCR it (auto and always alike) ...... --ocr never: nothing to extract -> "written-empty"
     write <same-name>.md atomically ..... "written" | "written-empty" (or "dry-run")
-    unreadable / corrupt PDF ............ "error"
+    unreadable / corrupt file ........... "error"
 
-Secrets: the password is read from $TRANSCRIBE_PDF_PASSWORD, optionally pre-filled from
-~/.config/transcribe-pdf/.env by transcribe-pdf.sh (keys: references/.env.example).
+Secrets: the password is read from $TRANSCRIBE_DOCUMENT_PASSWORD, optionally pre-filled from
+~/.config/transcribe-document/.env by transcribe-document.sh (keys: references/.env.example).
 --password is an explicit override for one run. Nothing ever prompts.
 
 Exit code: 0 = all written or skipped
            1 = bad arguments, unreadable template, or an input path is invalid
-           2 = at least one PDF is locked or failed (takes precedence over 1)
+           2 = at least one file is locked, failed or in conflict (takes precedence over 1)
 """
 
 from __future__ import annotations
@@ -38,6 +46,7 @@ import os
 import sys
 from pathlib import Path
 
+import image_lib as img
 import pdf_lib as lib
 
 
@@ -45,47 +54,64 @@ import pdf_lib as lib
 # Discovery
 # --------------------------------------------------------------------------- #
 
+def is_source(p: Path) -> bool:
+    """True for a file this tool transcribes: a PDF or a supported image."""
+    return p.is_file() and (p.suffix.lower() == ".pdf" or img.is_image(p))
+
+
 def invalid_inputs(inputs: list[str]) -> list[tuple[str, str]]:
-    """Return (input, reason) for each input that is neither a PDF file nor a directory."""
+    """Return (input, reason) for each input that is neither a PDF, an image nor a directory."""
     bad = []
     for raw in inputs:
         p = Path(raw).expanduser()
         if not p.exists():
             bad.append((raw, "not found"))
-        elif not p.is_dir() and not (p.is_file() and p.suffix.lower() == ".pdf"):
-            bad.append((raw, "not a PDF or directory"))
+        elif not p.is_dir() and not is_source(p):
+            bad.append((raw, "not a PDF, image or directory"))
     return bad
 
 
-def discover_pdfs(inputs: list[str], recursive: bool) -> list[Path]:
-    """Expand files/dirs into a sorted, de-duplicated list of PDFs (hidden files skipped).
-    Invalid inputs are ignored here; `invalid_inputs` reports them."""
+def discover_sources(inputs: list[str], recursive: bool) -> list[Path]:
+    """Expand files/dirs into a sorted, de-duplicated list of PDFs and images (hidden files
+    skipped). Invalid inputs are ignored here; `invalid_inputs` reports them."""
     found: set[Path] = set()
     for raw in inputs:
         p = Path(raw).expanduser()
-        if p.is_file() and p.suffix.lower() == ".pdf":
+        if is_source(p):
             found.add(p.resolve())
         elif p.is_dir():
             it = p.rglob("*") if recursive else p.iterdir()
             for f in it:
-                if f.is_file() and f.suffix.lower() == ".pdf" and not any(
-                    part.startswith(".") for part in f.relative_to(p).parts
-                ):
+                if is_source(f) and not any(part.startswith(".") for part in f.relative_to(p).parts):
                     found.add(f.resolve())
     return sorted(found)
 
 
+def find_conflicts(sources: list[Path], suffix: str) -> dict[Path, Path]:
+    """Map each source that would write the same .md as another one to the source that wins.
+    The PDF wins, then the first name in sort order (e.g. a.pdf beats a.png, a.jpg beats a.png)."""
+    groups: dict[Path, list[Path]] = {}
+    for src in sources:
+        groups.setdefault(lib.target_md_path(src, suffix), []).append(src)
+    losers: dict[Path, Path] = {}
+    for group in groups.values():
+        if len(group) > 1:
+            winner = min(group, key=lambda f: (f.suffix.lower() != ".pdf", f.name))
+            losers.update({f: winner for f in group if f != winner})
+    return losers
+
+
 # --------------------------------------------------------------------------- #
-# One PDF
+# One source (PDF or image)
 # --------------------------------------------------------------------------- #
 
-def decide_skip(pdf: Path, md: Path, sha: str, force: bool) -> str | None:
+def decide_skip(src: Path, md: Path, sha: str, force: bool) -> str | None:
     """Return a skip status, or None to process."""
     if force or not md.exists():
         return None
     if not lib.is_generated_by_us(md):
         return "skipped-foreign"
-    if lib.is_up_to_date(pdf, md, sha):
+    if lib.is_up_to_date(src, md, sha):
         return "skipped-up-to-date"
     return None
 
@@ -123,26 +149,50 @@ def extract_pages(pdf: Path, reader, args) -> list[lib.PageResult]:
     return pages
 
 
-def process_pdf(pdf: Path, args, passwords: list[str], template: dict[str, str]) -> dict:
-    """Convert one PDF. Returns a result record (never raises)."""
-    md = lib.target_md_path(pdf, args.suffix)
-    rec = {"pdf": str(pdf), "md": str(md), "status": "", "pages": 0, "methods": "", "chars": 0}
+def extract_image(path: Path, args) -> list[lib.PageResult]:
+    """An image is one page with no text layer: OCR it unless --ocr never."""
+    page = lib.PageResult(1, "", "none")
+    if args.ocr == "never":
+        page.notes.append("OCR disabled (--ocr never): an image has no text layer")
+        return [page]
+    backend = img.ocr_backend()
+    if backend is None:
+        page.notes.append("OCR needed but no backend available")
+        return [page]
     try:
-        sha = lib.file_sha256(pdf)
-        skip = decide_skip(pdf, md, sha, args.force)
+        text = img.ocr_image(path, backend, args.languages)
+    except Exception as exc:
+        page.notes.append(f"OCR failed: {exc}")
+        return [page]
+    if lib.count_chars(text):
+        page.text, page.method = lib.clean_text(text, args.squeeze), f"ocr-{backend}"
+    return [page]
+
+
+def process_source(src: Path, args, passwords: list[str], template: dict[str, str]) -> dict:
+    """Convert one PDF or image. Returns a result record (never raises)."""
+    md = lib.target_md_path(src, args.suffix)
+    rec = {"source": str(src), "md": str(md), "status": "", "pages": 0, "methods": "", "chars": 0}
+    try:
+        sha = lib.file_sha256(src)
+        skip = decide_skip(src, md, sha, args.force)
         if skip:
             rec["status"] = skip
             return rec
-        reader = lib.open_pdf(pdf, passwords)
-        meta = lib.pdf_metadata(reader)
-        pages = extract_pages(pdf, reader, args)
+        if img.is_image(src):
+            meta = img.image_metadata(src)
+            pages = extract_image(src, args)
+        else:
+            reader = lib.open_pdf(src, passwords)
+            meta = {**lib.pdf_metadata(reader), "type": "pdf"}
+            pages = extract_pages(src, reader, args)
         rec["pages"] = len(pages)
         rec["methods"] = ",".join(sorted({p.method for p in pages}))
         rec["chars"] = sum(lib.count_chars(p.text) for p in pages)
         notes = sorted({n for p in pages for n in p.notes})
         if notes:
             rec["notes"] = notes
-        text = lib.render_markdown(pdf.name, meta, pages, sha, body=args.body,
+        text = lib.render_markdown(src.name, meta, pages, sha, body=args.body,
                                   template=template)
         if args.dry_run:
             rec["status"] = "dry-run"
@@ -162,7 +212,7 @@ def process_pdf(pdf: Path, args, passwords: list[str], template: dict[str, str])
 # --------------------------------------------------------------------------- #
 
 class _Parser(argparse.ArgumentParser):
-    """argparse exits 2 on bad arguments; exit 1 instead, so 2 always means a PDF failed."""
+    """argparse exits 2 on bad arguments; exit 1 instead, so 2 always means a file failed."""
 
     def error(self, message: str) -> None:  # type: ignore[override]
         self.print_usage(sys.stderr)
@@ -170,15 +220,15 @@ class _Parser(argparse.ArgumentParser):
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    ap = _Parser(prog="transcribe-pdf.sh", description=__doc__,
+    ap = _Parser(prog="transcribe-document.sh", description=__doc__,
                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("inputs", nargs="+", help="PDF files and/or directories")
+    ap.add_argument("inputs", nargs="+", help="PDF files, image files and/or directories")
     ap.add_argument("-r", "--recursive", action="store_true", help="descend into sub-directories")
     ap.add_argument("-f", "--force", action="store_true",
                     help="overwrite even up-to-date or non-generated .md files")
     ap.add_argument("-n", "--dry-run", action="store_true", help="extract but do not write")
     ap.add_argument("--ocr", choices=["auto", "always", "never"], default="auto",
-                    help="auto: OCR pages with too little text (default)")
+                    help="auto: OCR PDF pages with too little text, and every image (default)")
     ap.add_argument("--min-chars", type=int, default=20,
                     help="a page with fewer non-space chars counts as 'no text' (default 20)")
     ap.add_argument("--languages", default=None,
@@ -193,7 +243,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="output template (default references/templates/markdown-output.md)")
     ap.add_argument("--password", action="append", default=[],
                     help="explicit override: password to try on encrypted PDFs (repeatable). "
-                         "Normal source: $TRANSCRIBE_PDF_PASSWORD")
+                         "Normal source: $TRANSCRIBE_DOCUMENT_PASSWORD")
     ap.add_argument("--json", action="store_true", help="print the report as JSON (for agents)")
     ap.add_argument("-q", "--quiet", action="store_true", help="print only the summary")
     return ap.parse_args(argv)
@@ -209,33 +259,40 @@ def print_report(results: list[dict], as_json: bool, quiet: bool) -> None:
     if not quiet:
         for r in results:
             extra = r.get("error") or "; ".join(r.get("notes", []))
-            line = f"{r['status']:<20} {r['pages']:>3}p  {r['methods'] or '-':<14} {Path(r['pdf']).name}"
+            line = f"{r['status']:<20} {r['pages']:>3}p  {r['methods'] or '-':<14} {Path(r['source']).name}"
             print(line + (f"  ({extra})" if extra else ""))
     print("summary: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())) if counts
-          else "summary: no PDF found")
+          else "summary: no PDF or image found")
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     passwords = list(args.password)
-    if os.environ.get("TRANSCRIBE_PDF_PASSWORD"):
-        passwords.append(os.environ["TRANSCRIBE_PDF_PASSWORD"])
+    if os.environ.get("TRANSCRIBE_DOCUMENT_PASSWORD"):
+        passwords.append(os.environ["TRANSCRIBE_DOCUMENT_PASSWORD"])
 
     try:
         template = lib.load_template(args.template)
     except (OSError, ValueError) as exc:
-        print(f"transcribe-pdf.sh: error: cannot use template: {exc}", file=sys.stderr)
+        print(f"transcribe-document.sh: error: cannot use template: {exc}", file=sys.stderr)
         return 1
 
-    results = [{"pdf": raw, "md": "", "status": "invalid-input", "pages": 0, "methods": "",
+    results = [{"source": raw, "md": "", "status": "invalid-input", "pages": 0, "methods": "",
                 "chars": 0, "error": reason} for raw, reason in invalid_inputs(args.inputs)]
-    for pdf in discover_pdfs(args.inputs, args.recursive):
-        rec = process_pdf(pdf, args, passwords, template)
+    sources = discover_sources(args.inputs, args.recursive)
+    conflicts = find_conflicts(sources, args.suffix)
+    for src in sources:
+        if src in conflicts:
+            rec = {"source": str(src), "md": str(lib.target_md_path(src, args.suffix)),
+                   "status": "skipped-conflict", "pages": 0, "methods": "", "chars": 0,
+                   "error": f"same output as {conflicts[src].name}: rename one, or use --suffix"}
+        else:
+            rec = process_source(src, args, passwords, template)
         results.append(rec)
         if not args.json and not args.quiet:
-            print(f"… {rec['status']}: {pdf.name}", file=sys.stderr)
+            print(f"… {rec['status']}: {src.name}", file=sys.stderr)
     print_report(results, args.json, args.quiet)
-    if any(r["status"] in ("error", "locked") for r in results):
+    if any(r["status"] in ("error", "locked", "skipped-conflict") for r in results):
         return 2
     return 1 if any(r["status"] == "invalid-input" for r in results) else 0
 

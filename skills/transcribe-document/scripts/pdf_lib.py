@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """
 pdf_lib — low-level, reusable building blocks for turning a PDF into Markdown.
+Also owns the pieces shared with images (paths, ownership, OCR helper, rendering);
+image-only utils live in `image_lib.py`.
 
 Every function here does ONE thing and holds no loop over files and no CLI
-logic. The orchestrator (`pdf_to_md.py`) decides what to call and when.
+logic. The orchestrator (`transcribe_to_md.py`) decides what to call and when.
 Other skills may import these functions directly:
 
-    import sys; sys.path.insert(0, "<skills-dir>/transcribe-pdf/scripts")
+    import sys; sys.path.insert(0, "<skills-dir>/transcribe-document/scripts")
     from pdf_lib import open_pdf, extract_page_best, render_markdown
 
 Groups:
@@ -35,12 +37,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable
 
-GENERATOR = "transcribe-pdf"
-LEGACY_GENERATORS = ("pdf-extract",)   # former skill name: its .md files are still ours
-GENERATOR_VERSION = "1.1.0"   # keep equal to `version` in ../SKILL.md (tested)
+GENERATOR = "transcribe-document"
+LEGACY_GENERATORS = ("pdf-extract", "transcribe-pdf")   # former skill names: their .md files are still ours
+GENERATOR_VERSION = "2.0.0"   # keep equal to `version` in ../SKILL.md (tested)
 SCRIPTS_DIR = Path(__file__).resolve().parent
 DEFAULT_TEMPLATE = SCRIPTS_DIR.parent / "references" / "templates" / "markdown-output.md"
-CACHE_DIR = Path(os.environ.get("TRANSCRIBE_PDF_CACHE", Path.home() / ".cache" / "transcribe-pdf"))
+CACHE_DIR = Path(os.environ.get("TRANSCRIBE_DOCUMENT_CACHE", Path.home() / ".cache" / "transcribe-document"))
 
 
 # --------------------------------------------------------------------------- #
@@ -48,7 +50,7 @@ CACHE_DIR = Path(os.environ.get("TRANSCRIBE_PDF_CACHE", Path.home() / ".cache" /
 # --------------------------------------------------------------------------- #
 
 def target_md_path(pdf_path: Path, suffix: str = ".md") -> Path:
-    """Return the Markdown path next to the PDF: `a/b/Report.pdf` -> `a/b/Report.md`."""
+    """Return the Markdown path next to the source: `a/b/Report.pdf` -> `a/b/Report.md` (same for images)."""
     pdf_path = Path(pdf_path)
     return pdf_path.with_name(pdf_path.stem + suffix)
 
@@ -65,7 +67,7 @@ def file_sha256(path: Path, chunk: int = 1 << 16) -> str:
 def write_text_atomic(path: Path, text: str) -> None:
     """Write UTF-8 text via a temp file + rename, so a crash never leaves half a file."""
     path = Path(path)
-    fd, tmp = tempfile.mkstemp(prefix=".transcribe-pdf-", suffix=".tmp", dir=path.parent)
+    fd, tmp = tempfile.mkstemp(prefix=".transcribe-document-", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
@@ -251,7 +253,7 @@ def ocr_backend() -> str | None:
     return None
 
 
-def _vision_binary() -> list[str]:
+def vision_binary() -> list[str]:
     """Compile the Swift OCR helper once into the cache; fall back to the interpreter."""
     src = SCRIPTS_DIR / "ocr_macos.swift"
     if shutil.which("swiftc"):
@@ -265,7 +267,7 @@ def _vision_binary() -> list[str]:
 
 
 def _ocr_vision(pdf_path: Path, pages: list[int], languages: str | None) -> dict[int, str]:
-    cmd = [*_vision_binary(), str(pdf_path), ",".join(map(str, pages))]
+    cmd = [*vision_binary(), str(pdf_path), ",".join(map(str, pages))]
     if languages:
         cmd.append(languages)
     res = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
@@ -367,6 +369,7 @@ def render_markdown(source_name: str, meta: dict, pages: list[PageResult], pdf_s
     methods = sorted({p.method for p in pages})
     fm = {
         "source": source_name,
+        "source_type": meta.get("type", "pdf"),
         "source_sha256": pdf_sha,
         "generator": GENERATOR,
         "generator_version": GENERATOR_VERSION,
