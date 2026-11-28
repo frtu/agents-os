@@ -10,8 +10,9 @@ Per section: the insight to deliver, the style & format, the questions to answer
 ## Rules
 
 1. **Read-only on the external source.** Findings land in the vault; the checkout is never
-   modified. Record the exact path and, for git repos, the HEAD commit verified at intake —
-   later rounds must be able to pin what was seen.
+   modified. Record the exact path, the **source class** (`SKILL.md` step 1 register) and,
+   for git repos, the remote URL and HEAD commit verified at intake — later rounds and the
+   *Source revisions* table must be able to pin what was seen.
 2. **Gap-driven reading.** Read for the flagged `§x.y` gaps only. Everything else is noted as
    "available if needed", not extracted — the intake is not an ingest.
 3. **Consolidate → source page → wiki → answer.** Durable findings land first in a factual
@@ -24,7 +25,7 @@ Per section: the insight to deliver, the style & format, the questions to answer
 
 ## Intake checklist (per source)
 
-- [ ] Path verified readable; HEAD commit noted (repos) or file size/date noted (files)
+- [ ] Path verified readable; class assigned; remote URL + HEAD commit noted (repos) or file size/date noted (files)
 - [ ] Mapped to `§x.y` gaps (explicit list; a source matching no gap is reported, not read)
 - [ ] Extracted findings drafted with `file:line` provenance
 - [ ] `wiki/sources/source-{slug}.md` written (factual, no interpretation)

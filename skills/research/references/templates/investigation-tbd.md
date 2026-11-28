@@ -46,6 +46,8 @@ only the proven part plus a one-line flag; the detail lives here.
 - [ ] **{gap, one bolded line}** — {what is missing · which §x.y it blocks · what material
       would close it (repo, dataset, credentials, an interview)}. {Status if attempted:
       "access denied", "swept X repos, zero hits", …}
+      Searched: {ladder rungs run — vault+peers · inventories · deploy-config · code host ·
+      doc space · owner asked}. Next rung: {…}.
 - [ ] **Unverified — {seed claim}** (§{x.y}): not found in {sources searched}. Look next in
       {repo / design doc / owning team}. Not a refutation.
 
