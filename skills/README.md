@@ -87,6 +87,10 @@ Workflows & Dependencies
 │   ├─ second-brain-ingest (Ingest)
 │   │  ├─ second-brain-lint (Health check)
 │   │  └─ second-brain-query (Search & synthesize)
+│   ├─ research (Incremental question investigation)
+│   │  ├─ second-brain-query (Context & wiki answers)
+│   │  ├─ second-brain-ingest [External rounds: source → wiki]
+│   │  └─ change-management-1-stage [Optional: stage the run]
 │   ├─ second-brain-ingest-advanced (Orchestrated 3-phase ingest, parallel writers)
 │   │  ├─ second-brain-ingest (Page shapes & categorization rules)
 │   │  ├─ lint-transcript-normalise [Optional: transcript sources]
@@ -184,6 +188,13 @@ Build and maintain an Obsidian-based knowledge base with LLM assistance.
 - **[second-brain-ingest-advanced](./second-brain-ingest-advanced/)** — Orchestrate a large multi-source ingest with parallel writer sub-agents: atomic pages → bubble-up syntheses/references → optional external deliverable (e.g. a review). A pre-assigned slug contract (`plan.json`) plus script gates (scope, links, portal/log, staging lists) keep parallel writers safe and the run deterministic.
 - **[second-brain-lint](./second-brain-lint/)** — Health-check the wiki for contradictions, orphan pages, stale claims, and missing cross-references.
 - **[second-brain-query](./second-brain-query/)** — Answer questions against the knowledge base wiki and explore connections between topics.
+- **[research](./research/)** — Incremental, stoppable investigation: restructure a question list into sequential themes (simple → complex, each reusing prior concepts), capture the structure in an output doc, answer by provenance-tagged waves (context → wiki → checked-out code) while flagging every missing reference, then emit a `-tbd.md` companion with confidence rates and next ideas. External-source rounds consolidate findings into the wiki first (source page → wiki → double-cited answers). Stoppable at any point without losing progress.
+
+  ```text
+  /research /path/to/questions.md                 # new investigation
+  /research                                       # resume: picks up the existing output doc
+  /research /path/to/questions.md /path/to/repo   # external-sources round for flagged gaps
+  ```
 - **[second-brain-refactor](./second-brain-refactor/)** — Split a wiki folder into subcategories when a new taxonomy is needed.
 - **[second-brain-reorg](./second-brain-reorg/)** — One skill for all wiki restructuring: split a flat folder into theme areas derived from the vault purpose, impose a user-defined taxonomy, or carve a cross-cutting theme into its own domain. Supersedes `second-brain-area`, `second-brain-area-creation` and `second-brain-refactor` (kept for reference).
 
@@ -513,6 +524,10 @@ graph TD
         SBADV -->|page rules| SBINGEST
         SBADV -->|then| SBLINT
         SBLINT --> SBQUERY
+        SBRESEARCH["research<br/>(question investigation)"]
+        SBRESEARCH -->|wiki answers| SBQUERY
+        SBRESEARCH -.->|external rounds| SBINGEST
+        SBRESEARCH -.->|stage on request| CM1
         SBREF["second-brain-refactor"]
         SBREORG["second-brain-reorg"]
         RESEARCH["research-deep"]
