@@ -12,7 +12,7 @@ Per section: the insight to deliver, the style & format, the questions to answer
 1. **Read-only on the external source.** Findings land in the vault; the checkout is never
    modified. Record the exact path and, for git repos, the HEAD commit verified at intake —
    later rounds must be able to pin what was seen.
-2. **Gap-driven reading.** Read for the flagged `T#.#` gaps only. Everything else is noted as
+2. **Gap-driven reading.** Read for the flagged `§x.y` gaps only. Everything else is noted as
    "available if needed", not extracted — the intake is not an ingest.
 3. **Consolidate → source page → wiki → answer.** Durable findings land first in a factual
    source summary page (`wiki/sources/source-{slug}.md`, per `/second-brain-ingest` rules),
@@ -25,16 +25,19 @@ Per section: the insight to deliver, the style & format, the questions to answer
 ## Intake checklist (per source)
 
 - [ ] Path verified readable; HEAD commit noted (repos) or file size/date noted (files)
-- [ ] Mapped to `T#.#` gaps (explicit list; a source matching no gap is reported, not read)
+- [ ] Mapped to `§x.y` gaps (explicit list; a source matching no gap is reported, not read)
 - [ ] Extracted findings drafted with `file:line` provenance
 - [ ] `wiki/sources/source-{slug}.md` written (factual, no interpretation)
 - [ ] Wiki pages created/updated (ingest skill rules; `Last Updated` bumped)
-- [ ] Output doc re-answered: confidence bumped, gaps cleared, new gaps added
+- [ ] Output doc re-answered: maturity raised per fact, gaps cleared, new gaps added
 - [ ] `-tbd.md` regenerated
 
 ## Anti-patterns
 
 - Reading the whole external source "for completeness" — the gap list is the scope.
 - Inlining findings in the output doc without a wiki page — the next round can't cite it.
-- Trusting the source's own claims as facts — extract with the same provenance discipline
-  (`[D·external]`) and confidence, even when the source looks authoritative.
+- Trusting the source's own claims as facts — a design doc is **Documented**, an interview
+  **Reported**, even when the source looks authoritative; only reproducible code/config/data
+  is **Proven**.
+- Treating "not in this source" as "false" — it stays **Unverified** and the next place to
+  look goes in the TBD.

@@ -20,7 +20,7 @@ Created: {date}
 Last Updated: {date}
 ---
 
-# Log — {theme}
+# Log — {subject}
 
 Considerations, justifications, and superseded revisions for
 [[{main-output-doc}]]. Nothing here is current evidence; the main doc owns the answers.
@@ -32,18 +32,20 @@ read the log entries.}
 
 ## Doc structure rationale
 
-{Why the main doc is shaped the way it is — one short paragraph.}
+{Why each concept sits in its ring (what it builds on) and why the raw questions were
+split / merged that way — one short paragraph.}
 
 ## {date} — {what changed}: {topic}
 
 **Superseded answer (v{n}).** {what the earlier revision claimed, with its evidence table
 or bullets — verbatim enough to be auditable}
 
-**Why superseded.** {what new evidence arrived, from where, and how the picture changed}
+**Why superseded.** {what Proven evidence contradicted it, from where, and how the picture
+changed. Absence of evidence never supersedes a claim — it makes it Unverified.}
 
 ## Removed considerations (from earlier revisions)
 
-- **{T#.# / Q#}** — "{consideration or caveat as it appeared, quoted}"
+- **{§x.y}** — "{consideration or caveat as it appeared, quoted}"
 - {…}
 ```
 
