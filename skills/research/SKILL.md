@@ -17,9 +17,10 @@ version: 0.1.0
 
 # Research — incremental, stoppable question investigation
 
-A good run ends with an output doc where every question carries an answer with a confidence
-tag, every gap is an explicit, actionable "missing reference", and the doc records enough
-state that the run can stop here and resume next time with zero re-derivation.
+A good run ends with three artifacts: an output doc that answers every question factually
+(answer → evidence, nothing else), a log doc holding the reasoning and superseded claims,
+and a TBD doc where every gap is an explicit, checkable `- [ ]` item. Together they record
+enough state that the run can stop here and resume next time with zero re-derivation.
 
 Two invariants:
 
@@ -31,12 +32,13 @@ Two invariants:
 
 ## Files: load when needed
 
-| File                                           | Load when                                                                                           |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `references/templates/investigation-output.md` | **Step 3 onward, always.** The output doc format — read before writing any answer                   |
-| `references/templates/investigation-tbd.md`    | **Step 5** (or when the user says stop). The `-tbd.md` companion format                             |
-| `references/templates/source-intake.md`        | **Step 6** (external sources round). How to consolidate an external source before touching the wiki |
-| `references/cases/README.md`                   | Step 1. If a case matches the domain, load only that case as a worked model                         |
+| File                                           | Load when                                                                                                                          |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `references/templates/investigation-output.md` | **Step 3 onward, always.** The output doc format — read before writing any answer                                                  |
+| `references/templates/investigation-tbd.md`    | **Step 5** (or when the user says stop). The `-tbd.md` companion format                                                            |
+| `references/templates/investigation-log.md`    | **Whenever a claim is revised, a consideration arises, or content is removed from the output doc.** The `-log.md` companion format |
+| `references/templates/source-intake.md`        | **Step 6** (external sources round). How to consolidate an external source before touching the wiki                                |
+| `references/cases/README.md`                   | Step 1. If a case matches the domain, load only that case as a worked model                                                        |
 
 No scripts: the deterministic parts are ordinary `grep`/`find`/`python3` one-offs on files the
 user names; templating them would not survive the first vault with a different shape.
@@ -52,6 +54,25 @@ user names; templating them would not survive the first vault with a different s
 Ask one question only if the theme is missing: "what is this investigation about, in one line?"
 
 ## Process
+
+### 0. The three-artifact contract
+
+An investigation maintains exactly three files; each has one job:
+
+| File                                 | Job                                                                                                          | Voice                                                                                                                                                                                                      |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `output/investigation-{slug}.md`     | **The answers.** Question → answer → evidence (`file:line`).                                                 | Factual only. No method notes, no provenance tags in prose, no "the claim is wrong/confirmed" commentary, no pointers to other docs, no workflow steps. A stranger reads it standalone and gets the facts. |
+| `output/investigation-{slug}-log.md` | **The reasoning.** Why answers changed, superseded claims, trade-offs, method notes, removed considerations. | Historical. Every entry dated; nothing here is current evidence.                                                                                                                                           |
+| `output/investigation-{slug}-tbd.md` | **The open items.** Missing info, next questions, ideas — as checkbox items (`- [ ]`).                       | Actionable. Check off when grounded; update the main doc at the same time.                                                                                                                                 |
+
+**Writer's test for the main doc:** if a sentence explains *how you know*, *why you wrote it
+that way*, *what changed*, or *what to read next* — it belongs in the log or the TBD, not
+the main doc. Reasoning about evidence belongs in `-log.md`; the absence of evidence belongs
+in `-tbd.md`; only grounded facts belong in the main doc.
+
+When a claim is revised (new evidence contradicts an earlier answer), move the superseded
+answer **plus its evidence** into the log with a date heading — the main doc silently keeps
+only the current truth.
 
 ### 1. Collect the input
 
@@ -81,7 +102,8 @@ Create `output/investigation-{slug}.md` (or the workspace's output folder) from
 `references/templates/investigation-output.md`. Fill now: the theme table with `T1.Q1` ids,
 status `pending`, and the `Source links` frontmatter (the raw question file, seed claims).
 This doc is created **before** any answering — it is the state object the user can stop and
-resume against.
+resume against. The theme/question structure itself lives in the main doc (it *is* the
+answer structure); the log references it by id, never restates it.
 
 ### 4. Answer in waves, flag gaps, stop on dry material
 
@@ -92,26 +114,33 @@ Answer theme by theme, in order. For each question:
    per claim).
 3. **Checked-out sources third** — only if the wiki lacks the answer and a local checkout can
    provide it. Every number or quote carries `file:line`.
-4. **Flag every gap** in the question's `Missing references` block: what is missing, why it
-   blocks, where it could plausibly be found. A high-level gap is **decomposed**: what would
-   answer it, what would that need, recursively — so the gap list stays concrete.
+4. **Flag every gap** as a checkbox in the `-tbd.md`: what is missing, why it blocks, where
+   it could plausibly be found. A high-level gap is **decomposed**: what would answer it,
+   what would that need, recursively — so the gap list stays concrete.
 5. **Confidence per answer**: High (code/measured) · Medium (partial evidence + inference) ·
-   Low (single claim) · None (unanswered).
+   Low (single claim) · None (unanswered). Confidence lives in the TBD table only — the
+   main doc states facts and their evidence, not how sure you are.
+
+Reasoning that shaped an answer (why interpretation A beats B, what a claim's mechanism
+really is, caveats like "absence of evidence is not proof") goes to the log, phrased as
+considerations — never into the main doc.
 
 Parallel research sub-agents (read-only, one per source, the agent stays sole writer) are
 appropriate when a wave needs several independent sources. Brief each with the theme's
 questions, the already-established facts, and a word budget.
 
-**Stop when a full wave produces no new grounded answer** — i.e. only `[A·claim]`s remain and
-every gap needs material not in the workspace. Stopping at any point keeps all progress: the
-doc marks themes `answered / partial / pending` and the gap list is the resume pointer.
+**Stop when a full wave produces no new grounded answer** — i.e. only ungrounded claims
+remain and every gap needs material not in the workspace. Stopping at any point keeps all
+progress: the doc marks themes `answered / partial / pending` and the TBD list is the resume
+pointer.
 
 ### 5. Emit the TBD summary
 
 When stopping (dry material or user says stop), write `output/investigation-{slug}-tbd.md`
-from `references/templates/investigation-tbd.md`: confidence table for every answered question,
-all missing/ungrounded information consolidated, and ideas/recommendations to extend the
-investigation. This is the hand-off doc — the next round starts from it.
+from `references/templates/investigation-tbd.md`: a confidence table for every answered
+question, all missing/ungrounded information as `- [ ]` checkboxes (grouped: missing
+information / next questions / ideas), each item saying what closes it. This is the hand-off
+doc — the next round starts from it, checking boxes as gaps close.
 
 ### 6. External sources round (repeatable)
 
@@ -127,10 +156,12 @@ The user proposes path(s) or repo(s) to fill flagged gaps:
    shapes and categorization).
 4. **Answer with double citation** — re-answer the targeted `T#.#`s: reference the wiki page
    AND **inline the key info** in the output doc (quote the number/fact verbatim), because the
-   wiki may be modified later while the doc must show what the answer was based on. Bump
-   confidence, clear the gap, add new lower-level gaps the new material surfaced.
-5. **Loop or stop** — if new gaps appeared and the user supplies more sources, repeat. Any stop
-   point regenerates the `-tbd.md` so it stays the current truth.
+   wiki may be modified later while the doc must show what the answer was based on. If the
+   new evidence **contradicts** the earlier answer, log the superseded answer + evidence in
+   the `-log.md` (dated) before correcting the main doc. Bump confidence in the TBD table,
+   check off the gap, add new lower-level gaps the new material surfaced.
+5. **Loop or stop** — if new gaps appeared and the user supplies more sources, repeat. Any
+   stop point regenerates the `-tbd.md` so it stays the current truth.
 
 ## Rules & boundaries
 
@@ -138,8 +169,10 @@ The user proposes path(s) or repo(s) to fill flagged gaps:
 - Never modify external sources; findings land in the vault, never in the checkout.
 - The vault is the knowledge boundary: if a claim isn't in the wiki or a raw source, it is a
   gap, not an answer.
-- One owner per artifact: question structure + answers + gaps live in the output doc; durable
-  facts live in the wiki; the `-tbd.md` summarizes and never re-answers.
+- One owner per artifact: answers live in the output doc (factual only); reasoning,
+  superseded content and method notes live in the `-log.md`; open items live in the
+  `-tbd.md` as checkboxes; durable facts live in the wiki. The `-tbd.md` summarizes and
+  never re-answers; the `-log.md` never holds current evidence.
 - Large sources: fan out read-only sub-agents; the main agent writes.
 
 ## Chaining

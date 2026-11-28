@@ -1,48 +1,53 @@
 # TBD companion — investigation-{slug}-tbd.md
 
-Use for: the step-E summary written when stopping (dry material or user says stop), and
+Use for: the summary written when stopping (dry material or user says stop), and
 regenerated at the end of every external-sources round so it always reflects the current
 truth. It summarizes — it never re-answers; the main doc owns answers.
+
+Every open item is a checkbox (`- [ ]`). Checking a box means the gap is grounded: the main
+doc is updated at the same time. Unchecked boxes are the resume pointer.
 
 ---
 
 ```markdown
 ---
 Category: investigation
-Tags: [investigation, tbd, confidence, gaps, follow-up]
-Status: TBD SUMMARY — workflow step E
+Tags: [investigation, tbd, gaps, follow-up]
+Status: TBD — open items for [[{main-output-doc}]]
 Source links:
 - [[{main-output-doc}]]
-- [[{raw-question-file}]]
 Created: {date}
 Last Updated: {date}
 ---
 
-# {Theme} investigation TBD (companion)
+# TBD — {theme}
 
-Step E of the workflow for [[{main-output-doc}]]: what was answered, how confident, what is
-still missing, and where to take it next.
+Open items behind [[{main-output-doc}]]. Check off when grounded; the main doc gets
+updated at the same time.
 
-## 1. Answered questions + confidence
+## Missing information
+
+- [ ] **{gap, one bolded line}** — {what is missing · which T#.# it blocks · what material
+      would close it (repo, dataset, credentials, an interview)}. {Status if attempted:
+      "access denied", "swept X repos, zero hits", …}
+
+## Next questions
+
+- [ ] **Q{n} — {name}**: {one-line scope}.
+
+## Ideas & recommendations
+
+- [ ] **{action}**: {what to build/request/schedule · which gaps it retires}.
+```
+
+Confidence table (keep in this file, above the checkboxes) for every answered question:
 
 | Q | Answer in one line | Confidence | Basis |
 |---|--------------------|------------|-------|
 | T1.Q1 | {one line} | High | {measured · code file:line · wiki page} |
 | T1.Q2 | {unanswered → "None"} | None | {what blocks it} |
 
-## 2. Missing information / ungrounded spots
-
-{Numbered. One item per gap, most blocking first. For each: what is missing, which T#.# it
-blocks, what material would close it (repo, dataset, credentials, an interview), and whether
-the claim in flight is [A·claim] with zero grounding.}
-
-## 3. Ideas & recommendations to extend
-
-{Numbered, concrete: scripts to make the census repeatable, sources to request, wiki pages to
-create, interviews to schedule. Each idea names the gaps it would retire.}
-```
-
 Self-review (one minute):
 - Is every answered question present with a confidence that matches the main doc?
-- Is every ungrounded claim listed as such (not silently answered)?
+- Is every ungrounded claim listed as an unchecked box (not silently answered)?
 - Would a user reading only this file know exactly what to provide next?
