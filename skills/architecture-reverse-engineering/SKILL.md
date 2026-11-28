@@ -32,6 +32,7 @@ The scripts collect evidence and check the result; the agent does the judgement 
 | --- | --- |
 | `scripts/architecture-reverse-engineering.sh` | Always: the single entry point (`scan`, `out`, `check`, `--test`). Stdlib Python, nothing to install |
 | `references/classification.md` | Step 3: how to turn scan hits into components, layers, auth and confidence |
+| `references/cases/README.md` | Step 2, after the scan: the repo-shape registry. Load **at most one** matching case (e.g. `a-infra-configs.md` when the repo declares deployments instead of containing an app). No match → the default process for an application repo, as is |
 | `references/templates/component-diagram.md` | Step 4: the output skeleton and per-section guidance. Read it before writing |
 | `architecture-diagram/references/mermaid-patterns.md` | Step 4, only if you need Mermaid syntax help (owned by `/architecture-diagram`, which must be linked) |
 | `references/usage.md` | When you need an option not listed here, the JSON fields, the overlay format, or a finding code's fix |
@@ -73,6 +74,7 @@ The template owns the sections, the diagram conventions and the self-review. To 
    - Exit `1`: the path isn't a directory or the signals file is invalid; report the stderr line and stop.
    - Read `inventory` first, then open the manifests, the main config file, the Dockerfile and the README it lists.
    - If `summary.truncated` cuts a bucket you need, re-run with `--bucket <b> --max-hits 0`.
+   - **Match the repo shape.** Read `references/cases/README.md`. If a case matches (e.g. infra configs: CD app definitions, chart pins, values trees, CRD instances → `references/cases/a-infra-configs.md`), load that one case now and apply its adjustments for the rest of the process. Otherwise (an application repo or microservice) continue as is.
 
 3. **Classify and infer.** Load `references/classification.md`. Merge hits into components, decide direction (upstream / downstream), owned vs shared, auth per edge, and confidence. Open the cited lines to confirm; `flag` hits are leads, not evidence. Then do the **manual sweep** it describes (package tree + main config): the scan only knows its patterns.
 

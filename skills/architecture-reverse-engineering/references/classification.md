@@ -47,7 +47,7 @@ Merge hits into components by **what system they point at**, not by file:
 Keep them, marked ⚠, with the clue:
 
 - CI config that pulls or triggers another repo, or a `COPY --from=` an image built elsewhere.
-- CRDs or kinds consumed but not defined here (GitOps controllers, secret operators).
+- CRDs or kinds consumed but not defined here (CD controllers, secret operators). For a repo made of such declarations, see `references/cases/a-infra-configs.md`.
 - Bot or agent actors in commit messages, dashboard names, alert routes.
 - Feature flags (or `enabled: false` blocks) toggling an integration that has no code yet.
 - A client or config block for a system that only appears in comments or templates.
