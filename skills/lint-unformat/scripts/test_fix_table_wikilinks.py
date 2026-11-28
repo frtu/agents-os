@@ -6,8 +6,12 @@ Tests fix_wikilinks_in_line() and process_file().
 
 import importlib.util
 import tempfile
+import subprocess
+import sys
 import unittest
 from pathlib import Path
+
+TABLE = "| A | B |\n|---|---|\n| [[x|X]] | y |\n"
 
 
 def _load(name, filename):
@@ -99,6 +103,35 @@ class TestProcessFile(unittest.TestCase):
 
 	def test_missing_file_returns_empty(self):
 		self.assertEqual(ftw.process_file(Path("/nonexistent/x.md")), [])
+
+
+class TestSkipDirs(unittest.TestCase):
+	def setUp(self):
+		self.tmp = tempfile.TemporaryDirectory()
+		self.root = Path(self.tmp.name)
+		self.files = {}
+		for d in ("wiki", "docs", "raw"):
+			(self.root / d).mkdir()
+			f = self.root / d / "p.md"
+			f.write_text(TABLE, encoding="utf-8")
+			self.files[d] = f
+
+	def tearDown(self):
+		self.tmp.cleanup()
+
+	def run_cli(self, path):
+		subprocess.run([sys.executable, str(Path(__file__).parent / "fix-table-wikilinks.py"), str(path)],
+					   check=True, capture_output=True)
+
+	def test_docs_and_raw_skipped_in_directory(self):
+		self.run_cli(self.root)
+		self.assertNotEqual(self.files["wiki"].read_text(encoding="utf-8"), TABLE)
+		self.assertEqual(self.files["docs"].read_text(encoding="utf-8"), TABLE)
+		self.assertEqual(self.files["raw"].read_text(encoding="utf-8"), TABLE)
+
+	def test_docs_skipped_when_named_explicitly(self):
+		self.run_cli(self.files["docs"])
+		self.assertEqual(self.files["docs"].read_text(encoding="utf-8"), TABLE)
 
 
 if __name__ == "__main__":

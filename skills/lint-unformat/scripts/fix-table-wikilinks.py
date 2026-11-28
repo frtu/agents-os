@@ -10,6 +10,8 @@ import re
 import sys
 from pathlib import Path
 
+SKIP_DIRS = {'raw', 'docs'}  # never reformat sources or vault rules
+
 # Regex to find wikilinks with unescaped pipe inside
 # Matches [[...]] containing | that is NOT preceded by \
 UNESCAPED_WIKILINK = re.compile(r'\[\[([^\]|]+)(?<!\\)\|([^\]]+)\]\]')
@@ -84,8 +86,9 @@ def main():
     files_changed = 0
 
     for filepath in files:
-        # Skip raw/ directory (immutable sources)
-        if 'raw/' in str(filepath) or '/raw/' in str(filepath):
+        # Skip SKIP_DIRS below the scanned root
+        rel = filepath.parts if path.is_file() else filepath.relative_to(path).parts
+        if SKIP_DIRS & set(rel):
             continue
 
         changes = process_file(filepath, dry_run=args.dry_run)
