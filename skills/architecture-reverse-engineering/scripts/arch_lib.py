@@ -378,12 +378,13 @@ _CODE_SPAN = re.compile(r"`([^`\n]+)`")
 _PATHLIKE = re.compile(r"^[\w.@~-][\w./@+-]*$")
 
 
-def cited_paths(md: str) -> list[tuple[int, str]]:
-    """Return (line, path) for every `code span` outside fences that looks like a repo path.
+_LINE_SUFFIX = re.compile(r":(\d+)(?:-(\d+))?((?:,\d+)*)$")
+_VERSION = re.compile(r"^v?\d+(\.\d+)+$")
+_LITERAL = re.compile(r"^[A-Za-z0-9][\w.:@/=+-]*[A-Za-z0-9_]$")
 
-    A path has a '/' or ends in a file extension; a trailing ':12' or ':12-40' is
-    dropped. URLs, globs, placeholders and option flags are ignored.
-    """
+
+def code_spans(md: str) -> list[tuple[int, str]]:
+    """Return (line, text) for every `code span` outside ``` fences."""
     out, fence = [], False
     for lineno, line in enumerate(md.splitlines(), start=1):
         if line.lstrip().startswith("```"):
@@ -391,17 +392,115 @@ def cited_paths(md: str) -> list[tuple[int, str]]:
             continue
         if fence:
             continue
-        for m in _CODE_SPAN.finditer(line):
-            token = re.sub(r":\d+(-\d+)?(,\d+)*$", "", m.group(1).strip())
-            if not token or "://" in token or token.startswith(("-", "/", "~")):
-                continue
-            if not _PATHLIKE.match(token) or "*" in token:
-                continue
-            if "/" in token or re.search(r"\.[A-Za-z][A-Za-z0-9]{0,9}$", token):
-                if re.match(r"^\d+(\.\d+)+$", token):        # a version, not a file
-                    continue
-                out.append((lineno, token))
+        out.extend((lineno, m.group(1).strip()) for m in _CODE_SPAN.finditer(line))
     return out
+
+
+def as_path(token: str) -> str | None:
+    """The repo path a code span cites (':12' / ':12-40' dropped), or None if it isn't one."""
+    token = _LINE_SUFFIX.sub("", token)
+    if not token or "://" in token or token.startswith(("-", "/", "~")):
+        return None
+    if not _PATHLIKE.match(token) or "*" in token:
+        return None
+    if "/" in token or re.search(r"\.[A-Za-z][A-Za-z0-9]{0,9}$", token):
+        if _VERSION.match(token):                    # a version, not a file
+            return None
+        return token
+    return None
+
+
+def strip_line(token: str) -> str:
+    """'path:12-40' -> 'path'."""
+    return _LINE_SUFFIX.sub("", token)
+
+
+def cited_line(token: str) -> int | None:
+    """The highest line a 'path:12', 'path:12-40' or 'path:3,9' citation points at, else None."""
+    m = _LINE_SUFFIX.search(token)
+    if not m:
+        return None
+    nums = [int(m.group(1))] + ([int(m.group(2))] if m.group(2) else [])
+    nums += [int(n) for n in m.group(3).split(",") if n]
+    return max(nums)
+
+
+def is_literal(token: str) -> bool:
+    """True when a code span names a concrete identifier that must exist in the repo.
+
+    Topic, index, table, slot, group, image and env-var names (`orders.created`,
+    `customers_connect`, `kafka:29092`, `APP_DB_USER`): no spaces, placeholders,
+    globs or option flags, at least one '.', '_', '-' or ':' separator, and not a
+    bare version or number.
+    """
+    if len(token) < 3 or "://" in token or _VERSION.match(token):
+        return False
+    if not _LITERAL.match(token) or not re.search(r"[._:-]", token):
+        return False
+    return not re.fullmatch(r"\d+", re.sub(r"[._:-]", "", token))
+
+
+def cited_paths(md: str) -> list[tuple[int, str]]:
+    """Return (line, path) for every `code span` outside fences that looks like a repo path.
+
+    A path has a '/' or ends in a file extension; a trailing ':12' or ':12-40' is
+    dropped. URLs, globs, placeholders and option flags are ignored.
+    """
+    return [(lineno, p) for lineno, span in code_spans(md) if (p := as_path(span))]
+
+
+def cited_refs(md: str) -> list[tuple[int, str, str | None]]:
+    """Return (line, span, path or None) for every code span outside fences.
+
+    `path` is set when the span cites a repo path (see `cited_paths`); otherwise
+    the span is a candidate literal (see `is_literal`).
+    """
+    return [(lineno, span, as_path(span)) for lineno, span in code_spans(md)]
+
+
+_ENV_FILE = re.compile(r"^\.env(\..+)?$")
+_ENV_KEY = re.compile(r"^\s*(?:#\s*)?(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*=", re.M)
+
+
+GENERATED_MARK = "marks components inferred without code"
+
+
+def repo_corpus(root: Path, compiled: Compiled, exclude: Path | None = None) -> str:
+    """Every readable text file of the repo plus every repo path, joined, for literal lookups.
+
+    Files the signals skip stay unread, except `.env*` files, of which only the
+    **key names** are kept (never a value): a doc may cite `APP_DB_USER`
+    without the gate ever holding a secret. The checked doc (`exclude`) and any
+    other document this skill generated (its header carries GENERATED_MARK) are
+    left out, so a doc can't vouch for its own names.
+    """
+    root = root.resolve()
+    skip = exclude.resolve() if exclude else None
+    parts: list[str] = []
+    for rel, full in iter_repo_files(root, compiled):
+        parts.append(rel)
+        if skip is not None and full.resolve() == skip:
+            continue
+        try:
+            if full.stat().st_size > compiled.max_file_bytes or is_binary(full):
+                continue
+            text = read_text(full)
+        except OSError:
+            continue
+        if full.suffix == ".md" and GENERATED_MARK in text[:2000]:
+            continue
+        parts.append(text)
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in compiled.skip_dirs]
+        for name in filenames:
+            full = Path(dirpath) / name
+            if not _ENV_FILE.match(name) or full.is_symlink():
+                continue
+            try:
+                parts.extend(_ENV_KEY.findall(read_text(full)))
+            except OSError:
+                continue
+    return "\n".join(parts)
 
 
 # --------------------------------------------------------------------------- #
@@ -412,7 +511,7 @@ def cited_paths(md: str) -> list[tuple[int, str]]:
 _SHAPES = [("[(", ")]"), ("([", "])"), ("[[", "]]"), ("((", "))"), ("{{", "}}"),
            ("[/", "/]"), ("[\\", "\\]"), ("[", "]"), ("(", ")"), ("{", "}")]
 _NODE_START = re.compile(r"(?:^|(?<=[\s;&>|-]))([A-Za-z_]\w*)(?=[\[({])")
-_EDGE_LABEL = re.compile(r"\|[^|]*\|")
+_EDGE_LABEL = re.compile(r'\|"[^"]*"\||\|[^|]*\|')
 _KEYWORDS = {"subgraph", "end", "classdef", "class", "style", "linkstyle", "click",
              "direction", "flowchart", "graph"}
 
@@ -459,19 +558,53 @@ def _node_defs(line: str) -> Iterator[tuple[str, str, bool]]:
             break
 
 
+INFERRED_CLASS = "inferred"
+INFERRED_MARK = "⚠"
+# One link: '-->', '---', '-.->', '-.-', '==>', '--o', '--x', with an optional '|label|' after it.
+_ARROW = re.compile(r"<?(?:-\.+-|-{2,}|={2,})([>ox]?)(\|L\|)?")
+_TEXT_LABEL = re.compile(r"(?<![-.=])(--|-\.|==)\s+[^-.=|>][^|]*?\s+(-->|\.->|==>|---)")
+_SHAPE_BODY = re.compile(r"[\[({][^\[\](){}]*[\])}]")
+
+
+def _edges(line: str) -> list[tuple[str, str, bool, bool]]:
+    """Return (from id, to id, directed, labelled) for each link on a flowchart line."""
+    line = _EDGE_LABEL.sub("|L|", line)
+    line = _TEXT_LABEL.sub(lambda m: f"{m.group(2) if m.group(2) != '.->' else '-.->'}|L|", line)
+    line = re.sub(r'"[^"]*"', "", line)
+    prev = None
+    while prev != line:                            # peel nested shapes: [(x)] -> [] -> ''
+        prev, line = line, _SHAPE_BODY.sub("", line)
+    line = re.sub(r":::[\w-]+", "", line)
+    parts = _ARROW.split(line)
+    # split() with 2 groups yields: seg, head, label, seg, head, label, seg ...
+    segs, links = parts[0::3], list(zip(parts[1::3], parts[2::3]))
+    out = []
+    for i, (head, label) in enumerate(links):
+        for a in re.findall(r"[A-Za-z_]\w*", segs[i]):
+            for b in re.findall(r"[A-Za-z_]\w*", segs[i + 1]):
+                out.append((a, b, bool(head), bool(label)))
+    return out
+
+
 def lint_mermaid(text: str, first_line: int = 1) -> list[Finding]:
     """Static checks on a flowchart block; return findings (empty = clean).
 
-    UNBALANCED     'subgraph' and 'end' counts differ
-    DUP_ID         one node id defined with two different labels
-    UNQUOTED_CHARS an unquoted label contains ( ) [ ] { } (wrap it in double quotes)
-    UNKNOWN_CLASS  'class x name' or ':::name' uses a classDef that isn't defined
+    UNBALANCED        'subgraph' and 'end' counts differ
+    DUP_ID            one node id defined with two different labels
+    UNQUOTED_CHARS    an unquoted label contains ( ) [ ] { } (wrap it in double quotes)
+    UNKNOWN_CLASS     'class x name' or ':::name' uses a classDef that isn't defined
+    EDGE_TO_SUBGRAPH  a link starts or ends on a subgraph id instead of a node
+    UNLABELLED_EDGE   a directed link has no |label| (say what flows)
+    UNDIRECTED_EDGE   a '---' link: show containment by nesting, flow with an arrow
+    INFERRED_UNMARKED a node styled 'inferred' has no ⚠ in its label
     """
     findings: list[Finding] = []
     opened = closed = 0
     labels: dict[str, tuple[str, int]] = {}
     class_defs: set[str] = set()
     class_uses: list[tuple[str, int]] = []
+    inferred: list[tuple[str, int]] = []
+    subgraphs = {m.group(1) for m in re.finditer(r"(?mi)^\s*subgraph\s+([A-Za-z_]\w*)", text)}
     for offset, raw in enumerate(text.splitlines()):
         lineno = first_line + offset
         line = raw.split("%%", 1)[0].strip()
@@ -488,14 +621,30 @@ def lint_mermaid(text: str, first_line: int = 1) -> list[Finding]:
         if m:
             class_defs.update(c for c in line.split()[1].split(","))
             continue
-        m = re.match(r"^class\s+\S+\s+([\w-]+)", line)
+        m = re.match(r"^class\s+(\S+)\s+([\w-]+)", line)
         if m:
-            class_uses.append((m.group(1), lineno))
+            class_uses.append((m.group(2), lineno))
+            if m.group(2) == INFERRED_CLASS:
+                inferred.extend((n, lineno) for n in m.group(1).split(",") if n)
             continue
         if re.match(r"^(style|linkstyle|click|direction|flowchart|graph)\b", low):
             continue
+        for node_id, name in re.findall(r"([A-Za-z_]\w*)(?:[\[({][^:]*?)?:::([\w-]+)", line):
+            if name == INFERRED_CLASS:
+                inferred.append((node_id, lineno))
         for name in re.findall(r":::([\w-]+)", line):
             class_uses.append((name, lineno))
+        for a, b, directed, labelled in _edges(line):
+            for end in (a, b):
+                if end in subgraphs:
+                    findings.append(Finding("EDGE_TO_SUBGRAPH", lineno,
+                                            f"link {a} -> {b} ends on subgraph {end}; point it at a node"))
+            if not directed:
+                findings.append(Finding("UNDIRECTED_EDGE", lineno,
+                                        f"'---' between {a} and {b}: nest for containment, use an arrow for flow"))
+            elif not labelled:
+                findings.append(Finding("UNLABELLED_EDGE", lineno,
+                                        f"link {a} -> {b} has no |label|: say what flows"))
         for node_id, label, quoted in _node_defs(line):
             if not quoted and re.search(r"[()\[\]{}]", label):
                 findings.append(Finding("UNQUOTED_CHARS", lineno,
@@ -509,6 +658,11 @@ def lint_mermaid(text: str, first_line: int = 1) -> list[Finding]:
     if opened != closed:
         findings.append(Finding("UNBALANCED", first_line,
                                 f"{opened} subgraph vs {closed} end"))
+    for node_id, lineno in inferred:
+        label = labels.get(node_id, ("", 0))[0]
+        if INFERRED_MARK not in label:
+            findings.append(Finding("INFERRED_UNMARKED", lineno,
+                                    f"{node_id} is styled {INFERRED_CLASS} but its label has no {INFERRED_MARK}"))
     for name, lineno in class_uses:
         if name not in class_defs:
             findings.append(Finding("UNKNOWN_CLASS", lineno, f"classDef {name!r} is not defined"))

@@ -9,7 +9,14 @@ Checks, in order:
   DUP_ID           a node id is defined twice with different labels
   UNQUOTED_CHARS   an unquoted node label contains ( ) [ ] { }
   UNKNOWN_CLASS    a 'class' / ':::' uses a classDef that isn't defined
+  EDGE_TO_SUBGRAPH a link starts or ends on a subgraph id instead of a node
+  UNLABELLED_EDGE  a directed link has no |label|
+  UNDIRECTED_EDGE  a '---' link (nest for containment, arrow for flow)
+  INFERRED_UNMARKED a node styled 'inferred' has no ⚠ in its label
   MISSING_EVIDENCE a backticked path in the doc doesn't exist in the repo (needs --repo)
+  BAD_LINE         a backticked 'path:line' points past the end of the file (needs --repo)
+  MISSING_LITERAL  a backticked identifier (topic, index, table, image, env var...)
+                   appears in no repo file: it was paraphrased or invented (needs --repo)
 
 The required headings come from the template (default:
 references/templates/component-diagram.md), so editing the template changes
@@ -78,17 +85,48 @@ def repo_index(root: Path) -> tuple[set[str], set[str]]:
     return paths, names
 
 
-def check_evidence(md: str, root: Path) -> list[lib.Finding]:
+def check_evidence(md: str, root: Path, doc: Path | None = None) -> list[lib.Finding]:
+    """MISSING_EVIDENCE, BAD_LINE and MISSING_LITERAL for every code span of the doc."""
+    compiled = lib.compile_signals(lib.load_signals(DEFAULT_SIGNALS))
     paths, names = repo_index(root)
+    corpus: str | None = None
     out = []
-    for lineno, token in lib.cited_paths(md):
-        clean = token.rstrip("/").removeprefix("./")
-        if clean in paths or ("/" not in clean and clean in names):
-            continue
-        if (root / clean).exists():                 # skipped dirs (build/) or skipped files
-            continue
-        out.append(lib.Finding("MISSING_EVIDENCE", lineno, f"cited path not in repo: {token}"))
+    for lineno, span, path in lib.cited_refs(md):
+        if path is None:                             # `Dockerfile:12`, `Makefile`: a known file name
+            bare = lib.strip_line(span)
+            if bare in paths or bare in names:
+                path = bare
+        if path is not None:
+            clean = path.rstrip("/").removeprefix("./")
+            target = root / clean
+            found = clean in paths or ("/" not in clean and clean in names) or target.exists()
+            if found:
+                line = lib.cited_line(span)
+                if line is not None and target.is_file():
+                    count = len(lib.read_text(target).splitlines())
+                    if line > count:
+                        out.append(lib.Finding("BAD_LINE", lineno,
+                                               f"{span}: {clean} has only {count} lines"))
+                continue
+            if "/" not in clean:                     # 'orders.created' looks like a file but may be a name
+                corpus = corpus if corpus is not None else lib.repo_corpus(root, compiled, doc)
+                if clean in corpus:
+                    continue
+                if lib.file_kind(clean, compiled) is None and lib.is_literal(clean):
+                    out.append(missing_literal(lineno, span))
+                    continue
+            out.append(lib.Finding("MISSING_EVIDENCE", lineno, f"cited path not in repo: {span}"))
+        elif lib.is_literal(span):
+            corpus = corpus if corpus is not None else lib.repo_corpus(root, compiled, doc)
+            if span not in corpus:
+                out.append(missing_literal(lineno, span))
     return out
+
+
+def missing_literal(lineno: int, span: str) -> lib.Finding:
+    return lib.Finding("MISSING_LITERAL", lineno,
+                       f"`{span}` appears in no repo file: copy the exact name from the repo, "
+                       "or mark the row ⚠ if it is a guess")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -106,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
         if not root.is_dir():
             print(f"check_diagram: not a directory: {root}", file=sys.stderr)
             return 2
-        findings += check_evidence(md, root.resolve())
+        findings += check_evidence(md, root.resolve(), doc)
     if args.json:
         print(json.dumps({"doc": str(doc), "ok": not findings,
                           "findings": [vars(f) for f in findings]},

@@ -87,9 +87,10 @@ flowchart TB
 - **Insight:** every external touchpoint, its direction, and what crosses it, in one picture.
 - **Style & format:**
   - `flowchart TB`, one subgraph per layer: upstream → the service (API layer / core / embedded processes) → downstream (workloads, stores, queues, peers, cloud services) + cross-cutting (auth issuer, observability, CI/CD, secrets). Drop an empty layer rather than leave an empty subgraph.
-  - Edges: `-->` solid for data/control flow, `-.->` dashed for deploy/tooling links. Label every edge with what flows or the API path used.
+  - Edges: `-->` solid for data/control flow, `-.->` dashed for deploy/tooling links. Label every edge with what flows or the API path used (`UNLABELLED_EDGE`).
+  - Edges join **nodes**, never a subgraph id (`EDGE_TO_SUBGRAPH`): point at the node that receives the call. Show containment by nesting a node in its subgraph, not with `---` (`UNDIRECTED_EDGE`).
   - Shapes: `[(...)]` datastores, `{{...}}` queues/topics, `([...])` entry points, `[...]` services.
-  - Classes: `service`, `upstream`, `downstream`, `crosscut`, `inferred` (red, dashed border). Mark inferred components **in the diagram**, not only in the table, and prefix their label with ⚠.
+  - Classes: `service`, `upstream`, `downstream`, `crosscut`, `inferred` (red, dashed border). Mark inferred components **in the diagram**, not only in the table, and prefix their label with ⚠ (`INFERRED_UNMARKED`).
   - Wrap any label containing `(`, `)`, `[`, `]`, `{` or `}` in double quotes. Node ids are unique and stable (`orders_db`, not `A1`).
   - Syntax help: `architecture-diagram/references/mermaid-patterns.md`.
 - **Questions to answer:** Which way does each dependency point? Which edges carry auth? Which boxes are guesses?
@@ -103,7 +104,8 @@ flowchart TB
 ### Components and evidence
 
 - **Insight:** every box in the diagram is backed by a file, so a reader can check it.
-- **Style:** one row per component drawn, in diagram order. Evidence is one or more backticked repo-relative paths (`path` or `path:line`). No row without evidence; inferred components go in the last section instead.
+- **Style:** one row per component drawn, in diagram order. Evidence is one or more backticked repo-relative paths, `path:line` whenever the claim is a value (a version, a topic, a flag); the line must exist (`BAD_LINE`). No row without evidence; inferred components go in the last section instead.
+- **Names in backticks:** every topic, queue, index, table, slot, consumer group, image and env-var name in *What flows*, *Auth* or *Runtime specs* is written in backticks, copied exactly from the repo. The gate looks each one up (`MISSING_LITERAL`), so never drop the backticks to get past it: fix the name or ⚠ the row.
 - **Questions to answer:** Where is the client, config block or SDK that proves this dependency? Which auth mechanism protects the call?
 
 ### Runtime specs
@@ -115,12 +117,14 @@ flowchart TB
 ### Components not defined in this repo
 
 - **Insight:** honest gaps. "Something exists here, we don't know what" is a valid, valuable row.
-- **Style:** one row per inferred component, ⚠ prefix, confidence `high` / `medium` / `low` (definitions in [`../classification.md`](../classification.md)). Write "None found" when the scan and review turned up nothing.
+- **Style:** one row per inferred component, ⚠ prefix, confidence `high` / `medium` / `low` (definitions in [`../classification.md`](../classification.md)). Include *drift* rows (docs vs code), version skew, unwired files and one-sided topics from the *Verify before you write* checks. Write "None found" when the scan and review turned up nothing.
 - **Questions to answer:** What is the clue? Which file shows it? What would confirm it (a repo to check, an owner to ask)?
 
 ## One-minute self-review
 
 - [ ] Every component in the diagram has a row in *Components and evidence* or *Components not defined in this repo*.
 - [ ] Every ⚠ row is styled `inferred` in the diagram.
+- [ ] Every *disabled / unused / never runs / nobody* claim cites the code line or the search that proves it, not only a README.
+- [ ] Every name in backticks was copied from a repo file; versions of the same technology were compared across files.
 - [ ] No secret values anywhere: names of keys and mechanisms only.
 - [ ] Tables and short lines only; prose only in *Summary*.

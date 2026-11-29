@@ -17,7 +17,7 @@ description: >
   To draw a diagram from a description, or convert an image/ASCII diagram, use
   /architecture-diagram instead.
 allowed-tools: Bash(*architecture-reverse-engineering/scripts/architecture-reverse-engineering.sh*) Read Glob Grep Write
-version: 0.3.0
+version: 0.4.0
 ---
 
 # Architecture Reverse Engineering
@@ -32,7 +32,7 @@ The scripts collect evidence and check the result; the agent does the judgement 
 | --- | --- |
 | `scripts/architecture-reverse-engineering.sh` | Always: the single entry point (`scan`, `out`, `check`, `--test`). Stdlib Python, nothing to install |
 | `references/classification.md` | Step 3: how to turn scan hits into components, layers, auth and confidence |
-| `references/cases/README.md` | Step 2, after the scan: the repo-shape registry. Load **at most one** matching case (e.g. `a-infra-configs.md` when the repo declares deployments instead of containing an app). No match → the default process for an application repo, as is |
+| `references/cases/README.md` | Step 2, after the scan: the repo-shape registry. Load **at most one** matching case (e.g. `a-infra-configs.md` when the repo declares deployments instead of containing an app, `b-compose-stack.md` when it assembles a stack from public images). No match → the default process for an application repo, as is |
 | `references/templates/component-diagram.md` | Step 4: the output skeleton and per-section guidance. Read it before writing |
 | `architecture-diagram/references/mermaid-patterns.md` | Step 4, only if you need Mermaid syntax help (owned by `/architecture-diagram`, which must be linked) |
 | `references/usage.md` | When you need an option not listed here, the JSON fields, the overlay format, or a finding code's fix |
@@ -76,7 +76,7 @@ The template owns the sections, the diagram conventions and the self-review. To 
    - If `summary.truncated` cuts a bucket you need, re-run with `--bucket <b> --max-hits 0`.
    - **Match the repo shape.** Read `references/cases/README.md`. If a case matches (e.g. infra configs: CD app definitions, chart pins, values trees, CRD instances → `references/cases/a-infra-configs.md`), load that one case now and apply its adjustments for the rest of the process. Otherwise (an application repo or microservice) continue as is.
 
-3. **Classify and infer.** Load `references/classification.md`. Merge hits into components, decide direction (upstream / downstream), owned vs shared, auth per edge, and confidence. Open the cited lines to confirm; `flag` hits are leads, not evidence. Then do the **manual sweep** it describes (package tree + main config): the scan only knows its patterns.
+3. **Classify, infer and verify.** Load `references/classification.md`. Merge hits into components, decide direction (upstream / downstream), owned vs shared, auth per edge, and confidence. Open the cited lines to confirm; `flag` hits are leads, not evidence. Then do the **manual sweep** it describes (package tree + main config): the scan only knows its patterns. Before writing, run its **Verify before you write** checks: code over docs, proof for every absence claim, names copied not paraphrased, version skew, wiring, producer / consumer matrix.
 
 4. **Write the document** to `doc` (create its folder if missing). Read `references/templates/component-diagram.md` and fill it. Every component cites at least one repo-relative path in backticks. Inferred components are ⚠, styled `inferred`, and listed with clue + confidence. No secret values.
 
@@ -106,6 +106,8 @@ The template owns the sections, the diagram conventions and the self-review. To 
 
 - **Read-only on the repo**, except for the one output file (none in `vault` mode). Scripts never write.
 - **Evidence or ⚠.** No component without a cited file; no guess without the ⚠ mark and a confidence.
+- **The code wins.** A README or comment is a lead; a claim about what the code does (disabled, unused, never runs) cites the code. When they disagree, report the drift.
+- **Names are copied.** Topic, index, table, image and env-var names go in backticks exactly as a repo file spells them; the gate checks each one.
 - **Secrets stay out.** The scan skips `.env` and key files and redacts secret values; when you open files yourself, name keys and mechanisms, never values.
 - **Generic skill, specific overlay.** Organisation-specific names go in the local overlay, never in `config/signals.json`, the template or this file.
 - **Syntax is owned elsewhere.** For Mermaid syntax, read `/architecture-diagram`'s reference; don't copy it here.

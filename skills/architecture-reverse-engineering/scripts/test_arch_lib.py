@@ -132,6 +132,38 @@ class DocumentsTest(unittest.TestCase):
     def test_cited_paths(self):
         self.assertEqual([p for _, p in lib.cited_paths(self.MD)], ["src/a.kt", "build.gradle.kts"])
 
+    def test_cited_refs_and_line(self):
+        refs = lib.cited_refs("`src/a.kt:12-40` `orders.created` `--json`\n```\n`in fence`\n```\n")
+        self.assertEqual([(s, p) for _, s, p in refs],
+                         [("src/a.kt:12-40", "src/a.kt"), ("orders.created", "orders.created"),
+                          ("--json", None)])
+        self.assertEqual([lib.cited_line(t) for t in ("a.kt:12", "a.kt:12-40", "a.kt:3,9", "a.kt")],
+                         [12, 40, 9, None])
+
+    def test_is_literal(self):
+        yes = ["orders.created", "customers_connect", "kafka:29092", "APP_DB_USER",
+               "debezium/connect:2.5", "flink:2.1.0-scala_2.12-java21", "xpack.security.enabled=false"]
+        no = ["orders", "1.2.3", "v2.5.0", ":8083", "8.15", "--json", "<table>_connect", "inventory.*",
+              "a b", "${DB_USER}", "http://x.io/a", "x(y)"]
+        self.assertEqual([t for t in yes if not lib.is_literal(t)], [])
+        self.assertEqual([t for t in no if lib.is_literal(t)], [])
+
+    def test_repo_corpus(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "app.yml").write_text("topic: orders.created\n", encoding="utf-8")
+            (root / ".env").write_text("DB_USER_NAME=s3cr3t-value\n# KIBANA_PASS=old-value\n", encoding="utf-8")
+            (root / "doc.md").write_text("`orders.deleted`\n", encoding="utf-8")
+            (root / "old.md").write_text(f"> ⚠ {lib.GENERATED_MARK}.\n`orders.updated`\n",
+                                         encoding="utf-8")
+            corpus = lib.repo_corpus(root, lib.compile_signals(lib.load_signals(SIGNALS)),
+                                     exclude=root / "doc.md")
+        self.assertIn("orders.created", corpus)
+        self.assertIn("DB_USER_NAME", corpus)
+        self.assertIn("KIBANA_PASS", corpus)
+        for absent in ("s3cr3t-value", "old-value", "orders.deleted", "orders.updated"):
+            self.assertNotIn(absent, corpus)
+
 
 class MermaidTest(unittest.TestCase):
     def codes(self, text):
@@ -143,11 +175,31 @@ class MermaidTest(unittest.TestCase):
         self.assertEqual(self.codes(text), [])
 
     def test_findings(self):
-        text = "flowchart TB\n subgraph S\n  a[Peer (x)] --> b[B]\n  b[Other]\n  c:::nope\n"
+        text = "flowchart TB\n subgraph S\n  a[Peer (x)] -->|f| b[B]\n  b[Other]\n  c:::nope\n"
         self.assertEqual(self.codes(text), ["DUP_ID", "UNBALANCED", "UNKNOWN_CLASS", "UNQUOTED_CHARS"])
 
     def test_label_text_not_parsed_as_node(self):
-        self.assertEqual(self.codes('flowchart TB\n a["see b[x]"] --> b[B]\n'), [])
+        self.assertEqual(self.codes('flowchart TB\n a["see b[x]"] -->|f| b[B]\n'), [])
+
+    def test_edge_lints(self):
+        text = ('flowchart TB\n subgraph UP["Up"]\n  op(["Operator"])\n end\n'
+                ' subgraph SVC["Svc"]\n  api["API"]\n end\n'
+                '  op -->|CLI| SVC\n'          # edge into a subgraph
+                '  api --> db[(DB)]\n'          # no label
+                '  api --- job["Job"]\n'        # containment link
+                '  ghost["Peer"] -.->|x| api\n'
+                '  classDef inferred fill:#fee\n class ghost inferred\n')
+        self.assertEqual(self.codes(text),
+                         ["EDGE_TO_SUBGRAPH", "INFERRED_UNMARKED", "UNDIRECTED_EDGE", "UNLABELLED_EDGE"])
+
+    def test_edge_lints_clean_forms(self):
+        text = ('flowchart TB\n  a["A"] -- text label --> b["B"]\n'
+                '  a -. dotted text .-> c["C"]\n'
+                '  a & b -->|"x.(p|q)"| d[("D")]\n'
+                '  e["⚠ Maybe"]:::inferred -.->|clue| a\n'
+                '  f["⚠ Other"] -->|y| a\n'
+                '  classDef inferred fill:#fee\n class f inferred\n')
+        self.assertEqual(self.codes(text), [])
 
 
 if __name__ == "__main__":

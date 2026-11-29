@@ -49,7 +49,7 @@ Stdlib-only Python 3.9+: no venv, nothing to install. Nothing is ever written: `
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `--repo ROOT` | none | Also check that every backticked path in the doc exists in the repo |
+| `--repo ROOT` | none | Also check that every backticked path exists in the repo (and `path:line` is within the file), and that every backticked identifier (topic, index, image, env var…) appears in some repo file. The checked doc and other docs this skill generated don't count; `.env*` files contribute key names only, never values |
 | `--template FILE` | `references/templates/component-diagram.md` | Template whose `##` headings are required |
 | `--json` | off | JSON findings on stdout |
 
@@ -144,6 +144,12 @@ Merge rule: lists are appended, categories merged by name (a new category needs 
 | `DUP_ID` | Give each node one id and one label; reuse the bare id in later edges |
 | `UNQUOTED_CHARS` | Wrap the label in double quotes: `id["Label (x)"]` |
 | `UNKNOWN_CLASS` | Add the `classDef` or fix the class name |
+| `EDGE_TO_SUBGRAPH` | Point the link at the node inside the subgraph that sends or receives |
+| `UNLABELLED_EDGE` | Add `\|what flows\|` to the link |
+| `UNDIRECTED_EDGE` | Replace `---` by nesting (containment) or by a labelled arrow (flow) |
+| `INFERRED_UNMARKED` | Prefix the label of the `inferred` node with ⚠ |
 | `MISSING_EVIDENCE` | Fix the cited path, or drop the citation if it was a guess |
+| `BAD_LINE` | The file is shorter than the cited line: re-open it and cite the right line |
+| `MISSING_LITERAL` | The backticked name is in no repo file: copy the exact name, cite the interpolation keys instead of an assembled value, or ⚠ the row. Never just remove the backticks |
 
 Line numbers are lines of the doc (`0` = whole document). Exit codes: `0` no findings, `1` findings, `2` bad arguments or an unreadable doc/template/repo.

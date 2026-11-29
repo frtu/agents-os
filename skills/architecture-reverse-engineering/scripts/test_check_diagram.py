@@ -101,6 +101,29 @@ class CheckDiagramTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual([f["message"] for f in report["findings"]], ["missing section '## risks'"])
 
+    def codes(self, text):
+        return sorted(f["code"] for f in self.check(text)[1]["findings"])
+
+    def test_literals_must_exist(self):
+        row = "| Topic | middleware | queue | `orders.created`, `DB_USER_NAME` | none | `Dockerfile` |\n"
+        (self.root / "config").mkdir()
+        (self.root / "config" / ".env").write_text("DB_USER_NAME=s3cr3t-value\n", encoding="utf-8")
+        self.assertEqual(self.codes(GOOD + row), [])
+        bad = row.replace("orders.created", "orders.deleted").replace("DB_USER_NAME", "s3cr3t-value")
+        self.assertEqual(self.codes(GOOD + bad), ["MISSING_LITERAL", "MISSING_LITERAL"])
+
+    def test_dotted_name_counts_as_literal_not_path(self):
+        row = "| Topic | middleware | queue | `orders.created` | none | `Dockerfile.prod` |\n"
+        self.assertEqual(self.codes(GOOD + row), ["MISSING_EVIDENCE"])
+
+    def test_bad_line(self):
+        self.assertEqual(self.codes(GOOD.replace("`Dockerfile`", "`Dockerfile:2`")), [])
+        self.assertEqual(self.codes(GOOD.replace("`Dockerfile`", "`Dockerfile:99`")), ["BAD_LINE"])
+
+    def test_edge_lints_reach_the_gate(self):
+        bad = GOOD.replace("api -->|SQL| db", "api --> db")
+        self.assertEqual(self.codes(bad), ["UNLABELLED_EDGE"])
+
     def test_text_mode_and_bad_args(self):
         self.doc.write_text(GOOD, encoding="utf-8")
         code, out, _ = run([str(self.doc)])

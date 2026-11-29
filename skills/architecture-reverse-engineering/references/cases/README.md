@@ -12,6 +12,7 @@ load **at most one** case. No match → the default process, as is.
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
 | — (default)       | Application repo / microservice: compilable source, manifests, a Dockerfile                                                             | Nothing: `classification.md` + the template, as is                                                                                   | —                                            |
 | A — infra-configs | The repo declares deployments instead of containing an app: CD app definitions, chart pins, values overlays, CRD instances; mostly YAML | Infra file kinds, path-taxonomy reading (environment · provider · region · release track), version-skew findings, output adjustments | [`a-infra-configs.md`](./a-infra-configs.md) |
+| B — compose-stack | The repo assembles a local or sandbox stack from public images: a large compose file, connector and job definitions, operating scripts; few or no `build:` lines | Service = the stack; code owned vs runtime images; mounts, env interpolation, listeners, connector/job wiring, job-vs-cluster version skew | [`b-compose-stack.md`](./b-compose-stack.md) |
 
 ## Case file contract
 
@@ -30,4 +31,4 @@ load **at most one** case. No match → the default process, as is.
   existing shape goes into that case.
 - One file `{letter}-{slug}.md` + one row here. `SKILL.md` doesn't change.
 - A rule that turns out to apply to every shape moves up into `classification.md`.
-- Next free letter: **b**.
+- Next free letter: **c**.

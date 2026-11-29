@@ -100,7 +100,8 @@ Map onto the standard buckets:
 
 ### Version and skew findings (infra's "runtime specs")
 
-The runtime-specs table gains these rows — each citing the values file that
+The general *Version skew* check of [`../classification.md`](../classification.md) applies; infra
+repos add the per-environment view. The runtime-specs table gains these rows — each citing the values file that
 pins it:
 
 - Declared platform version per component (e.g. a database/search-engine
