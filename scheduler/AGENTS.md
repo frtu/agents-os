@@ -13,6 +13,7 @@ Ratified as Constitution **Principle 1** (`memory/constitution.md`). Every chang
 3. **Then tests.** Every behavioural change lands with tests linked to its spec id
    (e.g. `test_..._fr2`). Run `uv run --extra dev pytest` before calling it done.
 4. **Keep them in sync.** If implementation forces a design change, update the spec.
+5. **Tick the status.** Mark the implemented FRs `- [x]` in `specs/README.md`.
 
 Pure chores (formatting, typos, dependency bumps) may skip step 1.
 
@@ -36,6 +37,7 @@ TODO
 uv sync --extra dev          # install
 uv run scheduler             # run
 uv run --extra dev pytest    # test
+SCHEDULER_E2E=1 uv run --extra dev pytest   # + live tests against the local Temporal
 ./start.sh [start|stop|restart|status|logs] [--fg]   # start / stop locally
 ```
 
@@ -64,7 +66,8 @@ pin changes. A guess is ⚠ and goes in *Components not defined in this repo*. C
 never write secret values. For a full refresh from the code, run the
 `/architecture-reverse-engineering` skill on this repo (it keeps the headings and gates the doc).
 
-## Current status
+## Implementation status
 
-Spec 002 (`app/temporal_schedule_client.py`): Temporal Schedule utility — CRUD, backfill,
-execution log, upcoming runs / readiness. Not yet wired to the CLI.
+Tracked **only** in [`specs/README.md`](specs/README.md) as `- [ ]` / `- [x]` tick boxes per
+feature and requirement — never in this file. When a change lands, tick its FRs there in the
+same change.

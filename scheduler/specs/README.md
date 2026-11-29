@@ -19,9 +19,39 @@ specs/
 2. Once the spec is reviewed, add `plan.md` and `tasks.md` from the templates.
 3. Later features win over earlier ones on conflict; note the amendment in the earlier spec.
 
-## Features
+## Features — implementation status
 
-| ID | Feature | Status |
-|----|---------|--------|
-| 001 | [scheduler](001-scheduler/spec.md) | Draft |
-| 002 | [temporal-schedule-client](002-temporal-schedule-client/spec.md) | Draft |
+This list is the **single place** that tracks implementation status (never `AGENTS.md`).
+Tick a requirement `- [x]` when its code **and** linked tests (`test_..._frN`) have landed and
+`uv run --extra dev pytest` passes; tick the feature when all its requirements are ticked.
+Add a feature here in the same change that adds its `spec.md`.
+
+- [ ] **001 — [scheduler](001-scheduler/spec.md)** — feature placeholder, no requirements yet
+- [x] **002 — [temporal-schedule-client](002-temporal-schedule-client/spec.md)** — `app/temporal_schedule_client.py`
+  - [x] FR-1 connect from `TEMPORAL_ADDRESS` / `TEMPORAL_NAMESPACE`
+  - [x] FR-2 create schedule (action, spec, policy, state, trigger-immediately, initial backfill)
+  - [x] FR-3 describe / exists
+  - [x] FR-4 list schedules / ids
+  - [x] FR-5 update (callback + spec / args / policy shortcuts)
+  - [x] FR-6 pause / unpause
+  - [x] FR-7 trigger
+  - [x] FR-8 delete
+  - [x] FR-9 backfill with validation
+  - [x] FR-10 execution log + workflow executions
+  - [x] FR-11 upcoming runs + readiness status
+- [x] **003 — [schedule-manager](003-schedule-manager/spec.md)** — `app/schedule_manager.py`, `app/schedule_models.py`
+  - [x] FR-1 validated request models
+  - [x] FR-2 calendar-style recurrences + raw cron fallback
+  - [x] FR-3 read: active / inactive / all, deleted listed separately
+  - [x] FR-4 create: name → id, duplicate guard, `force`
+  - [x] FR-5 modify by id
+  - [x] FR-6 toggle active
+  - [x] FR-7 run now
+  - [x] FR-8 soft delete → `DELETED-<id>`
+  - [x] FR-9 deleted schedules are inert
+  - [x] FR-10 restore
+  - [x] FR-11 executions + upcoming runs, overview
+
+### Backlog — not yet specced
+
+- [ ] CLI / HTTP surface for the schedule manager (open question in spec 002; `main()` does not call it yet)
