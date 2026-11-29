@@ -1,7 +1,7 @@
 ---
 name: lint-unformat
-description: Clean up Slack formatting with emoji images, Zoom speaker images, whitespace issues, code block formatting, long path-style wikilinks, unescaped table wikilinks, misaligned markdown tables, and missing wikilinks. Use when the user says "clean slack", "normalize slack emoji", "unformat slack", "clean zoom transcript", "normalize code blocks", "clean whitespace", "remove blank lines", "fix links", "shorten links", "long links", "fix table wikilinks", "escape wikilinks", "align tables", "format tables", "line up pipes", "relink wiki", "add wikilinks", "auto-link mentions", "unformat", "lint", or has markdown files with Slack emoji image syntax, Zoom speaker images, code blocks with extra blank lines, long path wikilinks like [[a/b/slug|Name]], wikilinks with unescaped pipes in tables, ragged/misaligned table columns, or unlinked mentions of pages that exist.
-version: 0.8.0
+description: Clean up Slack formatting with emoji images, Zoom speaker images, whitespace issues, code block formatting, long path-style wikilinks, unescaped table wikilinks, misaligned markdown tables, overlong lines, and missing wikilinks. Use when the user says "clean slack", "normalize slack emoji", "unformat slack", "clean zoom transcript", "normalize code blocks", "clean whitespace", "remove blank lines", "fix links", "shorten links", "long links", "fix table wikilinks", "escape wikilinks", "align tables", "format tables", "line up pipes", "wrap lines", "line wrap", "max line length", "relink wiki", "add wikilinks", "auto-link mentions", "unformat", "lint", or has markdown files with Slack emoji image syntax, Zoom speaker images, code blocks with extra blank lines, long path wikilinks like [[a/b/slug|Name]], wikilinks with unescaped pipes in tables, ragged/misaligned table columns, lines wider than the wrap width, or unlinked mentions of pages that exist.
+version: 0.9.0
 ---
 
 # Lint Unformat
@@ -138,6 +138,7 @@ This single command applies:
 | **table-wikilinks** | standalone script   | Escapes unescaped pipes in wikilinks inside table rows              |
 | **align-tables**    | standalone script   | Pads table columns so pipes align vertically to the widest cell     |
 | **relink-wiki**     | standalone script   | Adds wikilinks for unlinked mentions of pages that exist in the wiki |
+| **wrap-lines**      | standalone script   | Wraps overlong lines to a rendered width (default 100); links never split |
 
 ## Procedure
 
@@ -157,6 +158,7 @@ This single command applies:
      → run the **Fix Links** sequence below (`shorten_wikilinks.py` then `fix-table-wikilinks.py`)
    - "align tables", "format tables", "line up pipes" → run standalone `align-tables.py`
    - "relink wiki", "add wikilinks", "auto-link mentions" → run standalone `relink-wiki.py`
+   - "wrap lines", "line wrap", "max line length", "truncate line size" → run standalone `wrap-lines.py`
 
 3. **Run the normalizer** (always use `normalize_markdown.py`, never `normalize_image_links.py`):
    ```bash
@@ -316,3 +318,31 @@ python3 ../.claude/commands/lint-unformat/scripts/relink-wiki.py wiki --file con
 
 > Tip: run this after ingest, then follow with `fix-table-wikilinks.py` so any
 > new links that landed inside tables get their pipes escaped.
+
+## Standalone: wrap-lines
+
+Wraps lines wider than `--width` (default 100) in prose, list items, blockquotes and folded
+YAML scalars in frontmatter (`key: >`, e.g. a skill `description`). Only overlong lines change:
+the overflow is carried into the next line of the same paragraph and the carry stops at the
+next original line that still fits, so diffs stay small.
+
+- **Rendered width:** `[[path/to/page|Name]]` counts as `Name` (the path is not counted),
+  `[[page]]` as `page`, `[text](url)` as `text`; CJK/fullwidth characters count as 2.
+- **Atomic spans:** wikilinks, markdown links and inline code are never split. A span already
+  broken across two lines (`[[name with` + newline + `line break]]`) is rejoined and placed
+  wholly on the line before or after, wherever it fits.
+- **Never touched:** fenced/indented code, tables, headings, HTML lines, link reference
+  definitions, horizontal rules, `$$` math, non-folded frontmatter values. Hard line breaks
+  (two trailing spaces, trailing `\`) are kept.
+- **Warnings (no change):** a frontmatter line wider than the width that is not a folded
+  scalar, and duplicate frontmatter keys.
+- Skips `raw/` and `docs/` unless `--include-skipped`. Safe to re-run (idempotent).
+
+```bash
+python3 {skill_base}/scripts/wrap-lines.py path/to/file.md            # default width 100
+python3 {skill_base}/scripts/wrap-lines.py vault/wiki --width 120 -v  # directory, custom width
+python3 {skill_base}/scripts/wrap-lines.py --dry-run -v path/to/file.md
+```
+
+> Tables are never wrapped, so order relative to `align-tables.py` does not matter. Run it
+> after `relink-wiki.py`, since new links change rendered widths.
