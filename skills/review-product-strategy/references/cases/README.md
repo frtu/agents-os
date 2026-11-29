@@ -40,6 +40,7 @@ Each guide has: *Load when* → *Default moves* → *Questions to fire* → *Tra
 | `pain-points-and-evidence.md` | Discovery interviews, workarounds, existing signals, evidence strength, testimonials | C, H |
 | `metrics-and-traction.md` | Hero facts, trends, metric definitions, unit economics, bottoms-up market | E, G |
 | `rehearsal-and-delivery.md` | Slide clarity, flash test, 20/20/20 practice, video, daily refinement; plus announcements/invites (teaser vs spoiler) | J, K |
+| `search-findability-by-field-type.md` | Per-field search contracts (identifier, human label, contact, code list, free text, amount/date), findability evidence and metrics, severity, Prepare scaffold | C, D, E, H |
 
 ## Templates — `../templates/`
 
