@@ -51,6 +51,7 @@ A strategy doc that contains a problem statement can also get an Evidence audit 
 | `references/guides/pain-points-and-evidence.md` | customer interviews, pain points, testimonials, "is the problem real?" |
 | `references/guides/metrics-and-traction.md` | traction slides, hero facts, unit economics, market sizing |
 | `references/guides/rehearsal-and-delivery.md` | dense slides, no questions asked, practice, video pitch, refining after meetings |
+| `references/guides/search-findability-by-field-type.md` | specs claiming "users can find X by search", findability requirements, search matching per field type |
 
 ---
 
