@@ -1,86 +1,91 @@
 ---
 name: scheduler-api
 description: >
-  Manage the scheduler service's Temporal schedules through its REST API: list, create,
+  Manage the scheduler service's Temporal schedules through its client SDK: list, create,
   modify, activate / deactivate, run now, soft delete / restore schedules, and check their
-  executions (recent runs, failures, next run). Takes calendar-invite style recurrences
-  ("every Monday and Wednesday at 9:30", "monthly on the 2nd Tuesday", "every 15 minutes")
-  with a raw cron fallback. Use when the user says "list my schedules", "create a schedule",
-  "schedule <workflow> every …", "pause / deactivate / resume schedule X", "run X now",
-  "delete schedule X", "restore X", "did X run?", "when is the next run of X", "show
-  executions of X". Not for scheduling the agent's own tasks or reminders (that's the
-  harness's own scheduling), and not for editing the scheduler's code.
-allowed-tools: Bash(*scheduler-api/scripts/scheduler-api.sh*)
+  executions (recent runs, failures, next run), with calendar-style recurrences ("every Monday
+  at 9:30", "2nd Tuesday of the month", "every 15 minutes", cron). Use when the user says "list
+  my schedules", "create a schedule", "schedule <workflow> every …", "pause / resume schedule X",
+  "run X now", "delete / restore X", "did X run?", "when is the next run of X". Not for
+  scheduling the agent's own tasks or reminders, and not for editing the scheduler's code.
+allowed-tools: Bash(python3 *scheduler-api/scripts/scheduler_api.py*)
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Scheduler API
 
-Drive the scheduler service (a FastAPI app in front of Temporal Schedules) with one script.
-Don't read the sources to run the skill: `--help` and `references/usage.md` are enough.
+One generic runner calls any method of the scheduler's client SDK (`scheduler_client`, in the
+scheduler repo this skill ships in) and prints JSON:
 
 ```bash
-<skills-dir>/scheduler-api/scripts/scheduler-api.sh [--json] <command> [options]
+python3 <skills-dir>/scheduler-api/scripts/scheduler_api.py [--dry-run] <method> [VALUE …] [key=VALUE …]
 ```
 
-Base URL: `$SCHEDULER_API_URL`, default `http://localhost:8000`; `--url` overrides it.
-Use `--json` whenever you branch on the result; show the user the readable output (or a
-summary of it).
+`--help` lists every SDK method with its signature — that, not this file, is the reference.
+VALUEs are JSON when they parse, else strings. Output: `{"ok": true, "data": …}` or
+`{"ok": false, "error": <code>, "message": …, "conflicts": […]}`. For anything the runner
+can't express, write a short Python script with the SDK itself:
+`from scheduler_client import SchedulerClient, recurrence`.
 
-## Files
+```bash
+S="python3 <skills-dir>/scheduler-api/scripts/scheduler_api.py"
+$S health
+$S list status=all                 # active (default) | inactive | all — never soft-deleted
+$S list_deleted
+$S executions weekly-report limit=10
+$S create name="Weekly report" workflow=ReportWorkflow task_queue=reports timezone=Europe/Paris \
+   'recurrence={"kind":"weekly","days":["mon","wed"],"at":"09:30"}'
+$S update weekly-report 'recurrence={"kind":"monthly_weekday","week":2,"weekday":"tue","at":"08:00"}'
+$S deactivate weekly-report        # activate / run_now / soft_delete reason=… / restore
+```
 
-| File | Load when |
+## Recurrence (`recurrence=` JSON; `at` is wall clock in `timezone`, default UTC)
+
+| The user says | `recurrence` |
 | --- | --- |
-| [`references/usage.md`](references/usage.md) | You build a `create` / `update` (recurrence cheat sheet, fields), handle an error code, or need the JSON contract |
-| `<base-url>/openapi.json` (Swagger UI at `<base-url>/api`) | The exact API schema — the service owns it; never restate it |
+| every day / every weekday at 7 | `{"kind":"daily","at":"07:00"}` / add `"weekdays_only":true` |
+| every Mon and Wed at 9:30 | `{"kind":"weekly","days":["mon","wed"],"at":"09:30"}` |
+| the 1st of each month at 6 | `{"kind":"monthly","day":1,"at":"06:00"}` |
+| the 2nd Tuesday of each month at 8 | `{"kind":"monthly_weekday","week":2,"weekday":"tue","at":"08:00"}` (week 1–4) |
+| every year on March 1st | `{"kind":"yearly","month":3,"day":1,"at":"00:00"}` |
+| once, 5 Jan 2027 at 10:00 | `{"kind":"once","at":"2027-01-05T10:00"}` |
+| every 15 minutes / hourly | `{"kind":"interval","every":"PT15M"}` / `"PT1H"` |
+| anything else cron can say | `{"kind":"cron","expression":"0 9,17 * * 1-5"}` |
+
+Not expressible, even with cron: every N weeks or months, last weekday of the month. Say so and
+propose the nearest supported rule. Bounds: `ends_at=`, `starts_at=` (aware ISO), `max_runs=`.
 
 ## Process
 
-1. **Reach the service.** Run `health`.
-   - Exit `3` (unreachable): tell the user the service is not running. Offer to start it from
-     the scheduler project root with `./start.sh start` (it also brings up the Temporal docker
-     stack), and run it only once they agree. Then retry `health`.
-2. **Find the schedule.** When the user names a schedule loosely ("the report one"), run
-   `list --status all` (and `deleted` if it may be soft-deleted) and match on name or id.
-   Several candidates: ask which one. Always act **by id**.
-3. **Read requests** (`list`, `deleted`, `get`, `executions`, `overview`): run them directly
-   and answer the question asked (did it run, did it fail, when is the next run). For "did it
-   fail", look at the `status` column of `executions` (`FAILED`, `TIMED_OUT`, `TERMINATED`).
-4. **Changes** (`create`, `update`, `activate`, `deactivate`, `run`, `delete`, `restore`):
-   1. Translate the request into flags with the recurrence cheat sheet in
-      `references/usage.md`. Missing required values (`--name`, `--workflow`, `--task-queue`,
-      the time, the time zone when the user implies one): ask for all of them in one round.
-   2. Run the command with `--dry-run --json` and show the user, in plain words, what will
-      change (name, recurrence in words, time zone, active or not). Get a yes before sending,
-      unless the user already asked you to go ahead without confirming.
-   3. Run it without `--dry-run`, then report the result line: id, state, `when`, next run.
-5. **Handle the outcome** (exit code, then `error` in `--json` output):
+1. **Reach the service:** `health`. Exit `3`: it isn't running. Offer to start it from the
+   scheduler project root with `./start.sh start` (also starts Temporal); run it only on a yes.
+2. **Find the schedule by id:** if the user names it loosely, `list status=all` (and
+   `list_deleted`) and match the name; several matches → ask.
+3. **Read** (`list`, `get`, `executions`, `overview`): run and answer the question. Failed runs
+   have status `FAILED`, `TIMED_OUT` or `TERMINATED`; `next_run` is null while inactive or deleted.
+4. **Change** (`create`, `update`, `activate`, `deactivate`, `set_active`, `run_now`,
+   `soft_delete`, `restore`): ask for every missing required value in one round (name, workflow,
+   task queue, time, time zone) — never guess a workflow or task queue. Run with `--dry-run`, tell
+   the user in plain words what will change, run for real on a yes (unless they said to just do
+   it), then report id, state, `summary` and `next_run`.
+5. **Outcome** (exit code / `error`):
 
-   | Exit / error | Follow-up |
+   | Exit · error | Follow-up |
    | --- | --- |
-   | `0` | Report the result (step 4.3) |
-   | `1` `conflict` | Show the conflicting schedules. Ask: modify the existing one (`update <id>`), or create a duplicate anyway (re-run with `--force`). Never add `--force` on your own |
-   | `1` `deleted` | The schedule is soft-deleted and inert. Offer `restore`, then retry |
-   | `1` `not_found` | Re-run step 2 to find the right id |
-   | `1` `validation` / `rejected` | Explain the message (bad time zone, unsupported recurrence, schedule not created by the scheduler), fix the flags with the user, retry |
-   | `2` `bad_arguments` | Your flags are wrong: fix them from `--help` and retry; don't ask the user |
-   | `3` `service_unreachable` | Step 1 |
-   | `4` `temporal_unavailable` / `temporal_error` | Temporal is down or failing. Offer `./start.sh start` from the scheduler project (starts the Temporal stack), then retry |
+   | 1 · `conflict` | Show `conflicts`; ask: `update` the existing one, or repeat with `force=true`. Never add `force` yourself |
+   | 1 · `deleted` | It's soft-deleted and inert: offer `restore`, then retry |
+   | 1 · `not_found` | Back to step 2 |
+   | 1 · `validation` / `rejected` | Explain `message`, fix with the user, retry |
+   | 2 · `bad_arguments` | Your call is wrong: check `--help`, fix, retry |
+   | 2 · `sdk_not_found` | Skill copied out of the scheduler repo: ask where the repo is, set `SCHEDULER_API_SDK_PATH` |
+   | 3 · `service_unreachable` | Step 1 |
+   | 4 · `temporal_unavailable` / `temporal_error` | Temporal is down: offer `./start.sh start`, retry |
 
 ## Rules
 
-- **Delete means soft delete.** `delete` turns the schedule into an inactive `DELETED-<id>`
-  copy that stays restorable and keeps its execution history. There is no hard delete here;
-  don't look for one and never call Temporal directly.
-- **Deleted schedules are read-only** until restored: no `run`, `activate` or `update`.
-- **Deactivate ≠ delete.** "Pause", "stop for now", "disable" → `deactivate`. "Remove",
-  "get rid of", "delete" → `delete` (confirm first, step 4.2).
-- **Never guess** a workflow type or task queue: ask, or copy them from an existing schedule
-  the user points to (`get <id>`).
-- **Unsupported recurrences:** "every 2 weeks", "every N months" and "last Friday of the month"
-  can't be expressed (not even with cron). Say so and propose the nearest supported one.
-- Times are wall-clock in the schedule's time zone (`--tz`, default UTC); the API returns
-  run times in UTC. Convert when you tell the user, and say which zone you use.
-- Inactive and deleted schedules won't fire: their `next_run` is empty. Say so rather than
-  reporting "no next run" as a problem.
+- Delete is always `soft_delete` → `DELETED-<id>`, restorable with its history. There is no hard
+  delete; never call Temporal directly. "Pause / stop for now" means `deactivate`, not delete.
+- Deleted schedules are read-only until restored.
+- The API returns times in UTC: convert to the user's zone when you report, and name the zone.
+- Base URL: `--url`, else `SCHEDULER_API_URL`, else `http://localhost:8000`.

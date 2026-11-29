@@ -64,6 +64,17 @@ Add a feature here in the same change that adds its `spec.md`.
   - [x] FR-9 error mapping (404 / 409 / 400 / 422 / 503 / 502)
   - [x] FR-10 starts without Temporal; lazy, retried connect
 
+- [x] **005 — [client-sdk](005-client-sdk/spec.md)** — `scheduler_client/` (used by `skill/scheduler-api/`)
+  - [x] FR-1 stdlib only, Python ≥ 3.9, never imports `app`
+  - [x] FR-2 one method per API operation
+  - [x] FR-3 typed results (aware datetimes, raw JSON kept)
+  - [x] FR-4 recurrence helpers with validation
+  - [x] FR-5 typed errors per API error code + unreachable
+  - [x] FR-6 base URL arg / `SCHEDULER_API_URL` / default; timeout
+  - [x] FR-7 update sends only given fields (None clears)
+  - [x] FR-8 pluggable transport (dry run, tests)
+  - [x] FR-9 contract test against the real app
+
 ### Backlog — not yet specced
 
 - [ ] Authentication before exposing the API beyond localhost (open question in spec 004)

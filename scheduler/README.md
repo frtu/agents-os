@@ -55,20 +55,43 @@ pick one in **Try it out** and send it.
 Errors: 404 `not_found`, 409 `conflict` (with `conflicts`) / `deleted`, 400 `rejected`,
 422 validation, 503 `temporal_unavailable` (the service and `/health` stay up while Temporal is down).
 
-### Agent skill / CLI
+### Client SDK (spec 005)
 
-`skill/scheduler-api/` is an agent skill (works for humans too) that drives this API from the
-shell — list, create with calendar-style flags, toggle, run, soft delete / restore, executions:
+`scheduler_client/` is a Python client for the schedule API — standard library only
+(Python ≥ 3.9), it never imports the service, so any tool can use it without the server's
+dependencies (it is also in the wheel):
 
-```bash
-skill/scheduler-api/scripts/scheduler-api.sh list --status all
-skill/scheduler-api/scripts/scheduler-api.sh create --name "Weekly report" --workflow ReportWorkflow \
-    --task-queue reports --weekly mon,wed --at 09:30 --tz Europe/Paris --dry-run
-skill/scheduler-api/scripts/scheduler-api.sh executions weekly-report
+```python
+from scheduler_client import SchedulerClient, ConflictError, recurrence as r
+
+client = SchedulerClient()                      # $SCHEDULER_API_URL or http://localhost:8000
+s = client.create(name="Board pack", workflow="BoardPackWorkflow", task_queue="reports",
+                  recurrence=r.monthly_weekday(2, "tue", "08:00"), timezone="Europe/Paris")
+print(s.id, s.next_run)                         # typed: next_run is an aware datetime
+report = client.executions(s.id)                # report.last.status, report.next_run, …
+client.soft_delete(s.id, reason="replaced")     # → DELETED-board-pack
 ```
 
-Base URL from `SCHEDULER_API_URL` (default `http://localhost:8000`). Details:
-`skill/scheduler-api/references/usage.md`; tests: `skill/scheduler-api/scripts/scheduler-api.sh --test`.
+Errors are typed (`NotFoundError`, `ConflictError` with `.conflicts`, `DeletedError`,
+`InvalidRequestError`, `TemporalUnavailableError`, `ServiceUnreachableError`, all
+`SchedulerError`). The transport is pluggable (`RecordingTransport` for dry runs and tests).
+
+### Agent skill / CLI
+
+`skill/scheduler-api/` is an agent skill (works for humans too): `SKILL.md` plus one generic
+runner that calls any `SchedulerClient` method and prints JSON — no HTTP code of its own:
+
+```bash
+R="python3 skill/scheduler-api/scripts/scheduler_api.py"
+$R --help                                  # lists the SDK methods and signatures
+$R list status=all
+$R --dry-run create name="Weekly report" workflow=ReportWorkflow task_queue=reports \
+   'recurrence={"kind":"weekly","days":["mon","wed"],"at":"09:30"}' timezone=Europe/Paris
+$R executions weekly-report limit=10
+```
+
+Base URL from `SCHEDULER_API_URL` (default `http://localhost:8000`). Tests:
+`python3 -m unittest discover -s skill/scheduler-api/scripts -p 'test_*.py'`.
 Link it into your agent's skills directory to use it as a skill.
 
 ## Start / stop
@@ -108,7 +131,8 @@ cp .env.example .env      # activates DOCKER_PATH from the example
 app/                 # application package
 app/api.py           # HTTP routes (FastAPI) — Swagger UI at /api
 app/schedule_api.py  # schedule controller (spec 004)
-skill/scheduler-api/ # agent skill: drive the API from the CLI (SKILL.md, scripts/, references/)
+scheduler_client/    # client SDK for the API (stdlib only, spec 005)
+skill/scheduler-api/ # agent skill: drive the API from the CLI via the SDK (SKILL.md, scripts/, references/)
 tests/               # pytest suite
 memory/constitution.md  # governing principles (the compliance gate)
 specs/               # spec kit: spec → plan → tasks

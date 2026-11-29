@@ -26,7 +26,8 @@ TODO
 - `app/` — application package (`app/__main__.py` is the CLI entry point)
 - `app/api.py` — HTTP routes (FastAPI); Swagger UI at `/api`; schedule routes in `app/schedule_api.py`
 - `tests/` — pytest suite
-- `skill/scheduler-api/` — agent skill driving the HTTP API (stdlib CLI + tests: `scheduler-api.sh --test`); keep it in step with `app/schedule_api.py` routes
+- `scheduler_client/` — client SDK for the HTTP API (spec 005). **Standard library only** and never imports `app`: the skill imports it without installing anything. A route change in `app/schedule_api.py` updates the SDK in the same change (`tests/test_scheduler_client.py` is the contract test)
+- `skill/scheduler-api/` — agent skill: `SKILL.md` + one generic runner (`scripts/scheduler_api.py <method> [args]`) over `scheduler_client`; no HTTP or API knowledge of its own — new SDK methods show up in its `--help` automatically
 - `docs/architecture-scheduler.md` — component diagram (C4 dependency view); keep it current
 - `start.sh` — start / stop the project (command comes from `pyproject.toml`)
 - `memory/constitution.md` — principles every spec/plan must comply with
@@ -40,7 +41,7 @@ uv sync --extra dev          # install
 uv run scheduler             # run
 uv run --extra dev pytest    # test
 SCHEDULER_E2E=1 uv run --extra dev pytest   # + live tests against the local Temporal
-skill/scheduler-api/scripts/scheduler-api.sh --test   # agent skill tests (stdlib)
+python3 -m unittest discover -s skill/scheduler-api/scripts -p 'test_*.py'   # agent skill tests
 ./start.sh [start|stop|restart|status|logs] [--fg]   # start / stop locally
 ```
 

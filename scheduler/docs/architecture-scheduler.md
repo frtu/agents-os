@@ -24,6 +24,7 @@ flowchart TB
         operator(["Operator / agent: ./start.sh"])
         http_client(["HTTP client / browser on Swagger UI (/api)"])
         skill_cli(["Agent / human: scheduler-api skill CLI"])
+        sdk_client["scheduler_client SDK (stdlib, in this repo)"]
     end
     subgraph SVC["Scheduler"]
         cli(["uv run scheduler"])
@@ -50,7 +51,8 @@ flowchart TB
     cli -->|"calls main()"| core
     core -->|"uvicorn.run app.api:app on APP_HOST:APP_PORT"| api
     http_client -->|"HTTP/JSON REST, no auth (APP_HOST:APP_PORT, default 127.0.0.1:8000)"| api
-    skill_cli -->|"HTTP/JSON REST (SCHEDULER_API_URL, default http://localhost:8000)"| api
+    skill_cli -->|"imports (SCHEDULER_API_SDK_PATH, default the repo root)"| sdk_client
+    sdk_client -->|"HTTP/JSON REST (SCHEDULER_API_URL, default http://localhost:8000)"| api
     api -->|"include_router (schedule_api.install)"| controller
     controller -->|"Depends(get_manager): lazy connect, 503 while Temporal is down"| manager
     compose -.->|"starts containers"| temporal
@@ -64,7 +66,7 @@ flowchart TB
     classDef crosscut fill:#f3e8ff,stroke:#7e22ce
     classDef inferred fill:#fee2e2,stroke:#b91c1c,stroke-dasharray:5 5
     class cli,core,api,controller,manager,sched_client service
-    class operator,http_client,skill_cli upstream
+    class operator,http_client,skill_cli,sdk_client upstream
     class start_sh,compose,uv crosscut
     class temporal downstream
     class temporal_db inferred
@@ -88,7 +90,8 @@ Ordered as the C4 dependency read: middleware with a direct connection first, th
 | Direct middleware (database / queue / cache) | middleware | none found | — (no driver or connection config; Temporal is an RPC peer) | none found | `pyproject.toml:7` |
 | Temporal server (frontend) | downstream | RPC peer (gRPC, Temporal Python SDK) | Schedule CRUD, backfill, trigger, describe, list schedules / workflows | none locally; `tls=` / `api_key=` passthrough on `connect()` for Temporal Cloud | `pyproject.toml:10`, `.env.example:14`, `app/temporal_schedule_client.py:221` |
 | HTTP client / Swagger UI | upstream | browser or any HTTP client | REST JSON on `/schedules`, `/executions`; docs at `/api`, `/redoc`, `/openapi.json`; `/health` | none (binds `127.0.0.1` by default; `APP_HOST=0.0.0.0` exposes it) | `app/api.py:37`, `app/api.py:52`, `.env.example:5`, `.env.example:6` |
-| scheduler-api skill CLI | upstream | agent skill + stdlib CLI in this repo | the same REST routes, with calendar-style flags, `--dry-run`, `--json` | none (API has no auth) | `skill/scheduler-api/SKILL.md`, `skill/scheduler-api/scripts/scheduler_api.py`, `skill/scheduler-api/scripts/scheduler_api_lib.py` |
+| scheduler-api skill CLI | upstream | agent skill + generic runner in this repo | `scheduler_api.py <SDK method> [args]` → JSON, `--dry-run`; every call through the SDK | none (API has no auth) | `skill/scheduler-api/SKILL.md`, `skill/scheduler-api/scripts/scheduler_api.py` |
+| scheduler_client SDK | upstream | client library in this repo (spec 005, stdlib only) | one method per REST route; typed results and errors; pluggable transport | none (API has no auth) | `scheduler_client/client.py`, `scheduler_client/transport.py`, `pyproject.toml:28`, `tests/test_scheduler_client.py` |
 | FastAPI app | service | HTTP service (uvicorn) | mounts the schedule controller; `/` redirects to `/api` | none | `pyproject.toml:8`, `pyproject.toml:11`, `app/__main__.py:45`, `app/api.py:43`, `app/api.py:47` |
 | Schedule controller | service | REST controller (spec 004) | 13 routes over `ScheduleManager`; error mapping 404 / 409 / 400 / 422 / 503 / 502; lazy Temporal connect | none | `app/schedule_api.py:94`, `app/schedule_api.py:212`, `app/schedule_api.py:342`, `app/schedule_api.py:363` |
 | ScheduleManager | service | library (spec 003) | high-level READ / CREATE / MODIFY / TOGGLE / SOFT DELETE (`DELETED-<id>`) / executions; name + recurrence stored in the action memo key `schedule_manager` | inherits the client's | `app/schedule_manager.py`, `app/schedule_models.py` |
