@@ -10,6 +10,24 @@ uv run {{PROJECT_NAME}}
 uv run --extra dev pytest
 ```
 
+## Start / stop
+
+`./start.sh` runs the project locally with [uv](https://docs.astral.sh/uv/). The start command
+is **not** in the script: it is the first entry under `[project.scripts]` in `pyproject.toml`
+(`{{PROJECT_NAME}} = "{{PACKAGE}}.__main__:main"` → `uv run {{PROJECT_NAME}}`). Change it there.
+
+```bash
+./start.sh                # = start: uv sync, then run in the background
+./start.sh start --fg     # run in the foreground (Ctrl-C to stop)
+./start.sh status         # running? (exit 1 when not)
+./start.sh logs           # follow .run/app.log
+./start.sh stop           # SIGTERM, then SIGKILL after $STOP_TIMEOUT (10s)
+./start.sh restart
+./start.sh --help
+```
+
+`.env` is loaded before start when present; the pid and log go to `.run/` (git-ignored).
+
 ## Layout
 
 ```text
@@ -17,5 +35,6 @@ uv run --extra dev pytest
 tests/                       # pytest suite
 memory/constitution.md       # governing principles (the compliance gate)
 specs/                       # spec kit: spec → plan → tasks
+start.sh                     # start / stop (command from pyproject [project.scripts])
 AGENTS.md                    # agent guidance (CLAUDE.md imports it)
 ```

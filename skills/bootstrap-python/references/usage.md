@@ -40,7 +40,8 @@ questions: [`variables.md`](variables.md)):
 
 Path rules: a `dot-` prefix becomes `.` (`dot-gitignore` → `.gitignore`, so the template doesn't
 act as a live `.gitignore` inside the skills repo), `__PACKAGE__` becomes the package and
-`__PROJECT__` the project name. An unknown `{{NAME}}` stops the run before anything is written.
+`__PROJECT__` the project name. A template with the execute bit (`start.sh`) is written `0755`;
+every other file `0644`. An unknown `{{NAME}}` stops the run before anything is written.
 Other brackets (`[FEATURE NAME]`, `YYYY-MM-DD`) are left as-is for the user to fill.
 
 ## Agent contract
@@ -49,7 +50,7 @@ Other brackets (`[FEATURE NAME]`, `YYYY-MM-DD`) are left as-is for the user to f
 
 ```json
 {"target": "/abs/path", "values": {"PROJECT_NAME": "…", "…": "…"},
- "summary": {"written": 16},
+ "summary": {"written": 18},
  "results": [{"path": "pyproject.toml", "status": "written"}],
  "verify": {"ok": true, "step": "test", "output": ["2 passed in 0.01s"]}}
 ```

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -17,7 +18,7 @@ EXPECTED = {
     "app/__init__.py", "app/__main__.py", "tests/__init__.py", "tests/test_smoke.py",
     "memory/constitution.md", "specs/README.md", "specs/_templates/spec-template.md",
     "specs/_templates/plan-template.md", "specs/_templates/tasks-template.md",
-    "specs/001-my-tool/spec.md",
+    "specs/001-my-tool/spec.md", "start.sh", "tests/test_start_script.py",
 }
 
 
@@ -73,6 +74,16 @@ class MainTest(unittest.TestCase):
         self.assertIn("Ratified: 2026-01-02", constitution)
         self.assertIn("Constitution **Principle 1**", (self.target / "AGENTS.md").read_text())
         self.assertIn("P1 Spec-first", (self.target / "specs/_templates/plan-template.md").read_text())
+
+    def test_start_script_is_executable_and_reads_pyproject(self):
+        run([str(self.target)])
+        start = self.target / "start.sh"
+        self.assertTrue(os.access(start, os.X_OK))
+        self.assertFalse(os.access(self.target / "README.md", os.X_OK))
+        self.assertIn("[project.scripts]", start.read_text())
+        self.assertIn("./start.sh", (self.target / "README.md").read_text())
+        self.assertIn("./start.sh", (self.target / "AGENTS.md").read_text())
+        self.assertIn(".run/", (self.target / ".gitignore").read_text())
 
     def test_rendered_python_compiles(self):
         run([str(self.target)])

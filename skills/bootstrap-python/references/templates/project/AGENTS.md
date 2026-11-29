@@ -24,6 +24,7 @@ Pure chores (formatting, typos, dependency bumps) may skip step 1.
 
 - `{{PACKAGE}}/` — application package (`{{PACKAGE}}/__main__.py` is the CLI entry point)
 - `tests/` — pytest suite
+- `start.sh` — start / stop the project (command comes from `pyproject.toml`)
 - `memory/constitution.md` — principles every spec/plan must comply with
 - `specs/` — spec kit (`_templates/` + `NNN-<feature>/` folders)
 - `AGENTS.md` — agent guidance (this file); `CLAUDE.md` imports it
@@ -34,7 +35,13 @@ Pure chores (formatting, typos, dependency bumps) may skip step 1.
 uv sync --extra dev          # install
 uv run {{PROJECT_NAME}}       # run
 uv run --extra dev pytest    # test
+./start.sh [start|stop|restart|status|logs] [--fg]   # start / stop locally
 ```
+
+The start command is the first `[project.scripts]` entry in `pyproject.toml`; `start.sh` reads
+it from there. Change how the project starts by editing `pyproject.toml`, never `start.sh`.
+Agents: use `./start.sh start` / `./start.sh stop` (background, pid in `.run/app.pid`) and
+read `.run/app.log`; use `--fg` only for one-shot runs.
 
 ## Current status
 

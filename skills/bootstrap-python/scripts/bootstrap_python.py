@@ -89,19 +89,25 @@ def build_values(args: argparse.Namespace, target: Path) -> dict[str, str]:
     }
 
 
-def plan(templates: Path, values: dict[str, str]) -> list[tuple[Path, str]]:
-    """Render every template in memory: [(output relative path, text)]. Raises on bad templates."""
+def plan(templates: Path, values: dict[str, str]) -> list[tuple[Path, str, bool]]:
+    """Render every template in memory: [(output relative path, text, executable)].
+
+    A template with the owner-execute bit (e.g. start.sh) renders as an executable file.
+    Raises on bad templates.
+    """
     out = []
     for rel in lib.list_templates(templates):
-        text = (templates / rel).read_text(encoding="utf-8")
-        out.append((lib.map_template_path(rel, values), lib.render_text(text, values)))
+        src = templates / rel
+        text = src.read_text(encoding="utf-8")
+        executable = bool(src.stat().st_mode & 0o100)
+        out.append((lib.map_template_path(rel, values), lib.render_text(text, values), executable))
     return out
 
 
-def apply(target: Path, rendered: list[tuple[Path, str]], dry_run: bool, force: bool) -> list[dict]:
+def apply(target: Path, rendered: list[tuple[Path, str, bool]], dry_run: bool, force: bool) -> list[dict]:
     """Write rendered files under target, returning one {path, status} per file."""
     results = []
-    for rel, text in rendered:
+    for rel, text, executable in rendered:
         dest = target / rel
         if dest.exists():
             if dest.read_text(encoding="utf-8") == text:
@@ -113,7 +119,7 @@ def apply(target: Path, rendered: list[tuple[Path, str]], dry_run: bool, force: 
         else:
             status = "would-write" if dry_run else "written"
         if status in ("written", "overwritten"):
-            lib.write_atomic(dest, text)
+            lib.write_atomic(dest, text, executable)
         results.append({"path": rel.as_posix(), "status": status})
     return results
 

@@ -69,6 +69,14 @@ class WriteTest(unittest.TestCase):
             self.assertEqual((root / "a" / "b.txt").read_text(), "hi")
             self.assertEqual(lib.list_templates(root), [Path("a/b.txt")])
 
+    def test_write_atomic_modes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lib.write_atomic(root / "plain.md", "x")
+            lib.write_atomic(root / "start.sh", "#!/bin/sh\n", executable=True)
+            self.assertEqual((root / "plain.md").stat().st_mode & 0o777, 0o644)
+            self.assertEqual((root / "start.sh").stat().st_mode & 0o777, 0o755)
+
 
 if __name__ == "__main__":
     unittest.main()
