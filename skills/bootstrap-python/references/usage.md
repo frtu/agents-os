@@ -19,6 +19,7 @@ Standard library only, so no venv. `--verify` needs [uv](https://docs.astral.sh/
 | `--name` | target folder name | kebab-case project name (`my-tool`) |
 | `--package` | `app` | Import package; `auto` = name with `_` (`my_tool`) |
 | `--description` | `TODO: one-line description` | Goes into pyproject, README, AGENTS.md |
+| `--docker-path` | empty | `DOCKER_PATH` in `.env.example`: compose folder `start.sh` starts/stops with the app |
 | `--python` | `3.13` | `requires-python = ">=…"` and the plan template |
 | `--date` | today | Date stamped into `specs/001-<name>/spec.md` |
 | `--templates` | `references/templates/project` | Render another template tree |
@@ -37,6 +38,7 @@ questions: [`variables.md`](variables.md)):
 | `{{DESCRIPTION}}` | `--description` |
 | `{{PYTHON_VERSION}}` | `--python` |
 | `{{DATE}}` | `--date` |
+| `{{DOCKER_PATH}}` | `--docker-path` |
 
 Path rules: a `dot-` prefix becomes `.` (`dot-gitignore` → `.gitignore`, so the template doesn't
 act as a live `.gitignore` inside the skills repo), `__PACKAGE__` becomes the package and

@@ -3,14 +3,14 @@ name: bootstrap-python
 description: >
   Bootstrap a new, empty Python project skeleton with uv + hatchling (pyproject.toml, an
   application package with a CLI entry point, a pytest smoke test, .gitignore, .env.example,
-  README, an executable start.sh to start/stop it via uv) and a spec-first Spec-Kit layout (memory/constitution.md, specs/README.md,
+  README, an executable start.sh to start/stop it via uv, optionally with a docker compose stack) and a spec-first Spec-Kit layout (memory/constitution.md, specs/README.md,
   spec/plan/tasks templates, a first feature spec), plus AGENTS.md with CLAUDE.md importing it.
   Use when the user says "bootstrap a new python project", "scaffold a python repo",
   "new project with pyproject and speckit", "init a uv project with specs", or "start a
   project like <other repo> but empty". Structure only, no domain content; it does not
   write the specs themselves or add dependencies.
 allowed-tools: Bash(*bootstrap-python/scripts/bootstrap_python.py*) Bash(uv *) Read Skill AskUserQuestion
-version: 0.3.0
+version: 0.4.0
 ---
 
 # Bootstrap Python
@@ -33,7 +33,8 @@ You don't need to read the scripts or templates to run the skill. `--help` and `
 ## Process
 
 1. **Resolve every variable — gate.** Read [`references/variables.md`](references/variables.md)
-   and fill each *ask* variable (`target`, `--name`, `--package`, `--description`, `--python`)
+   and fill each *ask* variable (`target`, `--name`, `--package`, `--description`, `--python`,
+   `--docker-path`)
    from the request or conversation context. Ask for **all** missing ones in a single round
    (AskUserQuestion, suggested default first). Validate, show the resolved table, and **do not
    run the script until every variable is resolved.** Defaults are suggestions, never silent
@@ -67,6 +68,8 @@ You don't need to read the scripts or templates to run the skill. `--help` and `
 - Change the generated format only by editing `references/templates/project/`, never inline.
 - The start command lives in `pyproject.toml` (`[project.scripts]`); `start.sh` only reads it.
   Never hard-code a start command in `start.sh`.
+- Docker dependencies go in `.env` as `DOCKER_PATH` (relative to the project root); `start.sh`
+  starts/stops that compose stack. Tell the user to `cp .env.example .env` to activate it.
 
 ## Chaining
 

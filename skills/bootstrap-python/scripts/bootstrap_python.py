@@ -56,6 +56,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="import package name (default: app; use 'auto' for name with _)")
     ap.add_argument("--description", default=DEFAULT_DESCRIPTION,
                     help=f"one-line description (default: {DEFAULT_DESCRIPTION!r})")
+    ap.add_argument("--docker-path", default="",
+                    help="docker compose folder start.sh starts/stops with the app, "
+                         "written to .env.example as DOCKER_PATH (default: none)")
     ap.add_argument("--python", default=DEFAULT_PYTHON,
                     help=f"minimum Python version (default: {DEFAULT_PYTHON})")
     ap.add_argument("--date", default=dt.date.today().isoformat(),
@@ -86,6 +89,7 @@ def build_values(args: argparse.Namespace, target: Path) -> dict[str, str]:
         "DESCRIPTION": args.description,
         "PYTHON_VERSION": args.python,
         "DATE": args.date,
+        "DOCKER_PATH": args.docker_path,
     }
 
 

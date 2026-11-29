@@ -1,1 +1,6 @@
 # Copy to .env and fill in. Never commit .env.
+
+# Docker compose stack started/stopped by ./start.sh with the app (optional).
+# Folder holding a docker-compose.yml; relative paths resolve from the project root.
+# Leave empty for no docker.
+DOCKER_PATH={{DOCKER_PATH}}

@@ -155,6 +155,8 @@ Workflows & Dependencies
     ├── architecture-reverse-engineering
     │  ├─ architecture-diagram [Reads: mermaid-patterns.md]
     │  └─ change-management-1-stage [Optional: stage the doc]
+    ├── bootstrap-python (New uv project + Spec-Kit skeleton)
+    │  └─ change-management-1-stage → change-management-9-log [Optional: in a git repo]
     └── transcribe-voice-memo
 ```
 
@@ -248,6 +250,10 @@ Miscellaneous tools for specific tasks.
 - **[architecture-reverse-engineering](./architecture-reverse-engineering/)** — Reverse-engineer a codebase (optional target project folder; its name is the project name) into an evidence-backed component diagram, written to `./vault/raw/components/architecture-{project-name}.md` when `./vault/raw/` exists, otherwise `{repo}/docs/architecture-{project-name}.md`: upstream callers, downstream peers and cloud services with auth, owned middleware, runtime specs, and ⚠ inferred components with a confidence. A read-only scan applies a growing signals dictionary (`config/signals.json`, plus a local overlay for org-specific names) and redacts secrets; the agent classifies (with a repo-shape case when one matches, e.g. infra configs in `references/cases/`) and fills the template; a gate checks sections, Mermaid and cited paths. Reads `architecture-diagram`'s Mermaid patterns. Usage: [`references/usage.md`](./architecture-reverse-engineering/references/usage.md).
   ```bash
   architecture-reverse-engineering/scripts/architecture-reverse-engineering.sh scan <repo> [--json]   # then: check <doc.md> --repo <repo>
+  ```
+- **[bootstrap-python](./bootstrap-python/)** — Bootstrap an empty, runnable Python project: `pyproject.toml` (uv + hatchling, pytest dev extra, CLI entry point), application package, smoke test, `.gitignore`, `.env.example`, README, a spec-first Spec-Kit layout (`memory/constitution.md`, `specs/README.md`, spec/plan/tasks templates, `specs/001-<name>/spec.md`) and `AGENTS.md` with `CLAUDE.md` importing it. A stdlib script renders the template tree in `references/templates/project/` (`{{PLACEHOLDER}}` slots, never overwrites without `--force`, `--verify` runs `uv sync` + tests). Usage: [`references/usage.md`](./bootstrap-python/references/usage.md).
+  ```bash
+  python3 bootstrap-python/scripts/bootstrap_python.py <target> [--name my-tool] [--package auto] [--description "…"] [--verify] [--dry-run]
   ```
 - **[transcribe-voice-memo](./transcribe-voice-memo/)** — Transcribe Apple Voice Memos using Whisper. Supports batch processing with language selection. The scripts run without an agent using the thresholds as-is; calibrating them from logged outcomes is an optional agent step.
 
@@ -607,6 +613,7 @@ graph TD
         ARE["architecture-reverse-engineering"]
         ARE -.->|mermaid patterns| DIAGRAM
         PERM["claude-permissions-compress"]
+        BOOTPY["bootstrap-python"]
         VOICE["transcribe-voice-memo"]
     end
     
@@ -633,6 +640,7 @@ graph TD
     SBADV -.->|phase-3 lens| CLARITY
     SBADV -.->|stage on request| CM1
     ARE -.->|stage on request| CM1
+    BOOTPY -.->|stage in git repo| CM1
     
     style CM fill:#e1f5ff
     style CM0 fill:#e1f5ff

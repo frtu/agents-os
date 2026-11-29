@@ -26,7 +26,20 @@ is **not** in the script: it is the first entry under `[project.scripts]` in `py
 ./start.sh --help
 ```
 
-`.env` is loaded before start when present; the pid and log go to `.run/` (git-ignored).
+`.env` is loaded before start when present (variables already set in the shell win); the pid
+and log go to `.run/` (git-ignored).
+
+### Docker compose dependency (optional)
+
+Set `DOCKER_PATH` in `.env` to a folder holding a `docker-compose.yml` (relative to this
+project, e.g. `DOCKER_PATH=../docker/<stack>`). Then `./start.sh start` runs `docker compose up -d`
+there before the app, `./start.sh stop` runs `docker compose stop` after it, and
+`./start.sh status` lists the stack's services. Leave it empty for no docker; use `--no-docker`
+to skip it for one run.
+
+```bash
+cp .env.example .env      # activates DOCKER_PATH from the example
+```
 
 ## Layout
 

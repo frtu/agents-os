@@ -41,7 +41,8 @@ uv run --extra dev pytest    # test
 The start command is the first `[project.scripts]` entry in `pyproject.toml`; `start.sh` reads
 it from there. Change how the project starts by editing `pyproject.toml`, never `start.sh`.
 Agents: use `./start.sh start` / `./start.sh stop` (background, pid in `.run/app.pid`) and
-read `.run/app.log`; use `--fg` only for one-shot runs.
+read `.run/app.log`; use `--fg` only for one-shot runs. When `.env` sets `DOCKER_PATH`, `start` /
+`stop` also bring that docker compose stack up / stop it (`--no-docker` to skip).
 
 ## Current status
 
