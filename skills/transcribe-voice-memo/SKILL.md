@@ -5,7 +5,7 @@ description: >
   "transcribe a voice memo", "transcribe recording", "convert voice memo
   to text", or mentions Voice Memos transcription. Supports direct
   invocation with memo name and language to skip prompts.
-compatibility: Requires python3, ffprobe, whisper (pip install openai-whisper)
+compatibility: Requires python3, ffprobe, whisper.cpp (brew install whisper-cpp) or openai-whisper
 allowed-tools: Bash(PYTHONPATH=scripts python3 -m voice_memo*), Bash(PYTHONPATH=scripts python3 -m mode_selection*), Bash(bash scripts/transcribe.sh*)
 metadata:
   version: "1.2.0"
@@ -88,7 +88,35 @@ The output path should be constructed as an **absolute path** in the user's curr
 Example: If invoked from `/Users/xxx`, output to:
 `/Users/xxx/raw/transcripts/2026-08-04 Meeting Notes.md`
 
-### MPS Risk Evaluation (apply layer: script only)
+### Engines (auto-detected)
+
+| Engine | When | Notes |
+| ------ | ---- | ----- |
+| `whisper-cpp` (default) | `whisper-cli` + ggml model present | ffmpeg converts m4a → wav; **Silero VAD** gates decoding to speech only; `-mc 0 -bs 1 -sns` for loop resistance |
+| `openai` | `whisper` pip CLI present | Original path: MPS risk evaluation + CPU fallback |
+
+Override with `WHISPER_ENGINE=whisper-cpp|openai`. Model paths: `WHISPER_MODEL`
+(default `~/.cache/whisper/ggml-large-v3-turbo.bin`), `WHISPER_VAD_MODEL`
+(default `~/.cache/whisper/ggml-silero-v5.1.2.bin`; download via
+`models/download-vad-model.sh silero-v5.1.2 ~/.cache/whisper` from whisper.cpp).
+
+### Quality guard (hallucination detection)
+
+Every transcript is scanned by `scripts/quality_guard.py` before being written
+with the template. It detects the real 2026-11-10 failure class (MPS hallucination
+loop on non-speech audio: "It's so delicious." ×60):
+
+- **Repetition loop** — same line ≥ 6× (whole transcript), except a loop confined
+  to the last 25% of lines ("tail loop": post-meeting noise) which only warns
+- **Non-content dominance** — > 60% ASR markers (`*sad music*`) / filler lines
+- **Content density** — < 2 dictionary words per content line
+
+Behavior: healthy → output written normally. Corrupted → CPU retry with
+conservative settings; if that recovers, the CPU transcript is used; if both
+corrupt, the output is written **with a `guard: true` footer and exit code 3**
+— never ingest it. `QUALITY_GUARD=off` disables (not recommended).
+
+### MPS Risk Evaluation (openai engine only)
 
 With `device=auto`, the script scores the risk that Whisper fails on the GPU (MPS) and picks
 the device. The scoring reads `config/risk_thresholds.json` **as-is**. No agent or LLM is
@@ -108,7 +136,7 @@ CPU). The points, bounds and cut-offs live **only** in the JSON. Print them with
 PYTHONPATH=scripts python3 -m mode_selection show-config
 ```
 
-### Auto-retry on MPS failure
+### Auto-retry on MPS failure (openai engine)
 
 If MPS fails with a tensor error, the script records the failure in `.mps_failures` and
 retries on CPU, with no manual step. While the failure window is open, later runs see the
@@ -167,7 +195,10 @@ The transcript is saved using the template in `references/transcribe_template.md
 
 ## Prerequisites
 
-Ensure dependencies are installed:
-- `ffprobe` (part of ffmpeg): `brew install ffmpeg`
-- `whisper`: `pip install openai-whisper`
+Ensure dependencies are installed (either engine):
+- `ffmpeg` (includes `ffprobe`): `brew install ffmpeg`
+- whisper.cpp (recommended): `brew install whisper-cpp` + ggml model + silero VAD model in `~/.cache/whisper/`
+- or `whisper`: `pip install openai-whisper`
 - Python 3.8+
+
+**For reliable, verified transcription use the `transcribe-voice-memo-orchestration` skill** — it wraps this one with the quality guard, CPU retry (`-cpu` suffix), transcript comparison and user notification.

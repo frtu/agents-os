@@ -5,7 +5,7 @@ Run `scripts/batch_transcribe.sh` manually to transcribe your latest voice memos
 ## Prerequisites
 
 - `ffmpeg` (includes `ffprobe`): `brew install ffmpeg`
-- `whisper`: `pip install openai-whisper`
+- whisper.cpp (recommended): `brew install whisper-cpp`, or `whisper`: `pip install openai-whisper`
 - Python 3.8+
 
 ## Usage
