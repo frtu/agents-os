@@ -66,4 +66,5 @@ never write secret values. For a full refresh from the code, run the
 
 ## Current status
 
-Bootstrapped skeleton — no features yet.
+Spec 002 (`app/temporal_schedule_client.py`): Temporal Schedule utility — CRUD, backfill,
+execution log, upcoming runs / readiness. Not yet wired to the CLI.

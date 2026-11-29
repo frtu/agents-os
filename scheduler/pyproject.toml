@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "TODO: one-line description of the scheduler"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "temporalio>=1.37.0",
+]
 
 [project.optional-dependencies]
 dev = [

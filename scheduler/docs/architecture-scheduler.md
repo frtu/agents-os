@@ -4,12 +4,12 @@
 
 ## Summary
 
-Scheduler is a freshly bootstrapped Python CLI. Its only behaviour today is printing its version
-(`app/__main__.py:7`); it has no runtime dependencies (`pyproject.toml:7`), no API surface and no
-callers. Dependencies are read in C4 order, inside-out: **infra middleware with a direct
-connection** (database, queue, cache) — none yet; then **downstream components over RPC** — a
-Temporal server is the intended one. `start.sh` starts it as a local docker compose stack
-through `DOCKER_PATH` (`.env.example:6`), but no Temporal SDK or client exists in the code yet.
+Scheduler is a Python project whose CLI only prints its version (`app/__main__.py:7`); its one
+runtime dependency is the Temporal Python SDK (`pyproject.toml:8`), used by the schedule utility
+`app/temporal_schedule_client.py` (spec 002). Dependencies are read in C4 order, inside-out: **infra middleware with a direct
+connection** (database, queue, cache) — none yet; then **downstream components over RPC** — the
+Temporal frontend (gRPC, `TEMPORAL_ADDRESS`, `.env.example:9`), which `start.sh` starts as a local
+docker compose stack through `DOCKER_PATH` (`.env.example:6`). The CLI does not call the client yet.
 It runs locally with `uv` via `./start.sh`, which launches the `[project.scripts]` entry from
 `pyproject.toml`.
 
@@ -23,9 +23,10 @@ flowchart TB
     subgraph SVC["Scheduler"]
         cli(["uv run scheduler"])
         core["app.__main__:main"]
+        sched_client["app.temporal_schedule_client: TemporalScheduleClient"]
     end
     subgraph DOWN["Downstream — RPC peers & middleware"]
-        temporal["⚠ Temporal server (frontend, gRPC)"]
+        temporal["Temporal server (frontend, gRPC)"]
         temporal_db[("⚠ Temporal persistence DB (owned by Temporal)")]
     end
     subgraph XC["Cross-cutting — local runtime & tooling"]
@@ -40,7 +41,7 @@ flowchart TB
     uv -->|"runs [project.scripts] entry"| cli
     cli -->|"calls main()"| core
     compose -.->|"starts containers"| temporal
-    core -.->|"⚠ intended: workflow RPC — no client yet"| temporal
+    sched_client -->|"gRPC: Schedule CRUD, backfill, describe, list_workflows (TEMPORAL_ADDRESS / TEMPORAL_NAMESPACE, no auth locally)"| temporal
     temporal -->|"persistence & visibility (not a direct scheduler connection)"| temporal_db
 
     classDef service fill:#dbeafe,stroke:#1d4ed8
@@ -48,10 +49,11 @@ flowchart TB
     classDef downstream fill:#fef9c3,stroke:#a16207
     classDef crosscut fill:#f3e8ff,stroke:#7e22ce
     classDef inferred fill:#fee2e2,stroke:#b91c1c,stroke-dasharray:5 5
-    class cli,core service
+    class cli,core,sched_client service
     class operator upstream
     class start_sh,compose,uv crosscut
-    class temporal,temporal_db inferred
+    class temporal downstream
+    class temporal_db inferred
 ```
 
 ## Flows in a nutshell
@@ -59,7 +61,7 @@ flowchart TB
 1. Operator → `./start.sh start` → `docker compose up -d` in `DOCKER_PATH` → uv sync → `uv run scheduler` in the background (pid and log in `.run/`).
 2. `uv run scheduler` → `app.__main__:main` → prints the version and exits (no I/O, no network).
 3. Operator → `./start.sh stop` → stops the app (SIGTERM, then SIGKILL) → `docker compose stop` on the stack.
-4. ⚠ Intended, not wired: scheduler → Temporal server over gRPC (workflow / activity RPC); Temporal → its own persistence DB.
+4. Library call (not yet from the CLI): `TemporalScheduleClient.connect()` → Temporal frontend over gRPC → create / describe / list / update / pause / trigger / backfill / delete schedules; execution log via `describe` + `list_workflows` on `TemporalScheduledById`. Temporal → its own persistence DB.
 
 ## Components and evidence
 
@@ -67,8 +69,8 @@ Ordered as the C4 dependency read: middleware with a direct connection first, th
 
 | Component | Layer | Kind | What flows | Auth | Evidence |
 | --- | --- | --- | --- | --- | --- |
-| Direct middleware (database / queue / cache) | middleware | none found | — (`dependencies = []`; no driver, client or connection config) | none found | `pyproject.toml:7`, `app/__main__.py` |
-| RPC downstream peers | downstream | none wired | — (no SDK, base URL or channel in code; Temporal is ⚠ below) | none found | `pyproject.toml:7`, `app/__init__.py` |
+| Direct middleware (database / queue / cache) | middleware | none found | — (no driver or connection config; Temporal is an RPC peer) | none found | `pyproject.toml:7`, `app/__main__.py` |
+| Temporal server (frontend) | downstream | RPC peer (gRPC, Temporal Python SDK) | Schedule CRUD, backfill, trigger, describe, list schedules / workflows | none locally; `tls=` / `api_key=` passthrough on `connect()` for Temporal Cloud | `pyproject.toml:8`, `.env.example:9`, `app/temporal_schedule_client.py:221` |
 | Scheduler CLI | service | CLI entry point | `scheduler = "app.__main__:main"`; prints the version | none | `pyproject.toml:15`, `app/__main__.py:6`, `app/__main__.py:7` |
 | Operator / agent | upstream | human or coding agent | `start` / `stop` / `restart` / `status` / `logs` commands | none (local shell) | `start.sh`, `README.md`, `AGENTS.md` |
 | `start.sh` | cross-cutting | local process manager | app pid `.run/app.pid`, log `.run/app.log`; start command read from `[project.scripts]` | none | `start.sh:58`, `start.sh:78`, `start.sh:140` |
@@ -81,18 +83,17 @@ Ordered as the C4 dependency read: middleware with a direct connection first, th
 | --- | --- | --- |
 | Python | `>=3.13` | `pyproject.toml:6` |
 | Build backend | `hatchling` | `pyproject.toml:18`, `pyproject.toml:19` |
-| Runtime dependencies | none (`dependencies = []`) | `pyproject.toml:7` |
+| Runtime dependencies | `temporalio>=1.37.0` (locked 1.37.0) | `pyproject.toml:8`, `uv.lock` |
 | Dev / test dependencies | `pytest>=8.0.0` | `pyproject.toml:11` |
 | Package manager / runner | uv (`uv sync`, `uv run`) | `start.sh:78`, `README.md` |
 | Container image | none (no Dockerfile; runs on the host via uv) | `pyproject.toml`, `start.sh` |
 | Local infra dependency | docker compose folder from `DOCKER_PATH` (`../docker/temporal`) | `.env.example:6` |
-| Schema migrations | none owned here | `pyproject.toml:7` |
+| Schema migrations | none owned here | `pyproject.toml` |
 | Observability | stdout/stderr to `.run/app.log` only | `start.sh:140` |
 
 ## Components not defined in this repo
 
 | Component | Clue | Evidence | Confidence |
 | --- | --- | --- | --- |
-| ⚠ Temporal server (frontend, gRPC) — RPC downstream | `DOCKER_PATH` points to `../docker/temporal`, which `start.sh` brings up before the app; no Temporal SDK in `dependencies`, no client, no address env var in code | `.env.example:6`, `start.sh:112`, `pyproject.toml:7` | medium |
 | ⚠ Temporal persistence DB — transitive, not a direct connection | The compose stack outside this repo (`../docker/temporal`) runs Temporal on a SQL store; scheduler never connects to it — Temporal owns it | `.env.example:6` | low |
-| ⚠ Drift: docs vs code | `README.md` and `AGENTS.md` describe the docker compose dependency as active, while the code has no Temporal client yet: the stack starts, but nothing in the app uses it | `README.md`, `AGENTS.md`, `app/__main__.py:7` | high |
+| ⚠ Drift: client not wired to the CLI | `TemporalScheduleClient` exists, but `main()` never calls it: the stack starts with the app, yet the app makes no Temporal RPC at runtime | `app/__main__.py:7`, `app/temporal_schedule_client.py` | high |

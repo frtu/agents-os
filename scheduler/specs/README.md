@@ -24,3 +24,4 @@ specs/
 | ID | Feature | Status |
 |----|---------|--------|
 | 001 | [scheduler](001-scheduler/spec.md) | Draft |
+| 002 | [temporal-schedule-client](002-temporal-schedule-client/spec.md) | Draft |
