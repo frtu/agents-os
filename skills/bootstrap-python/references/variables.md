@@ -1,0 +1,43 @@
+# bootstrap-python — variables
+
+Every value the skill needs before it renders a project. **Gate:** the agent MUST resolve
+every **ask** variable — from the request or conversation context, or by asking — before the
+script runs. A default is only a *suggested answer*, never a silent fallback.
+
+`test_bootstrap_python.py` checks that every `{{PLACEHOLDER}}` used in the templates is listed
+here; add a row whenever a template gains a new one.
+
+## Variables
+
+| Variable | Placeholder | CLI flag | Kind | Suggested default | Rule |
+| --- | --- | --- | --- | --- | --- |
+| Target folder | — | `target` (positional) | ask | current directory, if empty | Absolute path; created if missing |
+| Project name | `{{PROJECT_NAME}}` | `--name` | ask | target folder name | kebab-case: `^[a-z][a-z0-9]*(-[a-z0-9]+)*$` |
+| Package | `{{PACKAGE}}` | `--package` | ask | `app` (or `auto` → `my_tool`) | lowercase identifier: `^[a-z_][a-z0-9_]*$` |
+| Description | `{{DESCRIPTION}}` | `--description` | ask | — (`TODO: one-line description` only if the user says to leave it) | One line; goes into pyproject, README, AGENTS.md |
+| Python version | `{{PYTHON_VERSION}}` | `--python` | ask | `3.13` | `requires-python = ">=…"`, plan template |
+| Title | `{{TITLE}}` | — | derived | `my-tool` → `My Tool` | From the project name; not asked |
+| Date | `{{DATE}}` | `--date` | derived | today (from context) | ISO `YYYY-MM-DD`; spec + constitution ratification |
+
+**Kinds:** *ask* = must come from context or the user; *derived* = computed, shown in the
+summary but never asked.
+
+## Resolve, then ask once
+
+1. **From context.** Fill each *ask* variable the request or conversation states or clearly
+   implies (e.g. "bootstrap `~/git/scheduler`" gives target and name; "like project X" does
+   **not** give a description).
+2. **Ask for the rest in a single round** — one question per missing variable, the suggested
+   default first as `(Recommended)`:
+
+   | Variable | Question |
+   | --- | --- |
+   | Target folder | Which folder should the project be created in? |
+   | Project name | What kebab-case project name? (default: `<folder>`) |
+   | Package | What import package name? (`app` / `<name_with_underscores>`) |
+   | Description | What one-line description should the project carry? |
+   | Python version | Which minimum Python version? (`3.13` / `3.12`) |
+
+3. **Validate** against the *Rule* column. On a bad value, re-ask only that variable.
+4. **Confirm** by showing the resolved table (all seven rows, including derived), then run
+   the script. Skip the confirmation only when every *ask* value came verbatim from the user.

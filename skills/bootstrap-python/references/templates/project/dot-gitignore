@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# uv / virtual environment
+.venv/
+
+# Secrets
+.env
+
+# Runtime data
+data/
+
+# macOS
+.DS_Store
