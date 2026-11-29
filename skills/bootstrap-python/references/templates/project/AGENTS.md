@@ -13,6 +13,7 @@ Ratified as Constitution **Principle 1** (`memory/constitution.md`). Every chang
 3. **Then tests.** Every behavioural change lands with tests linked to its spec id
    (e.g. `test_..._fr2`). Run `uv run --extra dev pytest` before calling it done.
 4. **Keep them in sync.** If implementation forces a design change, update the spec.
+5. **Tick the status.** Mark the implemented FRs `- [x]` in `specs/README.md`, in the same change.
 
 Pure chores (formatting, typos, dependency bumps) may skip step 1.
 
@@ -84,6 +85,8 @@ pin changes. A guess is ⚠ and goes in *Components not defined in this repo*. C
 never write secret values. For a full refresh from the code, run the
 `/architecture-reverse-engineering` skill on this repo (it keeps the headings and gates the doc).
 
-## Current status
+## Implementation status
 
-Bootstrapped skeleton — no features yet.
+Tracked **only** in [`specs/README.md`](specs/README.md) as `- [ ]` / `- [x]` tick boxes per
+feature and requirement — never in this file. Keep this file to agent guidance; when a change
+lands, tick its FRs there in the same change.

@@ -25,6 +25,9 @@ application behaviour (features, behavioural fixes, API/CLI changes) MUST follow
    (e.g. `test_..._fr2`) and the suite passes.
 4. **Keep in sync.** Spec, code and tests MUST agree at the end of every change. When
    implementation forces a design change, update the spec — never let it drift.
+5. **Track status in the spec index.** Implementation status lives only in `specs/README.md`
+   as `- [ ]` / `- [x]` tick boxes per feature and FR, updated in the same change. Agent
+   guidance files (`AGENTS.md`, `CLAUDE.md`) never carry implementation status.
 
 - Pure non-behavioural chores (formatting, typos, dependency bumps) MAY skip step 1.
 - When in doubt, write the spec.

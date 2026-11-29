@@ -110,6 +110,18 @@ class MainTest(unittest.TestCase):
         self.assertIn("Constitution **Principle 1**", (self.target / "AGENTS.md").read_text())
         self.assertIn("P1 Spec-first", (self.target / "specs/_templates/plan-template.md").read_text())
 
+    def test_status_tracked_in_specs_readme_not_agents(self):
+        run([str(self.target)])
+        agents = (self.target / "AGENTS.md").read_text()
+        self.assertNotIn("Current status", agents)
+        self.assertIn("## Implementation status", agents)
+        self.assertIn("specs/README.md", agents)
+        specs = (self.target / "specs/README.md").read_text()
+        self.assertIn("## Features — implementation status", specs)
+        self.assertIn("- [ ] **001 — [my-tool](001-my-tool/spec.md)**", specs)
+        self.assertIn("Track status in the spec index",
+                      (self.target / "memory/constitution.md").read_text())
+
     def test_start_script_is_executable_and_reads_pyproject(self):
         run([str(self.target)])
         start = self.target / "start.sh"
