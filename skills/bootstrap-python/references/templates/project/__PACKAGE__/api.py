@@ -8,6 +8,8 @@ pydantic models and serves the interactive docs:
     Health     : /health
 
 Add a route here (spec-first: its FR id in the docstring) and it shows up in Swagger.
+Feature routes go in their own module, ``{{PACKAGE}}/<feature>_api.py`` (an ``APIRouter`` plus
+``install(app)``), mounted below — see AGENTS.md, "Adding a feature's routes".
 """
 
 from __future__ import annotations
@@ -26,7 +28,12 @@ app = FastAPI(
     docs_url=SWAGGER_PATH,
     redoc_url="/redoc",
     openapi_url="/openapi.json",
+    openapi_tags=[{"name": "ops", "description": "Liveness"}],
 )
+
+# Mount feature controllers here, e.g.:
+#   from {{PACKAGE}} import orders_api
+#   orders_api.install(app)
 
 
 @app.get("/", include_in_schema=False)

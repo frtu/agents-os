@@ -85,6 +85,12 @@ class MainTest(unittest.TestCase):
         for doc in ("README.md", "AGENTS.md"):
             self.assertIn("http://localhost:8123/api", (self.target / doc).read_text(), doc)
         self.assertIn("/api (Swagger)", (self.target / "docs/architecture-my-tool.md").read_text())
+        agents = (self.target / "AGENTS.md").read_text()
+        self.assertIn("Adding a feature's routes", agents)
+        for rule in ("app/<feature>_api.py", "openapi_examples", "dependency_overrides"):
+            self.assertIn(rule, agents)
+        self.assertIn("install(app)", api)
+        self.assertIn('openapi_tags=', api)
 
     def test_no_api_is_a_plain_cli(self):
         code, report = run([str(self.target), "--no-api"])

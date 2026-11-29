@@ -12,7 +12,7 @@ description: >
   project like <other repo> but empty". Structure only, no domain content; it does not
   write the specs themselves or add dependencies.
 allowed-tools: Bash(*bootstrap-python/scripts/bootstrap_python.py*) Bash(uv *) Read Skill AskUserQuestion
-version: 0.7.0
+version: 0.8.0
 ---
 
 # Bootstrap Python
@@ -71,6 +71,9 @@ You don't need to read the scripts or templates to run the skill. `--help` and `
   The only shipped dependencies are the `--api` ones (`fastapi`, `uvicorn[standard]`, dev `httpx2`).
 - With `--api`, Swagger stays at `/api` (`docs_url`) and its URL is documented in the banner,
   README, AGENTS.md and the architecture doc. Change all four together, in the template.
+- With `--api`, the generated AGENTS.md carries the pattern for exposing a feature in Swagger
+  (one `<feature>_api.py` router + `install(app)`, `openapi_examples`, one error body, lazy
+  downstream dependencies overridden in tests). Keep it in step with `__PACKAGE__/api.py`.
 - Implementation status lives only in the generated `specs/README.md` (`- [ ]` / `- [x]` per
   feature and FR; Constitution Principle 1 step 5). Never add a status section to `AGENTS.md`.
 - Change the generated format only by editing `references/templates/project/`, never inline.

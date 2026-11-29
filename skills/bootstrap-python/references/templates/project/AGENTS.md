@@ -64,6 +64,20 @@ Rules: every route is spec-first (FR id in its docstring), typed with pydantic m
 the Swagger schemas), tagged, and covered by a `TestClient` test in `tests/`. Keep Swagger at
 `/api`; if you move it, update `{{PACKAGE}}/__main__.py` (banner), `README.md` and this file in
 the same change. Check a new route renders in Swagger before calling it done.
+
+Adding a feature's routes (the pattern to follow):
+
+1. **One controller module per feature** — `{{PACKAGE}}/<feature>_api.py` with an `APIRouter`
+   (prefix + tags) and an `install(app)` that includes it and registers its exception handlers;
+   call it from `{{PACKAGE}}/api.py`. Add its tag to `openapi_tags` there.
+2. **Usable from Swagger** — give request bodies `Body(openapi_examples=...)` (one example per
+   common case) and add a test that sends every example, so they never go stale.
+3. **Errors** — map domain exceptions to HTTP codes in one place (404 / 409 / 400, 503 when a
+   downstream is unreachable) with a single pydantic error body declared in `responses=`.
+4. **Downstreams stay optional** — connect to databases / peer services lazily through a
+   FastAPI dependency (`Depends(get_x)`), never at import or startup, so the service and
+   `/health` stay up while a downstream is down. Tests swap it with
+   `app.dependency_overrides[get_x]` and an in-memory fake.
 {{/API}}
 
 ## Architecture doc — keep it current (mandatory)
