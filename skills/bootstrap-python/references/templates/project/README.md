@@ -9,6 +9,31 @@ uv sync --extra dev
 uv run {{PROJECT_NAME}}
 uv run --extra dev pytest
 ```
+{{#API}}
+
+## HTTP API & Swagger
+
+`uv run {{PROJECT_NAME}}` (or `./start.sh start`) serves the FastAPI app in `{{PACKAGE}}/api.py`
+with uvicorn and prints the URLs on startup (`./start.sh logs` shows them when run in the background):
+
+| What | URL |
+| --- | --- |
+| **Swagger UI** (try every route from the browser) | <http://localhost:{{PORT}}/api> |
+| ReDoc | <http://localhost:{{PORT}}/redoc> |
+| OpenAPI schema (JSON) | <http://localhost:{{PORT}}/openapi.json> |
+| Health (liveness) | <http://localhost:{{PORT}}/health> |
+
+`/` redirects to the Swagger UI. Host and port come from `APP_HOST` / `APP_PORT` (defaults
+`127.0.0.1` / `{{PORT}}`), set in `.env` or the shell:
+
+```bash
+APP_PORT=9000 ./start.sh start    # Swagger at http://localhost:9000/api
+```
+
+Every route added to `{{PACKAGE}}/api.py` shows up in Swagger automatically, with its pydantic
+request/response models as schemas. `APP_HOST=0.0.0.0` exposes the service beyond this machine;
+there is no auth yet, so add it first.
+{{/API}}
 
 ## Start / stop
 
@@ -45,6 +70,9 @@ cp .env.example .env      # activates DOCKER_PATH from the example
 
 ```text
 {{PACKAGE}}/                  # application package
+{{#API}}
+{{PACKAGE}}/api.py            # HTTP routes (FastAPI) — Swagger UI at /api
+{{/API}}
 tests/                       # pytest suite
 memory/constitution.md       # governing principles (the compliance gate)
 specs/                       # spec kit: spec → plan → tasks

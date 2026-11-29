@@ -4,11 +4,22 @@ version = "0.1.0"
 description = "{{DESCRIPTION}}"
 readme = "README.md"
 requires-python = ">={{PYTHON_VERSION}}"
+{{^API}}
 dependencies = []
+{{/API}}
+{{#API}}
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30",
+]
+{{/API}}
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0.0",
+{{#API}}
+    "httpx2>=0.1",  # fastapi.testclient (starlette: httpx is deprecated)
+{{/API}}
 ]
 
 [project.scripts]

@@ -4,8 +4,8 @@ Every value the skill needs before it renders a project. **Gate:** the agent MUS
 every **ask** variable — from the request or conversation context, or by asking — before the
 script runs. A default is only a *suggested answer*, never a silent fallback.
 
-`test_bootstrap_python.py` checks that every `{{PLACEHOLDER}}` used in the templates is listed
-here; add a row whenever a template gains a new one.
+`test_bootstrap_python.py` checks that every `{{PLACEHOLDER}}` and every `{{#FLAG}}` section
+used in the templates is listed here; add a row whenever a template gains a new one.
 
 ## Variables
 
@@ -16,6 +16,8 @@ here; add a row whenever a template gains a new one.
 | Package | `{{PACKAGE}}` | `--package` | ask | `app` (or `auto` → `my_tool`) | lowercase identifier: `^[a-z_][a-z0-9_]*$` |
 | Description | `{{DESCRIPTION}}` | `--description` | ask | — (`TODO: one-line description` only if the user says to leave it) | One line; goes into pyproject, README, AGENTS.md |
 | Python version | `{{PYTHON_VERSION}}` | `--python` | ask | `3.13` | `requires-python = ">=…"`, plan template |
+| HTTP API (Swagger) | `{{#API}}` / `{{^API}}` sections | `--api` / `--no-api` | ask | `--api` (yes) | Yes: FastAPI + uvicorn service, Swagger UI at `/api`, ReDoc `/redoc`, OpenAPI `/openapi.json`, `/health`; no: plain CLI, no dependencies |
+| HTTP port | `{{PORT}}` | `--port` | ask (only with `--api`) | `8000` | Integer 1–65535; default `APP_PORT` in `.env.example` and the documented Swagger URL `http://localhost:<port>/api` |
 | Docker path | `{{DOCKER_PATH}}` | `--docker-path` | ask | empty (no docker) | Folder with a `docker-compose.yml`, relative to the project root (e.g. `../docker/<stack>`); written to `.env.example` as `DOCKER_PATH` |
 | Title | `{{TITLE}}` | — | derived | `my-tool` → `My Tool` | From the project name; not asked |
 | Date | `{{DATE}}` | `--date` | derived | today (from context) | ISO `YYYY-MM-DD`; spec + constitution ratification |
@@ -38,8 +40,10 @@ summary but never asked.
    | Package | What import package name? (`app` / `<name_with_underscores>`) |
    | Description | What one-line description should the project carry? |
    | Python version | Which minimum Python version? (`3.13` / `3.12`) |
+   | HTTP API | Should the project expose an HTTP API with Swagger UI at `/api`? (yes / no, CLI only) |
+   | HTTP port | Which local port should it listen on? (`8000`) — skip when there is no API |
    | Docker path | Should `./start.sh` also start a docker compose stack? (none / `../docker/<stack>`) |
 
 3. **Validate** against the *Rule* column. On a bad value, re-ask only that variable.
-4. **Confirm** by showing the resolved table (all eight rows, including derived), then run
+4. **Confirm** by showing the resolved table (all ten rows, including derived), then run
    the script. Skip the confirmation only when every *ask* value came verbatim from the user.

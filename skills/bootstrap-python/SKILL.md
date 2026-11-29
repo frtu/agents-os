@@ -3,7 +3,8 @@ name: bootstrap-python
 description: >
   Bootstrap a new, empty Python project skeleton with uv + hatchling (pyproject.toml, an
   application package with a CLI entry point, a pytest smoke test, .gitignore, .env.example,
-  README, an executable start.sh to start/stop it via uv, optionally with a docker compose stack, and a
+  README, an executable start.sh to start/stop it via uv, optionally with a docker compose stack,
+  by default a FastAPI HTTP service exposing Swagger UI at /api (--no-api for a plain CLI), and a
   docs/architecture-<name>.md component-diagram skeleton agents keep current) and a spec-first Spec-Kit layout (memory/constitution.md, specs/README.md,
   spec/plan/tasks templates, a first feature spec), plus AGENTS.md with CLAUDE.md importing it.
   Use when the user says "bootstrap a new python project", "scaffold a python repo",
@@ -11,7 +12,7 @@ description: >
   project like <other repo> but empty". Structure only, no domain content; it does not
   write the specs themselves or add dependencies.
 allowed-tools: Bash(*bootstrap-python/scripts/bootstrap_python.py*) Bash(uv *) Read Skill AskUserQuestion
-version: 0.5.0
+version: 0.6.0
 ---
 
 # Bootstrap Python
@@ -35,7 +36,7 @@ You don't need to read the scripts or templates to run the skill. `--help` and `
 
 1. **Resolve every variable — gate.** Read [`references/variables.md`](references/variables.md)
    and fill each *ask* variable (`target`, `--name`, `--package`, `--description`, `--python`,
-   `--docker-path`)
+   `--api`/`--no-api`, `--port`, `--docker-path`)
    from the request or conversation context. Ask for **all** missing ones in a single round
    (AskUserQuestion, suggested default first). Validate, show the resolved table, and **do not
    run the script until every variable is resolved.** Defaults are suggestions, never silent
@@ -58,7 +59,8 @@ You don't need to read the scripts or templates to run the skill. `--help` and `
    | exit `2` | Bad name, package or template: fix the argument and re-run |
 
 5. **Report** the tree, the commands (`uv sync --extra dev`, `uv run <name>`,
-   `uv run --extra dev pytest`, `./start.sh start|stop|status`) and the TODO placeholders the user must fill: the description,
+   `uv run --extra dev pytest`, `./start.sh start|stop|status`), with `--api` the Swagger URL
+   (`http://localhost:<port>/api`, plus `/redoc`, `/openapi.json`, `/health`), and the TODO placeholders the user must fill: the description,
    the project-specific principles in the constitution (Principle 1 — Spec-first development
    ships pre-ratified; Principle 2+ are placeholders), and `specs/001-<name>/spec.md`.
 
@@ -66,6 +68,9 @@ You don't need to read the scripts or templates to run the skill. `--help` and `
 
 - Never copy content from a reference project the user names. Use it only to confirm the layout.
 - Don't add dependencies, features or extra specs. That is the user's next step, spec-first.
+  The only shipped dependencies are the `--api` ones (`fastapi`, `uvicorn[standard]`, dev `httpx2`).
+- With `--api`, Swagger stays at `/api` (`docs_url`) and its URL is documented in the banner,
+  README, AGENTS.md and the architecture doc. Change all four together, in the template.
 - Change the generated format only by editing `references/templates/project/`, never inline.
 - The start command lives in `pyproject.toml` (`[project.scripts]`); `start.sh` only reads it.
   Never hard-code a start command in `start.sh`.

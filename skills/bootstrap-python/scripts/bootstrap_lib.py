@@ -6,7 +6,7 @@ Atomic, side-effect-free helpers; the orchestrator (bootstrap_python.py) decides
 
     Naming   : validate_project_name, package_from_name, title_from_name
     Paths    : map_template_path   (dot-gitignore -> .gitignore, __PACKAGE__ -> app, …)
-    Render   : render_text, find_placeholders
+    Render   : render_text, render_sections, find_placeholders, find_sections
     Discover : list_templates
     Write    : write_atomic
 """
@@ -19,6 +19,9 @@ import tempfile
 from pathlib import Path
 
 PLACEHOLDER_RE = re.compile(r"\{\{([A-Z][A-Z0-9_]*)\}\}")
+# A conditional block marker alone on its line: {{#FLAG}} keep-if-true, {{^FLAG}} keep-if-false, {{/FLAG}} end.
+SECTION_LINE_RE = re.compile(r"^[ \t]*\{\{([#^/])([A-Z][A-Z0-9_]*)\}\}[ \t]*\r?\n?$")
+SECTION_RE = re.compile(r"\{\{[#^/]([A-Z][A-Z0-9_]*)\}\}")
 PROJECT_NAME_RE = re.compile(r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 PACKAGE_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 DOT_PREFIX = "dot-"
@@ -85,8 +88,48 @@ def find_placeholders(text: str) -> set[str]:
     return set(PLACEHOLDER_RE.findall(text))
 
 
-def render_text(text: str, values: dict[str, str]) -> str:
-    """Replace every `{{NAME}}` with values[NAME]; raise TemplateError on an unknown name."""
+def find_sections(text: str) -> set[str]:
+    """Return the set of flag names used in `{{#FLAG}}` / `{{^FLAG}}` / `{{/FLAG}}` markers."""
+    return set(SECTION_RE.findall(text))
+
+
+def render_sections(text: str, flags: dict[str, bool]) -> str:
+    """Keep or drop the lines between conditional markers (each marker alone on its line).
+
+    `{{#API}}` … `{{/API}}` is kept when flags["API"] is true, `{{^API}}` … `{{/API}}` when it is
+    false; the marker lines themselves are removed. Blocks may nest. Raises TemplateError on an
+    unknown flag or unbalanced markers.
+    """
+    out: list[str] = []
+    stack: list[tuple[str, bool]] = []
+    for line in text.splitlines(keepends=True):
+        m = SECTION_LINE_RE.match(line)
+        if m:
+            kind, name = m.groups()
+            if name not in flags:
+                raise TemplateError(f"no flag for section {{{{{kind}{name}}}}}")
+            if kind == "/":
+                if not stack or stack[-1][0] != name:
+                    raise TemplateError(f"unbalanced section end {{{{/{name}}}}}")
+                stack.pop()
+            else:
+                stack.append((name, flags[name] if kind == "#" else not flags[name]))
+            continue
+        if SECTION_RE.search(line):
+            raise TemplateError(f"section marker must be alone on its line: {line.strip()!r}")
+        if all(keep for _, keep in stack):
+            out.append(line)
+    if stack:
+        raise TemplateError(f"unclosed section {{{{#{stack[-1][0]}}}}}")
+    return "".join(out)
+
+
+def render_text(text: str, values: dict[str, str], flags: dict[str, bool] | None = None) -> str:
+    """Resolve conditional sections, then replace every `{{NAME}}` with values[NAME].
+
+    Raises TemplateError on an unknown placeholder or flag.
+    """
+    text = render_sections(text, flags or {})
     missing = sorted(find_placeholders(text) - values.keys())
     if missing:
         raise TemplateError(f"no value for placeholder(s): {', '.join(missing)}")

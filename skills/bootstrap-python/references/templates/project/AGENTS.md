@@ -23,6 +23,9 @@ Pure chores (formatting, typos, dependency bumps) may skip step 1.
 ## Project structure
 
 - `{{PACKAGE}}/` — application package (`{{PACKAGE}}/__main__.py` is the CLI entry point)
+{{#API}}
+- `{{PACKAGE}}/api.py` — HTTP routes (FastAPI); Swagger UI at `/api`
+{{/API}}
 - `tests/` — pytest suite
 - `docs/architecture-{{PROJECT_NAME}}.md` — component diagram (C4 dependency view); keep it current
 - `start.sh` — start / stop the project (command comes from `pyproject.toml`)
@@ -44,6 +47,23 @@ it from there. Change how the project starts by editing `pyproject.toml`, never 
 Agents: use `./start.sh start` / `./start.sh stop` (background, pid in `.run/app.pid`) and
 read `.run/app.log`; use `--fg` only for one-shot runs. When `.env` sets `DOCKER_PATH`, `start` /
 `stop` also bring that docker compose stack up / stop it (`--no-docker` to skip).
+{{#API}}
+
+## HTTP API & Swagger
+
+`uv run {{PROJECT_NAME}}` / `./start.sh start` serve `{{PACKAGE}}.api:app` (uvicorn) on
+`APP_HOST`:`APP_PORT` (default `127.0.0.1`:`{{PORT}}`); the startup banner in `.run/app.log`
+lists the URLs:
+
+- Swagger UI: `http://localhost:{{PORT}}/api` (`/` redirects here)
+- ReDoc: `http://localhost:{{PORT}}/redoc` · OpenAPI JSON: `http://localhost:{{PORT}}/openapi.json`
+- Health: `http://localhost:{{PORT}}/health`
+
+Rules: every route is spec-first (FR id in its docstring), typed with pydantic models (they are
+the Swagger schemas), tagged, and covered by a `TestClient` test in `tests/`. Keep Swagger at
+`/api`; if you move it, update `{{PACKAGE}}/__main__.py` (banner), `README.md` and this file in
+the same change. Check a new route renders in Swagger before calling it done.
+{{/API}}
 
 ## Architecture doc — keep it current (mandatory)
 

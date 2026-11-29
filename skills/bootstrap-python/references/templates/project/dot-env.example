@@ -1,4 +1,11 @@
 # Copy to .env and fill in. Never commit .env.
+{{#API}}
+
+# HTTP service (uv run / ./start.sh). Swagger UI: http://localhost:{{PORT}}/api
+# 0.0.0.0 exposes it beyond this machine — there is no auth yet.
+APP_HOST=127.0.0.1
+APP_PORT={{PORT}}
+{{/API}}
 
 # Docker compose stack started/stopped by ./start.sh with the app (optional).
 # Folder holding a docker-compose.yml; relative paths resolve from the project root.

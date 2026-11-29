@@ -2,8 +2,17 @@
 
 import os
 import shutil
+{{#API}}
+import socket
+{{/API}}
 import subprocess
+{{#API}}
+import time
+{{/API}}
 import tomllib
+{{#API}}
+import urllib.request
+{{/API}}
 from pathlib import Path
 
 import pytest
@@ -43,12 +52,52 @@ def test_help_and_unknown_argument():
     assert run("bogus").returncode == 2
 
 
+{{^API}}
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv not on PATH")
 def test_foreground_start_uses_pyproject_script():
     script = next(iter(tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["scripts"]))
     proc = run("start", "--fg", "--skip-sync")
     assert proc.returncode == 0, proc.stderr
     assert f"uv run {script}" in proc.stdout
+{{/API}}
+{{#API}}
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def get(url: str) -> tuple[int, str]:
+    with urllib.request.urlopen(url, timeout=2) as resp:
+        return resp.status, resp.read().decode()
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="uv not on PATH")
+@pytest.mark.skipif((ROOT / ".run" / "app.pid").exists(), reason="app already running via start.sh")
+def test_background_start_serves_swagger_then_stop():
+    script = next(iter(tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["scripts"]))
+    port = free_port()
+    env = {"APP_HOST": "127.0.0.1", "APP_PORT": str(port)}
+    proc = run("start", "--skip-sync", env=env)
+    assert proc.returncode == 0, proc.stderr
+    assert f"uv run {script}" in proc.stdout
+    base = f"http://127.0.0.1:{port}"
+    try:
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                assert get(f"{base}/health")[0] == 200
+                break
+            except OSError:
+                assert time.monotonic() < deadline, (ROOT / ".run" / "app.log").read_text()
+                time.sleep(0.3)
+        status, body = get(f"{base}/api")
+        assert status == 200 and "swagger-ui" in body
+    finally:
+        assert run("stop", env=env).returncode == 0
+    with pytest.raises(OSError):  # stop really stopped the server, not just uv
+        get(f"{base}/health")
+{{/API}}
 
 
 @pytest.mark.skipif(shutil.which("uv") is None, reason="uv not on PATH")

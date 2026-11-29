@@ -19,6 +19,8 @@ Standard library only, so no venv. `--verify` needs [uv](https://docs.astral.sh/
 | `--name` | target folder name | kebab-case project name (`my-tool`) |
 | `--package` | `app` | Import package; `auto` = name with `_` (`my_tool`) |
 | `--description` | `TODO: one-line description` | Goes into pyproject, README, AGENTS.md |
+| `--api` / `--no-api` | `--api` | HTTP service: FastAPI + uvicorn, Swagger UI at `/api` (see below); `--no-api` = plain CLI |
+| `--port` | `8000` | Default `APP_PORT`, and the port in the documented URLs |
 | `--docker-path` | empty | `DOCKER_PATH` in `.env.example`: compose folder `start.sh` starts/stops with the app |
 | `--python` | `3.13` | `requires-python = ">=…"` and the plan template |
 | `--date` | today | Date stamped into `specs/001-<name>/spec.md` |
@@ -39,6 +41,13 @@ questions: [`variables.md`](variables.md)):
 | `{{PYTHON_VERSION}}` | `--python` |
 | `{{DATE}}` | `--date` |
 | `{{DOCKER_PATH}}` | `--docker-path` |
+| `{{PORT}}` | `--port` |
+
+Conditional sections: lines between `{{#API}}` and `{{/API}}` are kept only with `--api`,
+between `{{^API}}` and `{{/API}}` only with `--no-api`. Each marker sits alone on its line and
+the marker lines are dropped; blocks may nest. A template whose sections leave it empty is not written
+(`api.py` and `tests/test_api.py` exist only with `--api`). An unknown flag or unbalanced
+marker stops the run.
 
 Path rules: a `dot-` prefix becomes `.` (`dot-gitignore` → `.gitignore`, so the template doesn't
 act as a live `.gitignore` inside the skills repo), `__PACKAGE__` becomes the package and
@@ -46,13 +55,31 @@ act as a live `.gitignore` inside the skills repo), `__PACKAGE__` becomes the pa
 every other file `0644`. An unknown `{{NAME}}` stops the run before anything is written.
 Other brackets (`[FEATURE NAME]`, `YYYY-MM-DD`) are left as-is for the user to fill.
 
+## HTTP API (`--api`, default)
+
+The package becomes a FastAPI service, ready to expose with no extra code:
+
+| URL (default port) | What |
+| --- | --- |
+| `http://localhost:8000/api` | Swagger UI (`docs_url`); `/` redirects here |
+| `http://localhost:8000/redoc` | ReDoc |
+| `http://localhost:8000/openapi.json` | OpenAPI schema |
+| `http://localhost:8000/health` | Liveness probe |
+
+`uv run <name>` and `./start.sh start` print these in a startup banner; `APP_HOST` / `APP_PORT`
+(`.env.example`) change the bind. Generated files: `<package>/api.py` (routes),
+`<package>/__main__.py` (uvicorn launcher + banner), `tests/test_api.py` (TestClient), and a
+`start.sh` test that starts it in the background, fetches `/health` and `/api`, then stops it.
+README, AGENTS.md and the architecture doc document the URLs. Dependencies: `fastapi`,
+`uvicorn[standard]`; dev `httpx2`. `--api` renders 21 files, `--no-api` 19; `--verify` runs all their tests.
+
 ## Agent contract
 
 `--json` prints only:
 
 ```json
 {"target": "/abs/path", "values": {"PROJECT_NAME": "…", "…": "…"},
- "summary": {"written": 19},
+ "summary": {"written": 21},
  "results": [{"path": "pyproject.toml", "status": "written"}],
  "verify": {"ok": true, "step": "test", "output": ["2 passed in 0.01s"]}}
 ```

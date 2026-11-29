@@ -5,14 +5,19 @@ bootstrap_python — orchestrator: render the project template tree into a targe
 Renders <skill>/references/templates/project/ into TARGET: pyproject.toml (uv + hatchling),
 the application package, a pytest smoke test, .gitignore, .env.example, AGENTS.md (+ CLAUDE.md
 importing it), README.md and a Spec-Kit layout (memory/constitution.md, specs/README.md,
-specs/_templates/, specs/001-<name>/spec.md). Optionally runs `uv sync` + the tests (--verify).
+specs/_templates/, specs/001-<name>/spec.md). With --api (default) the package is a FastAPI
+service exposing Swagger UI at /api; --no-api renders a plain CLI. Optionally runs `uv sync` +
+the tests (--verify).
 
     python3 bootstrap_python.py <target> [--name NAME] [--package PKG] [--description TEXT]
-                                [--python 3.13] [--dry-run] [--force] [--verify] [--json]
+                                [--python 3.13] [--api|--no-api] [--port 8000]
+                                [--docker-path DIR] [--dry-run] [--force] [--verify] [--json]
 
 Template rules:
     {{PROJECT_NAME}} {{PACKAGE}} {{TITLE}} {{DESCRIPTION}} {{PYTHON_VERSION}} {{DATE}}
-    are replaced in file contents. In paths: `dot-x` -> `.x`, `__PACKAGE__` -> package,
+    {{DOCKER_PATH}} {{PORT}} are replaced in file contents. Lines between {{#API}} and {{/API}}
+    are kept only with --api, between {{^API}} and {{/API}} only with --no-api; a template whose
+    sections leave it empty is not written. In paths: `dot-x` -> `.x`, `__PACKAGE__` -> package,
     `__PROJECT__` -> project name. An unknown {{NAME}} fails the run (nothing is written).
 
 Status per file:
@@ -41,6 +46,8 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 TEMPLATE_ROOT = SCRIPTS_DIR.parent / "references" / "templates" / "project"
 DEFAULT_PYTHON = "3.13"
 DEFAULT_DESCRIPTION = "TODO: one-line description"
+DEFAULT_PORT = 8000
+FLAGS = ("API",)  # conditional template sections; value "true" / "false" in the report
 
 
 # --------------------------------------------------------------------------- #
@@ -59,6 +66,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--docker-path", default="",
                     help="docker compose folder start.sh starts/stops with the app, "
                          "written to .env.example as DOCKER_PATH (default: none)")
+    ap.add_argument("--api", action=argparse.BooleanOptionalAction, default=True,
+                    help="HTTP service with FastAPI + Swagger UI at /api (default); "
+                         "--no-api for a plain CLI")
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT,
+                    help=f"default HTTP port, APP_PORT in .env.example (default: {DEFAULT_PORT})")
     ap.add_argument("--python", default=DEFAULT_PYTHON,
                     help=f"minimum Python version (default: {DEFAULT_PYTHON})")
     ap.add_argument("--date", default=dt.date.today().isoformat(),
@@ -81,6 +93,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def build_values(args: argparse.Namespace, target: Path) -> dict[str, str]:
     """Resolve placeholder values from args; raise ValueError on invalid names."""
     name = lib.validate_project_name(args.name or target.name)
+    if not 1 <= args.port <= 65535:
+        raise ValueError(f"port must be 1-65535, got {args.port}")
     package = lib.package_from_name(name) if args.package == "auto" else args.package
     return {
         "PROJECT_NAME": name,
@@ -90,21 +104,33 @@ def build_values(args: argparse.Namespace, target: Path) -> dict[str, str]:
         "PYTHON_VERSION": args.python,
         "DATE": args.date,
         "DOCKER_PATH": args.docker_path,
+        "PORT": str(args.port),
+        "API": "true" if args.api else "false",
     }
+
+
+def flags_from(values: dict[str, str]) -> dict[str, bool]:
+    """Conditional-section flags from the resolved values."""
+    return {name: values[name] == "true" for name in FLAGS}
 
 
 def plan(templates: Path, values: dict[str, str]) -> list[tuple[Path, str, bool]]:
     """Render every template in memory: [(output relative path, text, executable)].
 
-    A template with the owner-execute bit (e.g. start.sh) renders as an executable file.
-    Raises on bad templates.
+    A template with the owner-execute bit (e.g. start.sh) renders as an executable file; one
+    that renders empty from its sections (all of it inside a disabled one, e.g. api.py with --no-api) is
+    left out. Raises on bad templates.
     """
     out = []
+    flags = flags_from(values)
     for rel in lib.list_templates(templates):
         src = templates / rel
-        text = src.read_text(encoding="utf-8")
+        raw = src.read_text(encoding="utf-8")
+        text = lib.render_text(raw, values, flags)
+        if lib.find_sections(raw) and not text.strip():
+            continue  # wholly conditional and disabled (an intentionally empty file is kept)
         executable = bool(src.stat().st_mode & 0o100)
-        out.append((lib.map_template_path(rel, values), lib.render_text(text, values), executable))
+        out.append((lib.map_template_path(rel, values), text, executable))
     return out
 
 

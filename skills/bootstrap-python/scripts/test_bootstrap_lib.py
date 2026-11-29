@@ -60,6 +60,31 @@ class RenderTest(unittest.TestCase):
             lib.render_text("{{NOPE}}", VALUES)
 
 
+class SectionTest(unittest.TestCase):
+    TEXT = "a\n{{#API}}\nweb {{PACKAGE}}\n{{/API}}\n{{^API}}\ncli\n{{/API}}\nz\n"
+
+    def test_true_keeps_hash_block(self):
+        self.assertEqual(lib.render_text(self.TEXT, VALUES, {"API": True}), "a\nweb app\nz\n")
+
+    def test_false_keeps_caret_block(self):
+        self.assertEqual(lib.render_text(self.TEXT, VALUES, {"API": False}), "a\ncli\nz\n")
+
+    def test_nested(self):
+        text = "{{#A}}\n{{^B}}\nx\n{{/B}}\ny\n{{/A}}\n"
+        self.assertEqual(lib.render_sections(text, {"A": True, "B": False}), "x\ny\n")
+        self.assertEqual(lib.render_sections(text, {"A": False, "B": False}), "")
+
+    def test_errors(self):
+        for text in ("{{#NOPE}}\nx\n{{/NOPE}}\n", "{{#API}}\nx\n", "x\n{{/API}}\n",
+                     "inline {{#API}} marker\n"):
+            with self.assertRaises(lib.TemplateError, msg=text):
+                lib.render_sections(text, {"API": True})
+
+    def test_find_sections(self):
+        self.assertEqual(lib.find_sections(self.TEXT), {"API"})
+        self.assertEqual(lib.find_placeholders(self.TEXT), {"PACKAGE"})
+
+
 class WriteTest(unittest.TestCase):
     def test_write_atomic_and_list(self):
         with tempfile.TemporaryDirectory() as tmp:
