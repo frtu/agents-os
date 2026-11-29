@@ -55,6 +55,22 @@ pick one in **Try it out** and send it.
 Errors: 404 `not_found`, 409 `conflict` (with `conflicts`) / `deleted`, 400 `rejected`,
 422 validation, 503 `temporal_unavailable` (the service and `/health` stay up while Temporal is down).
 
+### Agent skill / CLI
+
+`skill/scheduler-api/` is an agent skill (works for humans too) that drives this API from the
+shell — list, create with calendar-style flags, toggle, run, soft delete / restore, executions:
+
+```bash
+skill/scheduler-api/scripts/scheduler-api.sh list --status all
+skill/scheduler-api/scripts/scheduler-api.sh create --name "Weekly report" --workflow ReportWorkflow \
+    --task-queue reports --weekly mon,wed --at 09:30 --tz Europe/Paris --dry-run
+skill/scheduler-api/scripts/scheduler-api.sh executions weekly-report
+```
+
+Base URL from `SCHEDULER_API_URL` (default `http://localhost:8000`). Details:
+`skill/scheduler-api/references/usage.md`; tests: `skill/scheduler-api/scripts/scheduler-api.sh --test`.
+Link it into your agent's skills directory to use it as a skill.
+
 ## Start / stop
 
 `./start.sh` runs the project locally with [uv](https://docs.astral.sh/uv/). The start command
@@ -92,6 +108,7 @@ cp .env.example .env      # activates DOCKER_PATH from the example
 app/                 # application package
 app/api.py           # HTTP routes (FastAPI) — Swagger UI at /api
 app/schedule_api.py  # schedule controller (spec 004)
+skill/scheduler-api/ # agent skill: drive the API from the CLI (SKILL.md, scripts/, references/)
 tests/               # pytest suite
 memory/constitution.md  # governing principles (the compliance gate)
 specs/               # spec kit: spec → plan → tasks

@@ -26,6 +26,7 @@ TODO
 - `app/` — application package (`app/__main__.py` is the CLI entry point)
 - `app/api.py` — HTTP routes (FastAPI); Swagger UI at `/api`; schedule routes in `app/schedule_api.py`
 - `tests/` — pytest suite
+- `skill/scheduler-api/` — agent skill driving the HTTP API (stdlib CLI + tests: `scheduler-api.sh --test`); keep it in step with `app/schedule_api.py` routes
 - `docs/architecture-scheduler.md` — component diagram (C4 dependency view); keep it current
 - `start.sh` — start / stop the project (command comes from `pyproject.toml`)
 - `memory/constitution.md` — principles every spec/plan must comply with
@@ -39,6 +40,7 @@ uv sync --extra dev          # install
 uv run scheduler             # run
 uv run --extra dev pytest    # test
 SCHEDULER_E2E=1 uv run --extra dev pytest   # + live tests against the local Temporal
+skill/scheduler-api/scripts/scheduler-api.sh --test   # agent skill tests (stdlib)
 ./start.sh [start|stop|restart|status|logs] [--fg]   # start / stop locally
 ```
 
