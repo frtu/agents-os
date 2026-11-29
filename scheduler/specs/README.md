@@ -52,6 +52,18 @@ Add a feature here in the same change that adds its `spec.md`.
   - [x] FR-10 restore
   - [x] FR-11 executions + upcoming runs, overview
 
+- [x] **004 — [schedule-api](004-schedule-api/spec.md)** — `app/schedule_api.py`, mounted in `app/api.py`
+  - [x] FR-1 Swagger UI at `/api`, ReDoc, OpenAPI, `/health`, `/` redirect
+  - [x] FR-2 read: list (status filter), list deleted, get
+  - [x] FR-3 create (`force`, Swagger examples)
+  - [x] FR-4 modify (PATCH)
+  - [x] FR-5 toggle (activate / deactivate / set active)
+  - [x] FR-6 run now
+  - [x] FR-7 soft delete (DELETE) / restore
+  - [x] FR-8 executions + overview
+  - [x] FR-9 error mapping (404 / 409 / 400 / 422 / 503 / 502)
+  - [x] FR-10 starts without Temporal; lazy, retried connect
+
 ### Backlog — not yet specced
 
-- [ ] CLI / HTTP surface for the schedule manager (open question in spec 002; `main()` does not call it yet)
+- [ ] Authentication before exposing the API beyond localhost (open question in spec 004)

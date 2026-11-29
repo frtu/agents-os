@@ -36,6 +36,7 @@ from pydantic import (
     ConfigDict,
     Field,
     TypeAdapter,
+    computed_field,
     field_validator,
     model_validator,
 )
@@ -523,6 +524,7 @@ class ExecutionReport(BaseModel):
     upcoming: list[datetime] = Field(default_factory=list)
     executions: list[ExecutionEntry] = Field(default_factory=list)
 
+    @computed_field  # serialized, so the API / Swagger show it (spec 004 FR-8)
     @property
     def next_run(self) -> datetime | None:
         return self.upcoming[0] if self.upcoming else None

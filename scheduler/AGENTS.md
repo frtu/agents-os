@@ -24,6 +24,7 @@ TODO
 ## Project structure
 
 - `app/` — application package (`app/__main__.py` is the CLI entry point)
+- `app/api.py` — HTTP routes (FastAPI); Swagger UI at `/api`; schedule routes in `app/schedule_api.py`
 - `tests/` — pytest suite
 - `docs/architecture-scheduler.md` — component diagram (C4 dependency view); keep it current
 - `start.sh` — start / stop the project (command comes from `pyproject.toml`)
@@ -46,6 +47,23 @@ it from there. Change how the project starts by editing `pyproject.toml`, never 
 Agents: use `./start.sh start` / `./start.sh stop` (background, pid in `.run/app.pid`) and
 read `.run/app.log`; use `--fg` only for one-shot runs. When `.env` sets `DOCKER_PATH`, `start` /
 `stop` also bring that docker compose stack up / stop it (`--no-docker` to skip).
+
+## HTTP API & Swagger
+
+`uv run scheduler` / `./start.sh start` serve `app.api:app` (uvicorn) on
+`APP_HOST`:`APP_PORT` (default `127.0.0.1`:`8000`); the startup banner in `.run/app.log`
+lists the URLs:
+
+- Swagger UI: `http://localhost:8000/api` (`/` redirects here)
+- ReDoc: `http://localhost:8000/redoc` · OpenAPI JSON: `http://localhost:8000/openapi.json`
+- Health: `http://localhost:8000/health`
+
+Rules: every route is spec-first (FR id in its docstring), typed with pydantic models (they are
+the Swagger schemas), tagged, and covered by a `TestClient` test in `tests/`. Keep Swagger at
+`/api`; if you move it, update `app/__main__.py` (banner), `README.md` and this file in
+the same change. Check a new route renders in Swagger before calling it done. Schedule routes
+(spec 004) live in `app/schedule_api.py`; tests override `get_manager` with the in-memory
+fake in `tests/fake_temporal.py`.
 
 ## Architecture doc — keep it current (mandatory)
 
