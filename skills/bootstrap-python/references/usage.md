@@ -52,7 +52,7 @@ Other brackets (`[FEATURE NAME]`, `YYYY-MM-DD`) are left as-is for the user to f
 
 ```json
 {"target": "/abs/path", "values": {"PROJECT_NAME": "…", "…": "…"},
- "summary": {"written": 18},
+ "summary": {"written": 19},
  "results": [{"path": "pyproject.toml", "status": "written"}],
  "verify": {"ok": true, "step": "test", "output": ["2 passed in 0.01s"]}}
 ```

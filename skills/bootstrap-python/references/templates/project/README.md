@@ -48,6 +48,7 @@ cp .env.example .env      # activates DOCKER_PATH from the example
 tests/                       # pytest suite
 memory/constitution.md       # governing principles (the compliance gate)
 specs/                       # spec kit: spec → plan → tasks
+docs/architecture-{{PROJECT_NAME}}.md  # component diagram: dependencies & infra
 start.sh                     # start / stop (command from pyproject [project.scripts])
 AGENTS.md                    # agent guidance (CLAUDE.md imports it)
 ```

@@ -19,6 +19,7 @@ EXPECTED = {
     "memory/constitution.md", "specs/README.md", "specs/_templates/spec-template.md",
     "specs/_templates/plan-template.md", "specs/_templates/tasks-template.md",
     "specs/001-my-tool/spec.md", "start.sh", "tests/test_start_script.py",
+    "docs/architecture-my-tool.md",
 }
 
 
@@ -85,6 +86,17 @@ class MainTest(unittest.TestCase):
         self.assertIn("./start.sh", (self.target / "README.md").read_text())
         self.assertIn("./start.sh", (self.target / "AGENTS.md").read_text())
         self.assertIn(".run/", (self.target / ".gitignore").read_text())
+
+    def test_architecture_doc_skeleton_and_agents_rule(self):
+        run([str(self.target), "--date", "2026-01-02"])
+        doc = (self.target / "docs/architecture-my-tool.md").read_text()
+        for heading in ("## Summary", "## Component diagram", "## Flows in a nutshell",
+                        "## Components and evidence", "## Runtime specs",
+                        "## Components not defined in this repo"):
+            self.assertIn(heading, doc)
+        agents = (self.target / "AGENTS.md").read_text()
+        self.assertIn("## Architecture doc", agents)
+        self.assertIn("docs/architecture-my-tool.md", agents)
 
     def test_rendered_python_compiles(self):
         run([str(self.target)])
