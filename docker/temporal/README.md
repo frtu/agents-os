@@ -43,6 +43,32 @@ docker compose down
 docker compose down -v
 ```
 
+## Troubleshooting
+
+### Web UI loads a blank page (Chrome 158+)
+
+Symptom: <http://localhost:8080> returns `200` and the HTML shell, but the page stays
+empty. The server and API are healthy. The browser console shows CSP violations like
+`Refused to load the script ... because it violates the following Content Security Policy
+directive: "script-src 'nonce-…' 'strict-dynamic'"`.
+
+Cause: the UI sends a `Content-Security-Policy` header with `script-src 'nonce-…'
+'strict-dynamic'`. The SvelteKit app loads its code chunks through
+`<link rel="modulepreload">`, which carries no nonce. Older Chrome allowed those preloads;
+Chrome 158 enforces `'strict-dynamic'` on them and blocks every chunk, so the app never
+boots. Other browsers, and Chrome before 158, still render it.
+
+Fix: use UI **`2.58.1` or newer**. That release sends nonces on the modulepreload links
+([temporalio/ui#4125](https://github.com/temporalio/ui/issues/4125), fixed by
+[temporalio/ui#4126](https://github.com/temporalio/ui/pull/4126)). The version is pinned in
+[.env](.env) (`TEMPORAL_UI_VERSION`). Apply it with:
+
+```bash
+docker compose up -d temporal-ui   # pulls the new image and recreates the container
+```
+
+Then hard-reload the page (Cmd-Shift-R). Don't pin the UI below `2.58.1`.
+
 ## Files
 
 * `scripts/setup-postgres.sh` — schema setup (copied from samples-server)
