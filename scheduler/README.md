@@ -32,7 +32,7 @@ and log go to `.run/` (git-ignored).
 ### Docker compose dependency (optional)
 
 Set `DOCKER_PATH` in `.env` to a folder holding a `docker-compose.yml` (relative to this
-project, e.g. `DOCKER_PATH=../docker/<stack>`). Then `./start.sh start` runs `docker compose up -d`
+project, e.g. `DOCKER_PATH=../docker/temporal`). Then `./start.sh start` runs `docker compose up -d`
 there before the app, `./start.sh stop` runs `docker compose stop` after it, and
 `./start.sh status` lists the stack's services. Leave it empty for no docker; use `--no-docker`
 to skip it for one run.

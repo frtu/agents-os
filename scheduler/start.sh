@@ -6,7 +6,7 @@
 # Override for one run with APP_CMD="uv run other-script" ./start.sh start
 #
 # Optional docker compose dependency: set DOCKER_PATH in .env to a folder holding a
-# docker-compose.yml (relative paths resolve from this folder, e.g. ../docker/<stack>).
+# docker-compose.yml (relative paths resolve from this folder, e.g. ../docker/temporal).
 # `start` brings it up before the app; `stop` stops it after the app. Empty = no docker.
 #
 # Usage: ./start.sh [start|stop|restart|status|logs] [--fg] [--skip-sync] [--no-docker]
