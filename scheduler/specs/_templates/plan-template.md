@@ -8,7 +8,7 @@
 
 ## Constitution Check
 
-- [ ] P1 …
+- [ ] P1 Spec-first — spec.md has FR-N + AC before code; tests cite FR ids
 - [ ] P2 …
 
 ## Technical Context

@@ -4,7 +4,7 @@ Guidance for AI coding agents (Claude Code, Codex, Cursor, …) working in this 
 
 ## Workflow — spec-first (mandatory)
 
-Every change to application behaviour starts in `specs/` before any code:
+Ratified as Constitution **Principle 1** (`memory/constitution.md`). Every change to application behaviour starts in `specs/` before any code:
 
 1. **Spec first.** Add or update `specs/NNN-<feature>/spec.md` (and `plan.md` / `tasks.md`
    when scope warrants) with numbered, testable **FR-N** requirements and **Acceptance
@@ -24,6 +24,8 @@ TODO
 
 - `app/` — application package (`app/__main__.py` is the CLI entry point)
 - `tests/` — pytest suite
+- `docs/architecture-scheduler.md` — component diagram (C4 dependency view); keep it current
+- `start.sh` — start / stop the project (command comes from `pyproject.toml`)
 - `memory/constitution.md` — principles every spec/plan must comply with
 - `specs/` — spec kit (`_templates/` + `NNN-<feature>/` folders)
 - `AGENTS.md` — agent guidance (this file); `CLAUDE.md` imports it
@@ -34,7 +36,33 @@ TODO
 uv sync --extra dev          # install
 uv run scheduler             # run
 uv run --extra dev pytest    # test
+./start.sh [start|stop|restart|status|logs] [--fg]   # start / stop locally
 ```
+
+The start command is the first `[project.scripts]` entry in `pyproject.toml`; `start.sh` reads
+it from there. Change how the project starts by editing `pyproject.toml`, never `start.sh`.
+Agents: use `./start.sh start` / `./start.sh stop` (background, pid in `.run/app.pid`) and
+read `.run/app.log`; use `--fg` only for one-shot runs. When `.env` sets `DOCKER_PATH`, `start` /
+`stop` also bring that docker compose stack up / stop it (`--no-docker` to skip).
+
+## Architecture doc — keep it current (mandatory)
+
+`docs/architecture-scheduler.md` is the component diagram of this project (C4 dependency view).
+Update it **in the same change** whenever you add or remove an external touchpoint:
+
+1. **Direct middleware first** — a database, cache, message queue, object storage, search or
+   workflow engine the code connects to: driver/SDK in `pyproject.toml`, the config/env key that
+   wires it, owned vs shared (migrations here = owned).
+2. **Then RPC downstreams** — peer services and cloud APIs (HTTP, gRPC, SDK): base URL/env key
+   and the auth mechanism.
+3. **Then upstream callers / triggers and cross-cutting** (auth issuer, observability, CI/CD,
+   the `DOCKER_PATH` compose stack).
+
+Each change touches the Mermaid diagram (node + labelled edge), one *Components and evidence*
+row citing repo-relative paths in backticks (`path:line` for values), and *Runtime specs* when a
+pin changes. A guess is ⚠ and goes in *Components not defined in this repo*. Copy names exactly;
+never write secret values. For a full refresh from the code, run the
+`/architecture-reverse-engineering` skill on this repo (it keeps the headings and gates the doc).
 
 ## Current status
 
