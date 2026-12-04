@@ -142,6 +142,46 @@ Examples:
 
 **Role**: Identify concrete actors who participate in processes.
 
+**Canonical page vs local ref page.** A person has exactly **one canonical member page**,
+in the workspace that *owns* them (their manager's workspace, their team's workspace, or the
+workspace where their ladder/role lives). Every other vault that mentions them keeps a
+**local ref page** named `{name}-ref-{current-vault}.md` — the suffix is the **current vault's
+name** (the vault you are writing in), never the origin vault's, because slugs must stay unique
+*locally*: `management` holds `fred.md`, so `retrieval` holds
+`fred-ref-retrieval.md` and `interviews` holds `fred-ref-interview.md`.
+
+**Ref page shape** (see `fred-ref-ref-interview.md` in the `interviews` workspace):
+
+```markdown
+---
+Category: wiki
+Tags: [member, reference, …]
+Source links: […]
+Created: YYYY-MM-DD
+Last Updated: YYYY-MM-DD
+---
+
+# {Full Name} - Reference
+
+> Reference to [[{name}|{Full Name}]] in `{origin}` workspace
+
+This page ONLY captures what this vault's sources say, for the rest see the original.
+
+## What this vault records
+{Only facts this vault's sources support, wikilinked into this vault's pages.}
+```
+
+Rules:
+- **Resolution order** for any person mention: local `people/members/` → peer workspaces'
+  `people/members/` (`Workspaces/*/vault/wiki/people/members/`) → portal. Reuse the exact
+  existing slug; never invent a slug when the person exists under a different name.
+- **Canonical exists elsewhere** → create/update the local ref; point the quote-block at the
+  canonical page; never duplicate their bio/role history.
+- **No page anywhere + load-bearing in this vault** → create a full member page here (it may
+  later *become* canonical if their owning workspace adopts it); for assessed reporting-line
+  members prefer the `people-ingest` router.
+- **Unresolvable/garbled** → plain text, flagged — never a guessed wikilink.
+
 **Articulation**:
 - Embody **personas** (e.g., fred → `beginner-investor`)
 - Execute **processes** (e.g., `notary-dupont` conducts `deed-signing`)
@@ -269,6 +309,17 @@ Examples:
 ## 5. Projects: Concrete Time-Bounded Initiatives
 
 The projects category gathers concrete and temporal work.
+
+### Product (WHAT) vs Project (HOW)
+
+Projects and product features articulate along a WHAT/HOW split:
+
+- The **product feature page** (`product/features/`) holds the WHAT: the durable capability, its long-term objectives, value proposition and audiences. It outlives any quarter.
+- The **project page** (`projects/`) holds the HOW: the time-bounded delivery of that capability — prioritized work items, frozen definitions/specs, milestones or phases, people to engage, step-by-step build order, non-goals. It retires when the work ships.
+
+**Split test:** if a sentence stops being true when the project finishes, it belongs to the project page; if it stays true, it belongs to the product page. Shared facts (a definition, a topology) live once on their own atomic page and both pages link to it.
+
+**Cross-linking contract:** product → "Time-bounded work lives in [[…-delivery]]"; project → "The WHAT lives in [[…]]. This page is the HOW." Naming convention: `{capability}-delivery.md` when the feature page is `{capability}.md`.
 
 ### Hierarchical Structure
 

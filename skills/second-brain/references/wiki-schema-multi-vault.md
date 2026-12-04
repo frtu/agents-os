@@ -25,6 +25,17 @@ Three directories, three roles:
 - `wiki/sources/` — one summary page per ingested source
 - `wiki/synthesis/` — comparisons, analyses, cross-cutting themes
 
+### People names across workspaces (`people/members/`)
+
+A person has one **canonical** member page in the workspace that owns them. Another workspace
+mentioning them keeps a **local ref page** `{name}-ref-{current-vault}.md` — the suffix is the
+**current** vault's name, never the origin vault's (`fred-ref-interview.md` in `interviews`,
+`fred-ref-retrieval.md` in `retrieval`; `management` holds canonical
+`fred.md`). The ref quotes the canonical link, captures only what this vault's sources support,
+and never duplicates the bio. Resolution order: local members → peer workspaces' members →
+portal; unresolvable names stay plain text (Rule 22). Full shape: see the Members section of
+`wiki-architecture.md` § 3.2.
+
 ## Target System
 
 Every vault has a **target system** — the purpose it serves. The target system is either:
@@ -416,7 +427,7 @@ A source often mixes conceptual knowledge with deployment specifics. Route each 
 19. **Generic pattern vs concrete artifact.** The reusable model → `concepts/patterns/`; the concrete platform-specific instance → `resources/artifacts/`, which references the pattern and lists its implementation files. Never file a pattern under artifacts, or a concrete deliverable under patterns.
 20. **Steps declare Input → Output.** Every `people/steps/step-*.md` page states its Input and Output; the process step table carries Input/Output columns; chained step outputs compose into the artifact the process produces.
 21. **Categorization tie-breakers.** SDK/service/engine/UI module = **component**; abstract reusable model = **pattern**; concrete produced/consumed file = **artifact**; user-facing capability = **feature** (regardless of lifecycle — legacy/deprecated stays a feature). See Decomposition Rule 7 for the test.
-22. **Unresolved entities stay plain text.** Never write a `[[wikilink]]` for a person/product/system you have not resolved against existing pages. Transcripts mangle proper nouns and collapse speakers — confirm garbled names, lone initials, and inferred roles before linking; leave the rest as plain text flagged for review.
+22. **Unresolved entities stay plain text.** Never write a `[[wikilink]]` for a person/product/system you have not resolved against existing pages. Transcripts mangle proper nouns and collapse speakers — confirm garbled names, lone initials, and inferred roles before linking; leave the rest as plain text flagged for review. For people specifically: resolve local members → peer workspaces' members → create a local ref `{name}-ref-{current-vault}.md` only if load-bearing; the suffix is the current vault, never the origin vault.
 23. **Detect duplicate sources.** Before ingesting, check whether the source (or its recording/export) is already ingested. A duplicate becomes a note on the existing source page — do not re-assert its claims into wiki pages.
 24. **Integrate, don't duplicate — at the section level.** Rule 9 says prefer updating pages; this extends it to sub-topics: if another page already covers a sub-topic well, link to it rather than writing an overlapping section.
 25. **Flag uncertain content as Caveats.** Reconstructed field names, numeric inconsistencies, single-source generalizations, and unverified metrics are marked with a `> **Caveat:**` note — never silently stated as fact.

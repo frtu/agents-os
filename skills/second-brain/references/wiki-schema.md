@@ -17,6 +17,7 @@ Three directories, three roles:
 - `raw/docs/` — PDFs, papers, reference documents
 - `raw/notes/` — handwritten notes, briefs, ideas
 - `raw/transcripts/` — video/audio transcripts, podcast notes, recorded conversations
+- `raw/yt-transcripts/` — yt video transcripts
 
 ### Wiki subdirectories
 
@@ -28,6 +29,8 @@ Three directories, three roles:
 - `wiki/projects/initiative-{initiative-name}/` — transversal initiatives (e.g., kafka-migration, sso-enforcement)
 - `wiki/projects/product-{product-name}/` — product or platform (e.g., search-platform)
 - `wiki/projects/product-{product-name}/{project-name}/` — specific project to create or extend product capabilities
+
+A project page under `product-{product-name}/` is the **HOW** for a capability whose **WHAT** lives in `wiki/product/.../features/` (see `wiki-architecture.md` §5 "Product (WHAT) vs Project (HOW)"): project = priorities, milestones, who to engage, build order; feature = durable objectives, capabilities, audiences. Cross-link both; name the project `{capability}-delivery.md` when it delivers feature `{capability}.md`.
 
 **People** — all content related to team members and their processes. **See `people-ingest` skill's `references/people-schema.md` for detailed people page formats** (member pages: `people-2-member-reports`, `people-3-leaders`).
 - `wiki/people/processes/` — step of actions to achieve an outcome (e.g., software engineering, regulatory audit)
