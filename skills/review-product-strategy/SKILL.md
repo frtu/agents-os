@@ -6,7 +6,9 @@ description: >
   "review", or "challenge" a product strategy, wants feedback on positioning,
   shares a pitch deck, product presentation, funding ask or internal initiative
   pitch, asks "is this problem real / is our evidence strong enough", or wants
-  to prepare customer interviews, a pain-point log or a pitch outline. Play
+  to prepare customer interviews, a pain-point log or a pitch outline. Also
+  load when the user says "act as product manager", "act as a PM", or "act as
+  the product manager". Play
   devil's advocate — point out flaws, not fixes; scaffold evidence gathering,
   never invent the strategy or the evidence.
 allowed-tools: Bash Read Glob Grep Write
