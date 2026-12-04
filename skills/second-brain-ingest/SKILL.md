@@ -31,6 +31,7 @@ Determine which files need ingestion:
 1. `docs/wiki-schema.md` — atomicity principles, PTCA decomposition (Pattern → Technology → Component → Artifact), atomic page structures, generic-vs-specific co-location rules
 2. `docs/wiki-architecture.md` (or vault-specific equivalent in `{vault}/docs/wiki-architecture.md`) — category articulation, decision flowchart, ambiguous case resolution
 3. The vault's `CLAUDE.md` — **the target system** the vault serves
+4. Skill-local canon: `<skill-dir>/../second-brain/references/wiki-schema.md` and `references/wiki-architecture.md` — the canonical copies the vault docs extend (a vault `docs/wiki-schema-extension.md` wins on conflict). When a vault-local extension is silent on a topic, apply the canon.
 
 Use the schema for *how* to decompose, the architecture for *where* to place pages, and the CLAUDE.md for *what* is relevant.
 
@@ -127,7 +128,14 @@ That pre-skill fixes garbled proper nouns against its correction dictionary and 
 Whatever the source, before you write **any** `[[wikilink]]` for a person, product, or system:
 
 1. **Resolve against what exists.** Grep  `wiki/**/members/`, `raw/People/**`, and `wiki/portal.md`, and reuse the entity's **exact** slug + display form. Never invent a slug when an entity already exists under a different name.
-2. **Cross-check roles, don't infer them.** "User service deals with Paul" does not mean Paul is on the User team. Only state a person's team/role if the source or an existing wiki page says so.
+2. **Resolve people through the name ladder, in order:**
+   1. **Local canonical** — `wiki/people/members/{name}.md` in this vault → link it.
+   2. **Local ref** — `wiki/people/members/{name}-ref-*.md` already exists → link it.
+   3. **Peer workspace canonical** — check sibling workspaces' `Workspaces/*/vault/wiki/people/members/{name}.md` (e.g. `management`  dependent vaults). If found, **create a local ref page** in this vault (next rule) and link the ref, not the remote path.
+   4. **Local ref with the current-vault suffix** — when no local page exists at all but the person is load-bearing (recurs, or drives a decision/claim on a page): create `people/members/{name}-ref-{current-vault}.md`. **The suffix is the CURRENT vault's name** (the vault you are writing in — from its directory name / CLAUDE.md), **never the origin vault's**: slugs must be unique per vault, so `security` writes `fred-ref-security.md` even though Fred's canonical page lives in `management`. Shape: quote-block pointing at the canonical page ("Reference to [[{name}|{Full Name}]] in `{origin}` workspace"), "This page ONLY captures what this vault's sources say", a "What this vault records" section with the resolved facts + Source links, and Related links into this vault's pages. Never copy the person's bio.
+   5. **Still unresolved or garbled** → plain text, flagged for review — never a guessed wikilink.
+   Register every resolution in `lint-transcript-normalise`'s `config/corrections.json` (its `wikilink` field uses the ref slug) so the same garble is never asked about twice.
+3. **Cross-check roles, don't infer them.** "User service deals with Paul" does not mean Paul is on the User team. Only state a person's team/role if the source or an existing wiki page says so.
 3. **Don't trust speaker labels.** Transcripts often collapse every line to one speaker — do not assert who said what; attribute to the meeting or participants collectively.
 4. **Carry forward the "Entities to confirm" list** from `/lint-transcript-normalise` (plus anything else you could not resolve) and confirm it with the user in step 2 before committing. Write confirmed forms; leave unresolved ones as plain text rather than guessing.
 
@@ -182,10 +190,38 @@ Do this in addition to the PTCA nouns, not instead of them — the Data Movement
 - **Product / vision / problem-space / objectives** → the `product/` feature page. Keep this page product-only (no architecture, no tech stack, no workflow).
 - **Architecture / topology / technology stack / dev environment / integration position** → a consolidated `resources/components/` page for the target system's module.
 - **Workflow / lifecycle / operations** → the `people/processes/` page and its `people/steps/` pages.
+- **Time-bounded delivery of the product** (priorities, milestones, who to discuss with, build order) → a `projects/product-{name}/{slug}-delivery.md` page, cross-linked with the feature page — see step 3a.
 
 The product page was split exactly this way: product info → `pillar-1` feature, architecture/tech-stack/dev-env → `pillar-1-components`, developer workflow/lifecycle/operations → `pillar-1-process` process + steps.
 
-**Custom vs standard artifacts.** Only give an artifact its own `resources/artifacts/` page when it is **custom to the target system**. An artifact that is a **standard deliverable of an external technology** (e.g. Kafkaß's `partition`, `consumer-group`, ...) is referenced/attributed to that technology — not duplicated as its own page. When a custom artifact is composed of several concrete files, that is **one artifact page** whose Structure table lists each file, its role, and the step that produces it (e.g. `dsl.md` = `DslDefinition` class + `application.<DslName>.yaml`).
+### 3a. Split Product (the WHAT) from Project (the HOW)
+
+Long-horizon platform capabilities arrive in sources that mix two time horizons — the durable capability and the time-bounded push to deliver it. The wiki models them in **two different categories** (`docs/wiki-architecture.md` §2 vs §5), and a source touching both must be split, not merged:
+
+| Aspect   | **Product page** — the WHAT                                                                                   | **Project page** — the HOW                                                                                                                      |
+| -------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Question | *What is it? Why does it exist? What does it promise?*                                                        | *How do we get there, by when, with whom?*                                                                                                      |
+| Home     | `wiki/product/{data-path-or-shared}/features/{slug}.md` (respect the vault's product routing README)          | `wiki/projects/product-{product-name}/{slug}.md` (create the `product-{name}/` parent if absent)                                                |
+| Content  | Long-term objectives, strategy, capability & feature table, audiences/personas, value proposition, anti-goals | Prioritized work items with sizes, frozen definitions/specs, milestones or phases, **who to discuss with**, step-by-step build order, non-goals |
+| Lifetime | Durable — evolves with the product, outlives any quarter                                                      | Time-bounded — retires or gets archived when the work ships                                                                                     |
+| Tone     | Declarative, stable ("Insights measures X, Y, Z")                                                             | Operational, dated ("as of 2026-12-01 the ruling is…")                                                                                          |
+
+**The split test:** if a sentence stops being true when the project finishes, it belongs to the project page; if it stays true, it belongs to the product page. Facts both pages need (a definition, a topology) live once — usually on a third atomic page (entity/pattern) — and both link to it.
+
+**Recurrence signals** (from the Knowledge Retrieval ingest) — when you see these, create both pages:
+- the leader says *"this is the strategic goal… we will have to build it step by step, but the roadmap is not [clear]"* — vision now, build plan later;
+- a debate ends in a **ruling** (priorities P0–P4, "2 weeks / 2 months / 2 quarters" sizing, alert thresholds, start/stop-time definitions) — rulings are project decisions, not product promises;
+- a **who-to-talk-to list** emerges (people to collect pain points from, vendor meetings scheduled, CTO-office precedents awaited) — execution belongs in the project page.
+
+**Cross-linking contract (mandatory, both directions):**
+- Product page → links its delivery project(s): *"Time-bounded work lives in [[…-delivery|… Delivery]]."*
+- Project page → links the product: *"The WHAT lives in [[…]]. This page is the HOW."*
+- Shared facts (definitions, event topologies, ruled thresholds) sit on their own atomic page (entity in `product/entities/`, pattern in `concepts/patterns/`); product and project pages both reference it — neither restates it.
+- Leader quotes that *justify* the capability stay on the product page; quotes that *sequence the work* ("I don't want to put everything as a P1") stay on the project page.
+
+**Naming:** `{capability}-delivery.md` for the project page when the product page is `{capability}.md` (e.g. `knowledge-retrieval` ↔ `knowledge-retrieval-delivery`). A product may accumulate several delivery projects; each gets its own page under `projects/product-{name}/`.
+
+**Custom vs standard artifacts.** Only give an artifact its own `resources/artifacts/` page when it is **custom to the target system**. An artifact that is a **standard deliverable of an external technology** (e.g. Kafka's `partition`, `consumer-group`, ...) is referenced/attributed to that technology — not duplicated as its own page. When a custom artifact is composed of several concrete files, that is **one artifact page** whose Structure table lists each file, its role, and the step that produces it (e.g. `dsl.md` = `DslDefinition` class + `application.<DslName>.yaml`).
 
 **Generic pattern vs concrete artifact.** A reusable, system-agnostic model goes to `concepts/patterns/` (e.g. `event-driven-architecture`); the concrete platform instance that implements it goes to `resources/artifacts/` (e.g. `orchestration-flow`). The artifact links to the pattern as "implements"; the pattern links to the artifact as "implemented by".
 
@@ -241,6 +277,7 @@ For each atomic unit identified in step 3:
 3. Who does it or how to do it? → `people/`
 4. Something produced or used? → `resources/`
 5. Concrete time-bounded work? → `projects/`
+6. Durable capability **and** its time-bounded build plan both present? → split: WHAT → `product/…/features/`, HOW → `projects/product-{name}/` (see step 3a)
 
 **Category guide** (across vaults):
 
@@ -253,7 +290,7 @@ For each atomic unit identified in step 3:
 - `wiki/people/steps/` — granular actions (`step-{process}-{number}-{name}.md`)
 - `wiki/people/competencies/` — hard or soft skills (system-design, negotiation)
 - `wiki/people/roles/` — career ladder (`role-<track>-<level>.md`)
-- `wiki/people/members/` — named individuals (fred, alice) — NOT role categories
+- `wiki/people/members/` — named individuals (fred, alice) — NOT role categories. Canonical page in the owning workspace; other vaults keep `{name}-ref-{current-vault}.md` refs (suffix = current vault, never origin; see step 1b's name ladder)
 - `wiki/resources/artifacts/` — deliverables (policy, performance-review-document, financing-plan)
 - `wiki/resources/components/` — internal systems of the target system (access-control-system, yield-calculator)
 - `wiki/resources/dependencies/` — external systems we depend on (bank, hr-system)
@@ -306,6 +343,12 @@ Append a structured entry:
 
     **Source Processed (1):**
     - `raw/.../source.md` — short description
+
+    **Product Features Created (N):**
+    - [[feature-1]] — what capability it defines (the WHAT)
+
+    **Projects Created (N):**
+    - [[project-1]] — its time-bounded delivery (the HOW), cross-linked to the feature
 
     **Concept Patterns Created (N):**
     - [[pattern-1]] — what it covers
@@ -362,6 +405,12 @@ Do not commit unless the user explicitly asks.
 
 **ALWAYS consult `docs/wiki-architecture.md` when uncertain**. Common pitfalls:
 
+### Product (WHAT) vs Project (HOW)
+A leader brief or roadmap doc describing a durable capability **and** its build plan yields one page in each category (step 3a):
+- **Product feature** (`product/.../features/`): long-term objectives, capabilities, audiences — survives the quarter
+- **Project** (`projects/product-{name}/`): work items with sizes, frozen definitions, who to discuss with, build order — retires when shipped
+Cross-link both directions; shared facts live on their own atomic page.
+
 ### Persona vs Member
 - **Persona** (in `product/persona/`): Role category (e.g., engineering-manager, student, beginner-investor)
 - **Member** (in `people/members/`): Named individual (e.g., fred, alice-engineering-manager, lawyer-dupont)
@@ -374,6 +423,11 @@ Do not commit unless the user explicitly asks.
 - **Feature** (in `product/features/`): Capability offered (e.g., performance-review, yield-calculation)
 - **Process** (in `people/processes/`): Workflow to achieve outcome (e.g., performance-review-cycle, property-acquisition)
 - **Artifact** (in `resources/artifacts/`): Output produced (e.g., performance-review-document, financing-plan, policy)
+
+### Feature (WHAT) vs Project (HOW)
+- **Feature** (in `product/.../features/`): the durable capability and its long-term objectives — what it promises, to whom, why it exists
+- **Project** (in `projects/product-{name}/`): the time-bounded delivery of that capability — priorities, milestones, frozen definitions, people to engage, build order
+- A leader brief that says both "this is our strategic goal" (WHAT) and "here is how we build it step by step" (HOW) produces **one of each**, cross-linked — see step 3a. Never fold the roadmap into the feature page or the vision into the project page.
 
 ### Technology vs Dependency vs Tool
 - **Technology** (in `concepts/technologies/`): Abstract capability (e.g., kafka, land-registry)
