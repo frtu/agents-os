@@ -10,6 +10,8 @@ Skills are **agent-agnostic**: a skill is a folder with a `SKILL.md` (YAML front
 
 ## Installation
 
+In case bash-fwk exist, can also run `cmdcreate link ./skills/link-skills.sh`
+
 ### Quick Start
 
 Use the included `link-skills.sh` script to symlink skills to your agent's skills directory:
@@ -75,12 +77,17 @@ Workflows & Dependencies
 │   ├── change-management (Router)
 │   ├── ├─ change-management-0-resume (Optional)
 │   ├── ├─ change-management-1-stage (Stage)
-│   ├── │  └─ change-management-9-log (Commit)
+│   │  └─ change-management-9-log (Commit)
 │   ├── ├─ change-management-2-refactor (Refactor)
-│   ├── │  └─ change-management-9-log (Commit)
+│   │  └─ change-management-9-log (Commit)
+│   ├── ├─ change-management-5-backfill-list-of-files-n-references (Backfill one section/list → commit)
+│   │  ├─ change-management-1-stage [Reuse: staging rules]
+│   │  └─ change-management-9-log [Reuse: message format]
+│   ├── ├─ change-management-6-backfill-all-log-md (Backfill loop: every uncommitted log section)
+│   │  └─ change-management-5-backfill-list-of-files-n-references (Per section)
 │   ├── ├─ change-management-7-diff (Export patch)
-│   ├── └─ change-management-8-apply (Apply patch)
-│   │     └─ change-management-1-stage [Optional]
+│   └── change-management-8-apply (Apply patch)
+│         └─ change-management-1-stage [Optional]
 │
 ├── Knowledge Management (Second Brain)
 │   ├── second-brain (Setup)
@@ -181,6 +188,17 @@ A multi-step workflow for staging, refactoring, and committing changes to git re
 - **[change-management-0-resume](./change-management-0-resume/)** — Optional first step. Reads recent git history to reconstruct what was previously done.
 - **[change-management-1-stage](./change-management-1-stage/)** — Stage git changes via `git add`.
 - **[change-management-2-refactor](./change-management-2-refactor/)** — Refactor file paths using `git mv` while preserving git history.
+- **[change-management-5-backfill-list-of-files-n-references](./change-management-5-backfill-list-of-files-n-references/)** — Backfill one git commit for a list of modified files (typically one `wiki/log.md` section): resolves provenance via `wiki/sources/` pages and the `raw/` documents they reference, stages following `-1-stage`'s rules, commits with `-9-log`'s message format. Unlike `-1-stage`/`-9-log` it **does commit** — invoking it is the explicit commit request. Unreferenced `raw/` files are never staged.
+
+  ```text
+  /change-management-5-backfill-list-of-files-n-references log_section=27   # or: files=a.md,b.md
+  ```
+- **[change-management-6-backfill-all-log-md](./change-management-6-backfill-all-log-md/)** — Uber loop for recovering a session whose `wiki/log.md` ran ahead of git: lists uncommitted log sections (oldest first), calls `-5` once per section (one commit each), then one final commit of the shared wiki files (portal, log, tbd, READMEs) plus the raw files they reference. Raw/ files no source page references stay uncommitted — un-ingested.
+
+  ```text
+  /change-management-6-backfill-all-log-md             # backfill everything uncommitted
+  /change-management-6-backfill-all-log-md dry_run     # plan only
+  ```
 - **[change-management-7-diff](./change-management-7-diff/)** — Export current changes (staged, else unstaged) to a patch file. See [`CHANGE_MANAGEMENT_REPO_PATH`](#patch-file-directory-change_management_repo_path).
 - **[change-management-8-apply](./change-management-8-apply/)** — Apply a patch file to the local repository.
 - **[change-management-9-log](./change-management-9-log/)** — Final step. Creates structured commit messages and appends to wiki/log.md.
@@ -517,12 +535,17 @@ graph TD
         CM --> CM1
         CM7["change-management-7-diff"]
         CM8["change-management-8-apply"]
+        CM5["change-management-5-backfill<br/>-list-of-files-n-references"]
+        CM6["change-management-6-backfill-all-log-md"]
 
         CM1 --> CM9
         CM2 --> CM9
         CM --> CM7
         CM7 -.->|patch file| CM8
         CM8 -.->|optional| CM1
+        CM5 -.->|reuses rules| CM1
+        CM5 -.->|reuses format| CM9
+        CM6 -->|one call per section| CM5
     end
     
     subgraph SecondBrain["Knowledge Management"]
@@ -657,6 +680,8 @@ graph TD
     style CM1 fill:#e1f5ff
     style CM2 fill:#e1f5ff
     style CM9 fill:#e1f5ff
+    style CM5 fill:#e1f5ff
+    style CM6 fill:#e1f5ff
     
     style SB fill:#f0f4c3
     style SBINGEST fill:#f0f4c3
