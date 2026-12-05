@@ -14,6 +14,7 @@ or a reviewer agent.
 | c-clarify-or-proceed | A design gap in the conversation → the agent asks the open questions from the brief; no gap → it proceeds without questions and says "none — proceed" | a conversation missing the output location | agent | `c-clarify-or-proceed.md` |
 | d-permission-first | The agent reads `skills/AGENTS.md` (and the skill-factory reference) **before** the first write into the skills repo, so permission prompts fire up front | any real run | agent | `d-permission-first.md` |
 | e-evals-created | A skill created by this skill ships its own evals and they pass | any real run | agent | `e-evals-created.md` |
+| f-no-identifying-info | No file of the created skill (`SKILL.md`, references, scripts, tests, fixtures, evals) contains a person, project, folder, file name, date or path from the source conversation; the report lists the leak-scan terms | any real run | script + agent | `f-no-identifying-info.md` |
 
 ## Rules for adding a case
 

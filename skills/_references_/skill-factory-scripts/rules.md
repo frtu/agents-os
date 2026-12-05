@@ -64,7 +64,7 @@ Language conventions: **Python** → [`python.md`](./python.md) (file layout, st
 ## 7. Tests
 
 - One `test_{script}.py` per script, stdlib `unittest`. Run with `python3 -m unittest discover -s scripts -p 'test_*.py'`, or `{skill}.sh --test` when there's an entry point.
-- Work in temp dirs; no network; no real user data. Slow or platform-specific tests (OCR, audio) are opt-in through an env var.
+- Work in temp dirs; no network; no real user data. Fixtures are **synthetic**: illustrative names, paths and dates (`interviews/Interview Fred.md`, `2025-03-14`), or generic ones (`docs/Note A.md`) when no illustrative value fits. They reproduce the real case's shape, never its values ([`../../AGENTS.md`](../../AGENTS.md) → *No identifying information*). Slow or platform-specific tests (OCR, audio) are opt-in through an env var.
 - Test every shipped `config/` file (it parses, it has the expected shape).
 
 ## 8. Documentation and `SKILL.md`

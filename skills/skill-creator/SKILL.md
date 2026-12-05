@@ -91,26 +91,35 @@ read is denied, stop and report; do not work around it.
    compose-don't-copy, generic-vs-specific): `SKILL.md` per the frontmatter
    contract, `references/` for anything the process loads, `scripts/` for
    every deterministic step the conversation proved (utils + tests, layered;
-   the conversation's own steps are the first test fixtures), `config/` for
+   the conversation's own steps, rebuilt with illustrative values, are the first
+   test fixtures), `config/` for
    data. `allowed-tools` hint per its process.
 
 6. **Create the evals — never skip.** For the new skill:
 
    - Script-backed work → `scripts/test_*.py` (stdlib `unittest`, synthetic
-     fixtures in temp dirs — the conversation's inputs, genericised).
+     fixtures in temp dirs). Keep the conversation's **shape** (counts,
+     statuses, edge cases such as spaces in names) but **none of its names,
+     paths, dates or people**. Replace them with illustrative values first
+     (`Fred`, `retrieval`, `Interview Fred.md`), and with generic labels (`Project A`)
+     only when nothing illustrative fits (`AGENTS.md` → *No identifying information*).
    - Behaviour worth pinning (a trigger, a status mapping, an output format,
      this skill's own contract) → `evals/` with `README.md` (registry) and one
      case per behaviour, following `references/templates/eval-case.md`.
    - Run them; they must exit 0 before you report. Record the run.
 
-7. **Register and verify.** Update the skills folder's `README.md` (Skills
+7. **Register, verify and scan for leaks.** Update the skills folder's `README.md` (Skills
    Library, dependency tree + Mermaid, environment variables if any) in the
    same change, then run the factory checklist (`skill-factory.md` step 7):
    frontmatter parses, referenced paths exist, `--help` exits 0, tests pass,
-   README edges match real references.
+   README edges match real references. Then run the factory **leak scan**
+   (`skill-factory.md` step 7), using terms taken from the digest (names, folders, files,
+   dates, project words in `files_touched` and `user_prompts`). Fix every hit
+   and re-run the tests.
 
 8. **Report.** Give the user: the created skill's path and one-line job, the
-   evals created and their result, the README registration, and the open
+   evals created and their result, the README registration, the leak scan
+   (terms checked, hits fixed), and the open
    questions asked (or "none — proceed"). Offer `/change-management-1-stage`
    to stage.
 
@@ -125,8 +134,10 @@ read is denied, stop and report; do not work around it.
   with anything here, follow them and say so.
 - **Read-only outside the new skill folder.** Only `skills/{new-skill}/` and
   the skills `README.md` are modified. Never commit unless asked.
-- **No secrets.** Conversation digests may contain tokens or URLs; keep them
-  out of the skill (genericise per factory step 5).
+- **No secrets, no identifying info.** Conversation digests carry tokens, URLs,
+  people, project names, file paths and dates. None of it goes into any file of
+  the skill, tests and evals included (`AGENTS.md` → *No identifying
+  information*). The leak scan in step 7 is part of done.
 - **Evals are part of done.** A created skill without running evals is not
   finished, whatever else is true.
 

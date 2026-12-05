@@ -52,6 +52,7 @@ Choose the reuse mechanism in the README's order: **invoke sub-skill → router 
 - Templates and `SKILL.md` contain **no** team names, internal systems, URLs or real numbers. Those go in `references/cases/` (see [`output-template.md`](./output-template.md) → *Generic only*).
 - Genericize the source example: turn its specifics into section guidance and questions, and keep the specifics themselves in the case file.
 - Don't copy internal links (dashboards, wiki URLs) from source material into the skill. Point to the source file in the vault instead.
+- **Scripts, tests, fixtures and evals count too.** The usual leak is a test fixture built from the real case: real file names, folder names, dates or people copied into `test_*.py` or `evals/`. Rebuild the fixture with illustrative values first, and generic labels only as a fallback, keeping only the shape of the case (order and examples: [`AGENTS.md`](../AGENTS.md) → *No identifying information*). Don't write "origin session" and its details into eval cases either. Say "synthetic".
 
 ### 6. Register the skill in the README
 
@@ -69,6 +70,16 @@ In the same change, update:
 - Scripts: run their tests, and run the checklist in [`skill-factory-scripts/rules.md`](./skill-factory-scripts/rules.md) §9 (`--help`, `--dry-run`, no prompts).
 - Every dependency edge in the README matches a real reference in a `SKILL.md`. Check with `grep -rn '/{skill}' */SKILL.md`; don't draw edges from memory.
 - Optionally `./link-skills.sh {name} [harness]` and trigger the skill once with a real input. If you changed `link-skills.sh`, run `./test-link-skills.sh`.
+
+- **Leak scan (blocking).** List the identifying terms from the source material: people, project and team names, folder and file names, dates, hosts, the user's login and paths. Grep the skill folder and its README entries for them, plus the generic patterns:
+
+  ```bash
+  grep -rniE '{term1}|{term2}|…' {name}/
+  grep -rnE '/Users/|/home/|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}|https?://' {name}/ \
+    | grep -v 'example\.(com|org)'
+  ```
+
+  Every hit is replaced, illustrative value first and generic label as a fallback (per `AGENTS.md`), not just reworded,, and the tests are re-run. Report the scan, the terms you scanned for and the result.
 
 ### 8. Stage
 

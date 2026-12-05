@@ -12,6 +12,26 @@ Any LLM must be able to use and maintain these skills. When you write or edit a 
 - **`/skill-name` is a convention**, meaning "invoke that skill" (or "follow `skill-name/SKILL.md`" for agents without skill loading).
 - A skill whose **subject** is a specific harness (e.g. `claude-permissions-compress`) is fine; say so in its `description`.
 
+## No identifying information
+
+Skills are shared and published. Nothing in a skill may point back to the user, their organisation or their data. This covers **every file**: `SKILL.md`, references, templates, config, scripts, **tests, fixtures and evals**.
+
+- **Never:** names of people (including first names and initials), emails, user or machine paths (`/Users/…`, `~/…` with a real layout), real project, team, product, customer or vendor names, internal systems, hostnames or URLs, ticket and meeting ids, real dates, real file and folder names copied from the user's workspace, real figures, or quoted conversation text.
+- **Replace, in this order.** First choose an **illustrative** substitute: a realistic, made-up value of the same kind, so examples and tests still read naturally. Fall back to a **generic** label only when no good illustrative value fits (it would be ambiguous, misleading or still identifying).
+
+  | Real value | 1. Illustrative (preferred) | 2. Generic (fallback) |
+  | --- | --- | --- |
+  | Person's name | `Fred`, `Alice` | `Person A` |
+  | Project or product | `retrieval`, `billing` | `Project A` |
+  | Team or org | `platform-team`, `Acme` | `team-a`, `Company A` |
+  | File or folder | `interviews/Interview Fred.md` | `docs/Note A.md` |
+  | Date | a plausible made-up date, e.g. `2025-03-14` | `2000-01-01` |
+  | Host, URL or email | `search.example.com`, `fred@example.com` | `host-a.example.com` |
+
+  An illustrative value must not be the real one, nor another real value from the same source (no swapping two real colleagues' names). A fixture keeps the **shape** of the real case (how many files, which statuses, spaces in names), never its values.
+- **Case files** (`references/cases/`) may name the **subject** (a team, a system, a document type) because that is their job. They still never carry personal names, emails, user paths or private URLs.
+- **Before you finish, scan for leaks.** Run the check in [`_references_/skill-factory.md`](./_references_/skill-factory.md) step 7. A hit blocks "done".
+
 ## Read first
 
 **Before any change, read [`README.md`](./README.md).** It is the source of truth for:
