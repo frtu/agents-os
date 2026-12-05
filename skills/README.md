@@ -80,6 +80,10 @@ Workflows & Dependencies
 │   │  └─ change-management-9-log (Commit)
 │   ├── ├─ change-management-2-refactor (Refactor)
 │   │  └─ change-management-9-log (Commit)
+│   ├── ├─ change-management-3-recon (Recon moves done outside git → git mv)
+│   │  ├─ change-management-2-refactor [Ambiguous pairs]
+│   │  ├─ change-management-1-stage [Optional: other files]
+│   │  └─ change-management-9-log (Commit)
 │   ├── ├─ change-management-5-backfill-list-of-files-n-references (Backfill one section/list → commit)
 │   │  ├─ change-management-1-stage [Reuse: staging rules]
 │   │  └─ change-management-9-log [Reuse: message format]
@@ -188,6 +192,7 @@ A multi-step workflow for staging, refactoring, and committing changes to git re
 - **[change-management-0-resume](./change-management-0-resume/)** — Optional first step. Reads recent git history to reconstruct what was previously done.
 - **[change-management-1-stage](./change-management-1-stage/)** — Stage git changes via `git add`.
 - **[change-management-2-refactor](./change-management-2-refactor/)** — Refactor file paths using `git mv` while preserving git history.
+- **[change-management-3-recon](./change-management-3-recon/)** — Reconcile moves done outside git: pairs each unstaged deletion with a same-named untracked file, checks content is identical, and replays the move with `git mv` so git records a rename. Discovers moves already made, where `-2-refactor` performs requested ones. Never commits.
 - **[change-management-5-backfill-list-of-files-n-references](./change-management-5-backfill-list-of-files-n-references/)** — Backfill one git commit for a list of modified files (typically one `wiki/log.md` section): resolves provenance via `wiki/sources/` pages and the `raw/` documents they reference, stages following `-1-stage`'s rules, commits with `-9-log`'s message format. Unlike `-1-stage`/`-9-log` it **does commit** — invoking it is the explicit commit request. Unreferenced `raw/` files are never staged.
 
   ```text
@@ -529,6 +534,7 @@ graph TD
         CM0["change-management-0-resume"]
         CM1["change-management-1-stage"]
         CM2["change-management-2-refactor"]
+        CM3["change-management-3-recon"]
         CM9["change-management-9-log"]
         
         CM --> CM0
@@ -540,6 +546,9 @@ graph TD
 
         CM1 --> CM9
         CM2 --> CM9
+        CM3 --> CM9
+        CM3 -.->|ambiguous pairs| CM2
+        CM3 -.->|optional| CM1
         CM --> CM7
         CM7 -.->|patch file| CM8
         CM8 -.->|optional| CM1
