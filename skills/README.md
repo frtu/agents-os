@@ -115,6 +115,10 @@ Workflows & Dependencies
 │      ├─ review-product-strategy
 │      └─ retrospective-3-report
 │
+├── Skill Authoring
+│   └── skill-creator (Past conversations → new skill, grounded + evaled)
+│      └─ change-management-1-stage [Optional: stage the created skill]
+│
 ├── Interview Workflow
 │   ├── interview-eval (Router)
 │   ├── ├─ interview-1-preparation (Prep)
@@ -254,6 +258,10 @@ Miscellaneous tools for specific tasks.
 - **[bootstrap-python](./bootstrap-python/)** — Bootstrap an empty, runnable Python project: `pyproject.toml` (uv + hatchling, pytest dev extra, CLI entry point), application package, smoke test, `.gitignore`, `.env.example`, README, a spec-first Spec-Kit layout (`memory/constitution.md`, `specs/README.md`, spec/plan/tasks templates, `specs/001-<name>/spec.md`) and `AGENTS.md` with `CLAUDE.md` importing it. A stdlib script renders the template tree in `references/templates/project/` (`{{PLACEHOLDER}}` slots, never overwrites without `--force`, `--verify` runs `uv sync` + tests). Usage: [`references/usage.md`](./bootstrap-python/references/usage.md).
   ```bash
   python3 bootstrap-python/scripts/bootstrap_python.py <target> [--name my-tool] [--package auto] [--description "…"] [--verify] [--dry-run]
+  ```
+- **[skill-creator](./skill-creator/)** — Create a skill from past agent conversations: digests the previous N sessions (default 1; OpenCode SQLite + Claude Code JSONL) into verbatim prompts / todo-trail / work evidence / prior clarifications, reads the target skills folder's `AGENTS.md` + skill-factory rules **first** (so permission approvals fire before work), asks questions only on real design gaps and otherwise creates the skill immediately, then makes sure the created skill ships evals (`scripts/test_*.py` + `evals/` cases) that run green before reporting. Ships its own layered contract: unit tests (`--test`) and a deterministic eval runner over synthetic fixtures (`--eval`). Usage: [`references/usage.md`](./skill-creator/references/usage.md).
+  ```bash
+  skill-creator/scripts/skill-creator.sh conversations digest --count 2 --json   # --test / --eval also available
   ```
 - **[transcribe-voice-memo](./transcribe-voice-memo/)** — Transcribe Apple Voice Memos using Whisper. Supports batch processing with language selection. The scripts run without an agent using the thresholds as-is; calibrating them from logged outcomes is an optional agent step.
 
@@ -614,6 +622,7 @@ graph TD
         ARE -.->|mermaid patterns| DIAGRAM
         PERM["claude-permissions-compress"]
         BOOTPY["bootstrap-python"]
+        SKC["skill-creator"]
         VOICE["transcribe-voice-memo"]
     end
     
@@ -641,6 +650,7 @@ graph TD
     SBADV -.->|stage on request| CM1
     ARE -.->|stage on request| CM1
     BOOTPY -.->|stage in git repo| CM1
+    SKC -.->|stage on request| CM1
     
     style CM fill:#e1f5ff
     style CM0 fill:#e1f5ff
