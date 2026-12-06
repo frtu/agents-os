@@ -75,6 +75,15 @@ Add a feature here in the same change that adds its `spec.md`.
   - [x] FR-8 pluggable transport (dry run, tests)
   - [x] FR-9 contract test against the real app
 
+- [ ] **006 — [dynamic-llm-workflow](006-dynamic-llm-workflow/spec.md)** — `app/skill_workflow.py`, `app/llm.py`
+  - [ ] FR-1 catch-all dynamic workflow (any workflow type on the polled queues)
+  - [ ] FR-2 two-argument request shape `(executor, params)`; malformed args are business
+  - [ ] FR-3 LLM execution returns a JSON object; non-object answers are technical
+  - [ ] FR-4 BusinessException (4xx, bad request, missing config) vs TechnicalException (5xx, network, malformed, unexpected)
+  - [ ] FR-5 durable retryable activity with finite retry policy
+  - [ ] FR-6 opt-in worker bootstrap (`SKILL_WORKER_ENABLED`, `SKILL_TASK_QUEUES`, `SKILL_LLM_*`)
+  - [ ] FR-7 structured logging without secrets or payloads
+
 ### Backlog — not yet specced
 
 - [ ] Authentication before exposing the API beyond localhost (open question in spec 004)

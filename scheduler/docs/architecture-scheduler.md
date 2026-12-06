@@ -5,7 +5,7 @@
 ## Summary
 
 Scheduler is a local FastAPI service (`uv run scheduler` → uvicorn serving `app.api:app`,
-`app/__main__.py:45`) that manages Temporal Schedules. Its REST controller `app/schedule_api.py`
+`app/__main__.py`) that manages Temporal Schedules. Its REST controller `app/schedule_api.py`
 (spec 004) exposes the high-level `ScheduleManager` (spec 003, pydantic models in
 `app/schedule_models.py`) over HTTP, with Swagger UI at `/api`; the manager sits on the schedule
 utility `app/temporal_schedule_client.py` (spec 002). Dependencies are read in C4 order,
