@@ -173,6 +173,9 @@ Workflows & Dependencies
     ├── bootstrap-python (New uv project + Spec-Kit skeleton)
     │  └─ change-management-1-stage → change-management-9-log [Optional: in a git repo]
     ├── llm-helper (OpenAI-compatible LLM gateway: models, chat, budget)
+    ├── scan-es-template (ES search templates → per-template field CSVs)
+    │  ├─ second-brain-ingest [Optional: ingest the CSVs]
+    │  └─ change-management-1-stage [Optional: stage the CSVs]
     └── transcribe-voice-memo
 ```
 
@@ -286,6 +289,10 @@ Miscellaneous tools for specific tasks.
 - **[llm-helper](./llm-helper/)** — Inspect and use an OpenAI-compatible LLM gateway: show the resolved config (base URL, default model, API key fingerprint, never the key), list / search / count models by provider prefix, send a one-shot chat completion to any model (`@file` prompts, `--system`, `--json`), check key spend and remaining budget (LiteLLM `/key/info`, best-effort) and show model metadata. Config resolves from `SKILL_LLM_*` env vars, then `OPENAI_*`, then the nearest `.env`. Stdlib Python + curl; `scripts/doctor.sh` checks prerequisites.
   ```bash
   python3 llm-helper/scripts/llm_helper.py models [--prefix vertex_ai/]   # also: config, search, stats, chat, budget, model-info
+  ```
+- **[scan-es-template](./scan-es-template/)** — Scan a folder of mustachioed Elasticsearch search templates and write one CSV per template (`product_search.json` → `product_search.csv`, default output `./vault/raw/data/`) listing every queried field with raw match evidence only: clause kinds, fuzziness values, operators, minimum_should_match, wildcard shapes, multi_match types, boosts, should/must/filter/must_not contexts, `_name` tags, `has_parent` membership and consumed mustache parameters. The blur/fuzzy conclusion is an explicit agent step on top, never a CSV column. Mustache-aware parsing; idempotent; non-template JSON skipped, `--exclude` globs; `--dry-run` / `--force` / `--json`. Usage: [`references/usage.md`](./scan-es-template/references/usage.md).
+  ```bash
+  scan-es-template/scripts/scan-es-template.sh <template-folder> [-o <output-dir>] [--json]   # --test runs the unit tests
   ```
 - **[skill-creator](./skill-creator/)** — Create a skill from past agent conversations: digests the previous N sessions (default 1; OpenCode SQLite + Claude Code JSONL) into verbatim prompts / todo-trail / work evidence / prior clarifications, reads the target skills folder's `AGENTS.md` + skill-factory rules **first** (so permission approvals fire before work), asks questions only on real design gaps and otherwise creates the skill immediately, then makes sure the created skill ships evals (`scripts/test_*.py` + `evals/` cases) that run green before reporting. Ships its own layered contract: unit tests (`--test`) and a deterministic eval runner over synthetic fixtures (`--eval`). Usage: [`references/usage.md`](./skill-creator/references/usage.md).
   ```bash
@@ -660,6 +667,7 @@ graph TD
         PERM["claude-permissions-compress"]
         BOOTPY["bootstrap-python"]
         LLMH["llm-helper"]
+        ESSCAN["scan-es-template"]
         SKC["skill-creator"]
         VOICE["transcribe-voice-memo"]
     end
@@ -688,6 +696,8 @@ graph TD
     SBADV -.->|stage on request| CM1
     ARE -.->|stage on request| CM1
     BOOTPY -.->|stage in git repo| CM1
+    ESSCAN -.->|optional ingest| SBINGEST
+    ESSCAN -.->|stage on request| CM1
     SKC -.->|stage on request| CM1
     
     style CM fill:#e1f5ff
