@@ -75,7 +75,7 @@ Add a feature here in the same change that adds its `spec.md`.
   - [x] FR-8 pluggable transport (dry run, tests)
   - [x] FR-9 contract test against the real app
 
-- [x] **006 — [dynamic-llm-workflow](006-dynamic-llm-workflow/spec.md)** — `app/skill_workflow.py`, `app/llm.py`
+- [x] **006 — [dynamic-llm-workflow](006-dynamic-llm-workflow/spec.md)** — `app/skill_workflow.py`, `app/llm.py` *(moving to `workers/` in spec 007)*
   - [x] FR-1 catch-all dynamic workflow (any workflow type on the polled queues)
   - [x] FR-2 two-argument request shape `(executor, params)`; malformed args are business
   - [x] FR-3 LLM execution returns a JSON object; non-object answers are technical
@@ -83,6 +83,15 @@ Add a feature here in the same change that adds its `spec.md`.
   - [x] FR-5 durable retryable activity with finite retry policy
   - [x] FR-6 opt-in worker bootstrap (`SKILL_WORKER_ENABLED`, `SKILL_TASK_QUEUES`, `SKILL_LLM_*`)
   - [x] FR-7 structured logging without secrets or payloads
+
+- [ ] **007 — [agent-workers-router](007-agent-workers-router/spec.md)** — `workers/`, `skill/router/`
+  - [ ] FR-1 split worker & LLM adapter into `workers/`; `app/__main__.py` activates iff `SKILL_WORKER_ENABLED`
+  - [ ] FR-2 local JSON config (`workers.json` / `WORKERS_CONFIG`); simple-mode single local block by default
+  - [ ] FR-3 remote folder loading: `.env` task queue override (else local fallback), `AGENTS.md`, `skills/`
+  - [ ] FR-4 named & described activities (`name`, `description`, `task_queue`, `skills`) catalog
+  - [ ] FR-5 agent & skill context (`AGENTS.md` + `SKILL.md`) injected in LLM calls (simple mode unchanged)
+  - [ ] FR-6 `router` skill & activity added only when remote folders are configured (route-only JSON)
+  - [ ] FR-7 standalone activity worker CLI runnable in any agent folder
 
 ### Backlog — not yet specced
 

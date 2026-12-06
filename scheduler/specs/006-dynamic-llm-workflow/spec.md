@@ -1,8 +1,12 @@
 # Feature Specification: Dynamic LLM workflow (catch-all executor)
 
 **Feature ID:** `006-dynamic-llm-workflow`
-**Status:** Approved
+**Status:** Approved (amended by [`007-agent-workers-router`](../007-agent-workers-router/spec.md))
 **Created:** 2026-12-06 · **Last Updated:** 2026-12-06
+
+> **Amendment (spec 007):** The worker, workflow, activity, and LLM adapter move from `app/` into
+> the dedicated `workers/` package. When no remote agent folders are configured (**simple mode**),
+> runtime behaviour remains identical to this specification.
 
 > Describes **what** and **why**, never **how**. No tech stack, code, or file layout — those belong in `plan.md`.
 
