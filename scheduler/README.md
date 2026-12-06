@@ -94,6 +94,24 @@ Base URL from `SCHEDULER_API_URL` (default `http://localhost:8000`). Tests:
 `python3 -m unittest discover -s skill/scheduler-api/scripts -p 'test_*.py'`.
 Link it into your agent's skills directory to use it as a skill.
 
+### Skill worker (spec 006)
+
+Off by default. Set `SKILL_LLM_*` correctly, then activate `SKILL_WORKER_ENABLED=true` 
+(also `1` / `yes` / `on`) and `./start.sh start` polls Temporal in the same process as the API. 
+Queues come from `SKILL_TASK_QUEUES` (default `skills`). 
+Any workflow type on those queues runs: the first arg is the skill name, the second
+is the request object, and the result is the LLM's JSON object.
+
+```bash
+SKILL_WORKER_ENABLED=true SKILL_LLM_BASE_URL=http://localhost:4000/v1 ./start.sh start
+```
+
+`SKILL_LLM_BASE_URL` is joined with `/chat/completions` (include `/v1` yourself when the gateway
+needs it). Optional: `SKILL_LLM_API_KEY` (Bearer), `SKILL_LLM_MODEL`,
+`SKILL_LLM_TIMEOUT` (default 120 seconds, must be under 300). A schedule created as usual, with
+`args: ["weekly-report", {"region": "eu"}]` and `task_queue: "skills"`, is enough to fire a run.
+With the flag unset, the API behaves as before and nothing polls.
+
 ## Start / stop
 
 `./start.sh` runs the project locally with [uv](https://docs.astral.sh/uv/). The start command
@@ -131,6 +149,8 @@ cp .env.example .env      # activates DOCKER_PATH from the example
 app/                 # application package
 app/api.py           # HTTP routes (FastAPI) — Swagger UI at /api
 app/schedule_api.py  # schedule controller (spec 004)
+app/llm.py           # LLM chat adapter (spec 006)
+app/skill_workflow.py  # dynamic skill workflow + activity (spec 006)
 scheduler_client/    # client SDK for the API (stdlib only, spec 005)
 skill/scheduler-api/ # agent skill: drive the API from the CLI via the SDK (SKILL.md, scripts/, references/)
 tests/               # pytest suite
