@@ -50,6 +50,8 @@ it from there. Change how the project starts by editing `pyproject.toml`, never 
 Agents: use `./start.sh start` / `./start.sh stop` (background, pid in `.run/app.pid`) and
 read `.run/app.log`; use `--fg` only for one-shot runs. When `.env` sets `DOCKER_PATH`, `start` /
 `stop` also bring that docker compose stack up / stop it (`--no-docker` to skip).
+`./start.sh stop` (and `restart`) also runs `stop-kill-port-8000.sh`, which force-kills whatever
+still holds port 8000 (`kill -9`; a no-op when the port is free).
 
 ## HTTP API & Swagger
 

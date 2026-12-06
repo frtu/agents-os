@@ -214,6 +214,11 @@ do_stop() {
     else
         log "App not running (no valid pid file) — skipping app stop"
     fi
+    # Force-free the port in case a stray process (no pid file, orphaned reloader) still holds it.
+    if [[ -f ./stop-kill-port-8000.sh ]]; then
+        log "Force-killing anything left on port 8000 (stop-kill-port-8000.sh)"
+        bash ./stop-kill-port-8000.sh >&2 || log "stop-kill-port-8000.sh failed — continuing"
+    fi
     docker_down
 }
 
