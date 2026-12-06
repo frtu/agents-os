@@ -21,7 +21,9 @@ sys.path.insert(0, str(Path(sys.argv[1])))
 import llm_helper
 config = llm_helper.resolve_config()
 if config["base_url"] and config["api_key"]:
-    print(f"ok      config resolved: {config['base_url']} model={config['model'] or '(unset)'}")
+    # identity only: WHICH vars resolved and from where — never values
+    sources = ", ".join(f"{k}<-{v}" for k, v in sorted(config["source"].items()))
+    print(f"ok      config resolved ({sources})")
 else:
     print("MISSING config — set SKILL_LLM_BASE_URL / SKILL_LLM_API_KEY in env or a .env file")
     sys.exit(1)

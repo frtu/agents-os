@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """llm-helper — inspect and use the local OpenAI-compatible LLM gateway.
 
-stdlib only. Never prints the API key (fingerprint only).
+stdlib only. Never prints config values: `config` shows WHICH variables
+resolved and from where; the API key appears as a fingerprint only.
 
 spec: skills/llm-helper/SKILL.md
 """
@@ -137,6 +138,12 @@ def fingerprint(value):
     return "sha256:" + hashlib.sha256(value.encode()).hexdigest()[:16]
 
 
+def trace_source(command, config):
+    """One-line stderr trace: which env var / dotenv file each key came from."""
+    parts = [f"{key} <- {config['source'].get(key, '(unset)')}" for key in CONFIG_KEYS]
+    print(f"[{command}] " + " | ".join(parts), file=sys.stderr)
+
+
 def api_request(base_url, api_key, path, payload=None, timeout=120):
     url = f"{base_url}{path}"
     data = json.dumps(payload).encode() if payload is not None else None
@@ -163,15 +170,24 @@ def api_request(base_url, api_key, path, payload=None, timeout=120):
 
 
 def cmd_config(args):
+    # spec: SKILL.md "config" — identity, never values: print WHICH variable
+    # resolved, whether it is set, and where it came from. No values.
     config = resolve_config()
+    resolved = {
+        "SKILL_LLM_BASE_URL": config["base_url"],
+        "SKILL_LLM_API_KEY": config["api_key"],
+        "SKILL_LLM_MODEL": config["model"],
+    }
     if args.json:
-        print(json.dumps(config, indent=2, default=str))
+        print(json.dumps(
+            {key: {"set": bool(value),
+                   "source": config["source"].get(key, "(unset)")}
+             for key, value in resolved.items()},
+            indent=2, default=str))
         return
-    print(f"base_url: {config['base_url'] or '(not set)'}")
-    print(f"model:    {config['model'] or '(not set)'}")
-    print(f"api_key:  {config['key_fingerprint']}")
-    for key in CONFIG_KEYS:
-        print(f"  {key:20s} <- {config['source'].get(key, '(unset)')}")
+    for key, value in resolved.items():
+        print(f"{key:20s} <- {config['source'].get(key, '(unset)')}"
+              f"{'  [set]' if value else '  [unset]'}")
 
 
 def cmd_models(args):
@@ -320,6 +336,8 @@ def main():
     p.set_defaults(func=cmd_model_info)
 
     args = parser.parse_args()
+    if args.command != "config":  # `config` already prints sources
+        trace_source(args.command, resolve_config())
     args.func(args)
 
 

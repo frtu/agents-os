@@ -47,8 +47,9 @@ export SKILL_LLM_BASE_URL=https://.../v1 SKILL_LLM_API_KEY=sk-...
 All commands are `python3 scripts/llm_helper.py <command> [args]`:
 
 ```bash
-# Show resolved config (base URL, default model, API key fingerprint — never the key)
-python3 scripts/llm_helper.py config
+# Show resolved config — WHICH variable resolved, from where, and whether it
+# is set ([set]/[unset]). Values are never printed (key = sha256 fingerprint).
+python3 scripts/llm_helper.py config [--json]
 
 # List all models (one per line, sorted). --json for raw JSON; --prefix to filter
 python3 scripts/llm_helper.py models [--json] [--prefix vertex_ai/]
@@ -83,7 +84,10 @@ python3 scripts/llm_helper.py chat @prompt.txt --system "Answer as JSON"
 
 ## Notes
 
-- The API key is never printed — `config` shows a sha256 fingerprint only.
+- No config values are ever printed: `config` shows which variable resolved,
+  its source (`env:VAR` or `dotenv:path`), and `[set]`/`[unset]` — so output is
+  safe to paste into tickets or share. The API key additionally shows only as a
+  sha256 fingerprint.
 - `budget` needs the LiteLLM admin-style `/key/info` endpoint; other commands
   work on any OpenAI-compatible gateway.
 - Errors (401/404/network) print a one-line remedy to stderr and exit non-zero.
