@@ -11,3 +11,7 @@ APP_PORT={{PORT}}
 # Folder holding a docker-compose.yml; relative paths resolve from the project root.
 # Leave empty for no docker.
 DOCKER_PATH={{DOCKER_PATH}}
+
+# Web UI port of that compose stack, if it has one (e.g. Temporal UI 8080).
+# Printed by ./start.sh start as the Docker UI URL; leave empty for none.
+{{DOCKER_UI_PORT_LINE}}

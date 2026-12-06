@@ -104,6 +104,10 @@ def build_values(args: argparse.Namespace, target: Path) -> dict[str, str]:
         "PYTHON_VERSION": args.python,
         "DATE": args.date,
         "DOCKER_PATH": args.docker_path,
+        # .env.example line for the stack's web UI port; empty DOCKER_PATH → commented out.
+        "DOCKER_UI_PORT_LINE": (
+            "DOCKER_UI_PORT=8080" if args.docker_path else "# DOCKER_UI_PORT=8080"
+        ),
         "PORT": str(args.port),
         "API": "true" if args.api else "false",
     }

@@ -35,7 +35,7 @@ def run(argv: list[str]) -> tuple[int, dict]:
 class ShippedTemplatesTest(unittest.TestCase):
     def test_only_known_placeholders(self):
         known = {"PROJECT_NAME", "PACKAGE", "TITLE", "DESCRIPTION", "PYTHON_VERSION", "DATE",
-                 "DOCKER_PATH", "PORT"}
+                 "DOCKER_PATH", "DOCKER_UI_PORT_LINE", "PORT"}
         for rel in lib.list_templates(bp.TEMPLATE_ROOT):
             text = (bp.TEMPLATE_ROOT / rel).read_text(encoding="utf-8")
             self.assertLessEqual(lib.find_placeholders(text), known, rel)

@@ -41,6 +41,7 @@ questions: [`variables.md`](variables.md)):
 | `{{PYTHON_VERSION}}` | `--python` |
 | `{{DATE}}` | `--date` |
 | `{{DOCKER_PATH}}` | `--docker-path` |
+| `{{DOCKER_UI_PORT_LINE}}` | `DOCKER_UI_PORT=8080` when `--docker-path` is set, commented out otherwise |
 | `{{PORT}}` | `--port` |
 
 Conditional sections: lines between `{{#API}}` and `{{/API}}` are kept only with `--api`,

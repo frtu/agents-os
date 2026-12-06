@@ -12,7 +12,7 @@ description: >
   project like <other repo> but empty". Structure only, no domain content; it does not
   write the specs themselves or add dependencies.
 allowed-tools: Bash(*bootstrap-python/scripts/bootstrap_python.py*) Bash(uv *) Read Skill AskUserQuestion
-version: 0.8.0
+version: 0.9.0
 ---
 
 # Bootstrap Python
@@ -59,8 +59,10 @@ You don't need to read the scripts or templates to run the skill. `--help` and `
    | exit `2` | Bad name, package or template: fix the argument and re-run |
 
 5. **Report** the tree, the commands (`uv sync --extra dev`, `uv run <name>`,
-   `uv run --extra dev pytest`, `./start.sh start|stop|status`), with `--api` the Swagger URL
-   (`http://localhost:<port>/api`, plus `/redoc`, `/openapi.json`, `/health`), and the TODO placeholders the user must fill: the description,
+   `uv run --extra dev pytest`, `./start.sh start|stop|status`, `./start.sh restart` for app-only
+   or `--all` to also bounce the docker stack), with `--api` the Swagger URL
+   (`http://localhost:<port>/api`, plus `/redoc`, `/openapi.json`, `/health`), and the TODO
+   placeholders the user must fill: the description,
    the project-specific principles in the constitution (Principle 1 — Spec-first development
    ships pre-ratified; Principle 2+ are placeholders), and `specs/001-<name>/spec.md`.
 
@@ -84,6 +86,8 @@ You don't need to read the scripts or templates to run the skill. `--help` and `
   `AGENTS.md` makes agents update it as infra and dependencies are added.
 - Docker dependencies go in `.env` as `DOCKER_PATH` (relative to the project root); `start.sh`
   starts/stops that compose stack. Tell the user to `cp .env.example .env` to activate it.
+  (Generated `start.sh` also copies `.env.example` → `.env` on first run; `restart` touches only
+  the app unless `--all` is passed.)
 
 ## Chaining
 

@@ -40,13 +40,16 @@ Pure chores (formatting, typos, dependency bumps) may skip step 1.
 uv sync --extra dev          # install
 uv run {{PROJECT_NAME}}       # run
 uv run --extra dev pytest    # test
-./start.sh [start|stop|restart|status|logs] [--fg]   # start / stop locally
+./start.sh [start|stop|restart|status|logs] [--fg] [--all]   # start / stop locally
 ```
 
 The start command is the first `[project.scripts]` entry in `pyproject.toml`; `start.sh` reads
 it from there. Change how the project starts by editing `pyproject.toml`, never `start.sh`.
 Agents: use `./start.sh start` / `./start.sh stop` (background, pid in `.run/app.pid`) and
-read `.run/app.log`; use `--fg` only for one-shot runs. When `.env` sets `DOCKER_PATH`, `start` /
+read `.run/app.log`; use `--fg` only for one-shot runs. `start.sh` logs each step (`.env`
+load, `uv sync`, docker compose, launch) with timestamps, creates `.env` from `.env.example`
+if missing, and prints the served URLs after starting. `restart` restarts only the app —
+pass `--all` to also bounce the docker compose stack. When `.env` sets `DOCKER_PATH`, `start` /
 `stop` also bring that docker compose stack up / stop it (`--no-docker` to skip).
 {{#API}}
 

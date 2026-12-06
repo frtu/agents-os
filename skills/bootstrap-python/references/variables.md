@@ -4,7 +4,7 @@ Every value the skill needs before it renders a project. **Gate:** the agent MUS
 every **ask** variable — from the request or conversation context, or by asking — before the
 script runs. A default is only a *suggested answer*, never a silent fallback.
 
-`test_bootstrap_python.py` checks that every `{{PLACEHOLDER}}` and every `{{#FLAG}}` section
+`test_bootstrap_python.py` checks that every `{{PLACEHOLDER}}` and every `{{#FLAG}}` section 
 used in the templates is listed here; add a row whenever a template gains a new one.
 
 ## Variables
@@ -19,6 +19,7 @@ used in the templates is listed here; add a row whenever a template gains a new 
 | HTTP API (Swagger) | `{{#API}}` / `{{^API}}` sections | `--api` / `--no-api` | ask | `--api` (yes) | Yes: FastAPI + uvicorn service, Swagger UI at `/api`, ReDoc `/redoc`, OpenAPI `/openapi.json`, `/health`; no: plain CLI, no dependencies |
 | HTTP port | `{{PORT}}` | `--port` | ask (only with `--api`) | `8000` | Integer 1–65535; default `APP_PORT` in `.env.example` and the documented Swagger URL `http://localhost:<port>/api` |
 | Docker path | `{{DOCKER_PATH}}` | `--docker-path` | ask | empty (no docker) | Folder with a `docker-compose.yml`, relative to the project root (e.g. `../docker/<stack>`); written to `.env.example` as `DOCKER_PATH` |
+| Docker UI port line | `{{DOCKER_UI_PORT_LINE}}` | — | derived | `DOCKER_UI_PORT=8080` when `--docker-path` is set, commented out otherwise | Rendered into `.env.example` as the stack's web UI port; `./start.sh start` prints it as the Docker UI URL. Not asked |
 | Title | `{{TITLE}}` | — | derived | `my-tool` → `My Tool` | From the project name; not asked |
 | Date | `{{DATE}}` | `--date` | derived | today (from context) | ISO `YYYY-MM-DD`; spec + constitution ratification |
 

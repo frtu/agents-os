@@ -47,12 +47,14 @@ is **not** in the script: it is the first entry under `[project.scripts]` in `py
 ./start.sh status         # running? (exit 1 when not)
 ./start.sh logs           # follow .run/app.log
 ./start.sh stop           # SIGTERM, then SIGKILL after $STOP_TIMEOUT (10s)
-./start.sh restart
+./start.sh restart        # app only; add --all to also bounce the docker stack
 ./start.sh --help
 ```
 
-`.env` is loaded before start when present (variables already set in the shell win); the pid
-and log go to `.run/` (git-ignored).
+Every command logs what it does with timestamps (`.env` load, `uv sync`, docker compose,
+launch). `.env` is created from `.env.example` on first run if missing; then it is loaded
+before start (variables already set in the shell win); the pid and log go to `.run/`
+(git-ignored). After a start, `start.sh` prints the URLs the app serves.
 
 ### Docker compose dependency (optional)
 
