@@ -172,6 +172,7 @@ Workflows & Dependencies
     │  └─ change-management-1-stage [Optional: stage the doc]
     ├── bootstrap-python (New uv project + Spec-Kit skeleton)
     │  └─ change-management-1-stage → change-management-9-log [Optional: in a git repo]
+    ├── llm-helper (OpenAI-compatible LLM gateway: models, chat, budget)
     └── transcribe-voice-memo
 ```
 
@@ -281,6 +282,10 @@ Miscellaneous tools for specific tasks.
 - **[bootstrap-python](./bootstrap-python/)** — Bootstrap an empty, runnable Python project: `pyproject.toml` (uv + hatchling, pytest dev extra, CLI entry point), application package, smoke test, `.gitignore`, `.env.example`, README, a spec-first Spec-Kit layout (`memory/constitution.md`, `specs/README.md`, spec/plan/tasks templates, `specs/001-<name>/spec.md`) and `AGENTS.md` with `CLAUDE.md` importing it. A stdlib script renders the template tree in `references/templates/project/` (`{{PLACEHOLDER}}` slots, never overwrites without `--force`, `--verify` runs `uv sync` + tests). Usage: [`references/usage.md`](./bootstrap-python/references/usage.md).
   ```bash
   python3 bootstrap-python/scripts/bootstrap_python.py <target> [--name my-tool] [--package auto] [--description "…"] [--verify] [--dry-run]
+  ```
+- **[llm-helper](./llm-helper/)** — Inspect and use an OpenAI-compatible LLM gateway: show the resolved config (base URL, default model, API key fingerprint, never the key), list / search / count models by provider prefix, send a one-shot chat completion to any model (`@file` prompts, `--system`, `--json`), check key spend and remaining budget (LiteLLM `/key/info`, best-effort) and show model metadata. Config resolves from `SKILL_LLM_*` env vars, then `OPENAI_*`, then the nearest `.env`. Stdlib Python + curl; `scripts/doctor.sh` checks prerequisites.
+  ```bash
+  python3 llm-helper/scripts/llm_helper.py models [--prefix vertex_ai/]   # also: config, search, stats, chat, budget, model-info
   ```
 - **[skill-creator](./skill-creator/)** — Create a skill from past agent conversations: digests the previous N sessions (default 1; OpenCode SQLite + Claude Code JSONL) into verbatim prompts / todo-trail / work evidence / prior clarifications, reads the target skills folder's `AGENTS.md` + skill-factory rules **first** (so permission approvals fire before work), asks questions only on real design gaps and otherwise creates the skill immediately, then makes sure the created skill ships evals (`scripts/test_*.py` + `evals/` cases) that run green before reporting. Ships its own layered contract: unit tests (`--test`) and a deterministic eval runner over synthetic fixtures (`--eval`). Usage: [`references/usage.md`](./skill-creator/references/usage.md).
   ```bash
@@ -654,6 +659,7 @@ graph TD
         ARE -.->|mermaid patterns| DIAGRAM
         PERM["claude-permissions-compress"]
         BOOTPY["bootstrap-python"]
+        LLMH["llm-helper"]
         SKC["skill-creator"]
         VOICE["transcribe-voice-memo"]
     end
@@ -716,7 +722,9 @@ Some skills read shared environment variables to avoid repeating configuration o
 | `ARCHITECTURE_REVERSE_ENGINEERING_PYTHON` | `architecture-reverse-engineering` | Interpreter the entry script runs. | `python3` |
 | `ARCHITECTURE_REVERSE_ENGINEERING_SIGNALS_LOCAL` | `architecture-reverse-engineering` | Local signals overlay (org-specific patterns, never committed), merged on top of `config/signals.json`. | `~/.config/architecture-reverse-engineering/signals.local.json` (if it exists) |
 | `CHANGE_MANAGEMENT_REPO_PATH` | `change-management-7-diff`, `change-management-8-apply`                                          | Persistent directory where patch files are written and read. Lets you share patches across projects or keep them outside the repo.                                 | `.` (current working directory)                  |
+| `OPENAI_BASE_URL` / `OPENAI_API_KEY` | `llm-helper` | Fallback gateway base URL and API key when the `SKILL_LLM_*` equivalents are unset. | none |
 | `RETROSPECTIVE_FOLDER`        | `retrospective`, `retrospective-1-gather`, `retrospective-2-questions`, `retrospective-3-report` | Vault folder holding retro prep files and reports. Precedence: `folder=` parameter → this var → default.                                                           | `wiki/projects/_retrospective_`                  |
+| `SKILL_LLM_BASE_URL` / `SKILL_LLM_API_KEY` / `SKILL_LLM_MODEL` | `llm-helper` | Gateway base URL, API key and default model. Precedence: shell env → `OPENAI_*` → nearest `.env` (then `./.env.local`, `~/.env`, `~/.env.local`). | none |
 | `TRANSCRIBE_DOCUMENT_CACHE` | `transcribe-document` | Cache holding the compiled macOS OCR helper. | `~/.cache/transcribe-document` |
 | `TRANSCRIBE_DOCUMENT_ENV_FILE` | `transcribe-document` | Optional `.env` the entry script loads first (keys: `transcribe-document/references/.env.example`). | `~/.config/transcribe-document/.env` |
 | `TRANSCRIBE_DOCUMENT_PASSWORD` | `transcribe-document` | Password tried on encrypted PDFs (`--password` or a value the user gives explicitly overrides it for one run). | none |
