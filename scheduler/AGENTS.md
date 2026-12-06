@@ -23,11 +23,13 @@ TODO
 
 ## Project structure
 
-- `app/` — application package (`app/__main__.py` is the CLI entry point)
+- `app/` — application package (`app/__main__.py` is the CLI entry point; delegates to `workers/` iff `SKILL_WORKER_ENABLED` is set)
 - `app/api.py` — HTTP routes (FastAPI); Swagger UI at `/api`; schedule routes in `app/schedule_api.py`
+- `workers/` — Temporal worker package (specs 006 & 007): dynamic workflows (`workflows.py`), activities + `router` (`activities.py`), LLM adapter (`llm.py`), local/remote agent folder config (`config.py`), runner & standalone CLI (`runner.py`, `__main__.py`)
 - `tests/` — pytest suite
 - `scheduler_client/` — client SDK for the HTTP API (spec 005). **Standard library only** and never imports `app`: the skill imports it without installing anything. A route change in `app/schedule_api.py` updates the SDK in the same change (`tests/test_scheduler_client.py` is the contract test)
 - `skill/scheduler-api/` — agent skill: `SKILL.md` + one generic runner (`scripts/scheduler_api.py <method> [args]`) over `scheduler_client`; no HTTP or API knowledge of its own — new SDK methods show up in its `--help` automatically
+- `skill/router/` — route-only skill (`SKILL.md`, spec 007) used by the `router` activity when remote agent folders are configured in `workers.json` (`workers.example.json` is the template)
 - `docs/architecture-scheduler.md` — component diagram (C4 dependency view); keep it current
 - `start.sh` — start / stop the project (command comes from `pyproject.toml`)
 - `memory/constitution.md` — principles every spec/plan must comply with
@@ -38,7 +40,8 @@ TODO
 
 ```bash
 uv sync --extra dev          # install
-uv run scheduler             # run
+uv run scheduler             # run HTTP API (+ local worker if SKILL_WORKER_ENABLED)
+uv run scheduler-worker --dir /path/to/agent  # run standalone activity worker in any agent folder
 uv run --extra dev pytest    # test
 SCHEDULER_E2E=1 uv run --extra dev pytest   # + live tests against the local Temporal
 python3 -m unittest discover -s skill/scheduler-api/scripts -p 'test_*.py'   # agent skill tests

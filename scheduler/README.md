@@ -94,16 +94,24 @@ Base URL from `SCHEDULER_API_URL` (default `http://localhost:8000`). Tests:
 `python3 -m unittest discover -s skill/scheduler-api/scripts -p 'test_*.py'`.
 Link it into your agent's skills directory to use it as a skill.
 
-### Skill worker (spec 006)
+### Skill workers & router (specs 006 & 007)
 
-Off by default. Set `SKILL_LLM_*` correctly, then activate `SKILL_WORKER_ENABLED=true` 
-(also `1` / `yes` / `on`) and `./start.sh start` polls Temporal in the same process as the API. 
-Queues come from `SKILL_TASK_QUEUES` (default `skills`). 
-Any workflow type on those queues runs: the first arg is the skill name, the second
-is the request object, and the result is the LLM's JSON object.
+Temporal workers live in `workers/`. Off by default: set `SKILL_LLM_*` and activate
+`SKILL_WORKER_ENABLED=true` (also `1` / `yes` / `on`) so `./start.sh start` polls Temporal
+beside the API. Queues come from `SKILL_TASK_QUEUES` (default `skills`).
+
+- **Simple mode (default):** When `workers.json` (`WORKERS_CONFIG`) is absent or has `"agents": []`,
+  it runs as a single local block identical to spec 006 — no `router` activity or extra workers.
+- **Multi-agent & `router` mode:** Copy `workers.example.json` to `workers.json` to reference
+  remote agent folders (each may contain `.env` for a `SKILL_TASK_QUEUES` override else local
+  fallback, `AGENTS.md`, and `skills/*/SKILL.md`). The local worker layers the route-only `router`
+  activity (`skill/router/SKILL.md`) on top to return `{"task_queue", "agent", "activity", "reason"}`,
+  while each remote agent folder runs its own standalone activity worker:
 
 ```bash
 SKILL_WORKER_ENABLED=true SKILL_LLM_BASE_URL=http://localhost:4000/v1 ./start.sh start
+uv run scheduler-worker --dir ../my-agent                # standalone activity worker for an agent folder
+uv run scheduler-worker --mode full --list-activities    # inspect discovered routing catalog
 ```
 
 `SKILL_LLM_BASE_URL` is joined with `/chat/completions` (include `/v1` yourself when the gateway
@@ -146,13 +154,14 @@ cp .env.example .env      # activates DOCKER_PATH from the example
 ## Layout
 
 ```text
-app/                 # application package
+app/                 # HTTP service package (FastAPI) — Swagger UI at /api
 app/api.py           # HTTP routes (FastAPI) — Swagger UI at /api
 app/schedule_api.py  # schedule controller (spec 004)
-app/llm.py           # LLM chat adapter (spec 006)
-app/skill_workflow.py  # dynamic skill workflow + activity (spec 006)
+workers/             # Temporal worker package: workflows, activities, router, LLM adapter, standalone CLI (specs 006 & 007)
 scheduler_client/    # client SDK for the API (stdlib only, spec 005)
 skill/scheduler-api/ # agent skill: drive the API from the CLI via the SDK (SKILL.md, scripts/, references/)
+skill/router/        # route-only agent skill for routing requests across agent task queues (spec 007)
+workers.example.json # optional template for referencing remote agent folders (simple mode when absent)
 tests/               # pytest suite
 memory/constitution.md  # governing principles (the compliance gate)
 specs/               # spec kit: spec → plan → tasks

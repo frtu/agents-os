@@ -1,0 +1,13 @@
+{
+  "local": {
+    "name": "scheduler",
+    "description": "Default local scheduler skill worker"
+  },
+  "agents": [
+    {
+      "name": "example-agent",
+      "description": "Describe what this remote agent folder handles so the router skill can match it",
+      "path": "../example-agent"
+    }
+  ]
+}

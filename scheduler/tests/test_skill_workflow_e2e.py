@@ -16,8 +16,9 @@ import pytest
 from temporalio.client import Client
 from temporalio.worker import Worker
 
-from app.skill_workflow import SkillWorkflow, execute_skill
 from app.temporal_schedule_client import TemporalSettings
+from workers.activities import execute_skill
+from workers.workflows import SkillWorkflow
 
 pytestmark = pytest.mark.skipif(
     os.environ.get("SCHEDULER_E2E") != "1", reason="set SCHEDULER_E2E=1 to run against Temporal"

@@ -1,7 +1,7 @@
 # Feature Specification: Modular Agent Workers & Router
 
 **Feature ID:** `007-agent-workers-router`
-**Status:** In Review
+**Status:** Approved
 **Created:** 2026-12-06 · **Last Updated:** 2026-12-06
 
 > Describes **what** and **why**, never **how**. No tech stack, code, or file layout — those belong in `plan.md`.

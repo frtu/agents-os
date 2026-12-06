@@ -7,7 +7,7 @@ import json
 import httpx2
 import pytest
 
-from app.llm import LlmAdapter, LlmBusinessError, LlmTechnicalError
+from workers.llm import LlmAdapter, LlmBusinessError, LlmTechnicalError
 
 SECRET = "super-secret-key"
 BASE = "http://llm.example/v1"

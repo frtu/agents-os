@@ -16,8 +16,9 @@ from temporalio.exceptions import ActivityError, ApplicationError, RetryState
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
-from app.llm import LlmBusinessError, LlmTechnicalError
-from app.skill_workflow import SkillWorkflow, execute_skill
+from workers.activities import execute_skill
+from workers.llm import LlmBusinessError, LlmTechnicalError
+from workers.workflows import SkillWorkflow
 
 PAYLOAD = "payload-marker-9f3"
 RESULT = "result-marker-9f3"
@@ -57,7 +58,7 @@ def skill_env():
 
 
 def _patch(monkeypatch: pytest.MonkeyPatch, scripted: Scripted) -> None:
-    monkeypatch.setattr("app.llm.adapter_factory", lambda: scripted)
+    monkeypatch.setattr("workers.llm.adapter_factory", lambda: scripted)
     monkeypatch.setenv("SKILL_LLM_API_KEY", SECRET)
 
 

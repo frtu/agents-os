@@ -1,8 +1,10 @@
-"""OpenAI-style chat adapter for the skill executor (spec 006 FR-3, FR-4).
+"""OpenAI-style chat adapter for Temporal skill workers (spec 006 FR-3/FR-4, spec 007 FR-1/FR-5).
 
 ``POST {SKILL_LLM_BASE_URL}/chat/completions``. The base URL is used as given
 (include ``/v1`` in the env value when the gateway needs it). One user message
-carries ``{"skill", "params"}``; ``response_format`` asks for a JSON object.
+carries ``{"skill", "params"}``; when agent/skill context is provided (spec 007
+FR-5), a leading ``system`` message carries ``AGENTS.md`` / ``SKILL.md`` /
+router catalog instructions. ``response_format`` asks for a JSON object.
 The parsed ``message.content`` object is the result.
 
 Failure text never includes the API key or the request/response payload.
@@ -12,12 +14,12 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 import httpx2
 
-# Activity start_to_close in app/skill_workflow.py. The HTTP timeout must be
+# Activity start_to_close in workers/workflows.py. The HTTP timeout must be
 # strictly below it so Temporal's timeout is not the thing that fires first.
 ACTIVITY_START_TO_CLOSE_SECONDS = 300
 DEFAULT_MODEL = "gpt-4o-mini"
@@ -77,7 +79,7 @@ def _validate(settings: LlmSettings) -> None:
 
 
 class LlmAdapter:
-    """Calls the configured chat-completions endpoint (spec 006 FR-3)."""
+    """Calls the configured chat-completions endpoint (spec 006 FR-3, spec 007 FR-5)."""
 
     def __init__(
         self,
@@ -97,7 +99,13 @@ class LlmAdapter:
     ) -> LlmAdapter:
         return cls(LlmSettings.from_env(env), transport=transport)
 
-    async def complete(self, skill: str, params: dict) -> dict:
+    async def complete(
+        self,
+        skill: str,
+        params: dict,
+        *,
+        system_prompt: str | None = None,
+    ) -> dict:
         """Return the assistant message parsed as a JSON object."""
         _validate(self._settings)
         try:
@@ -109,11 +117,17 @@ class LlmAdapter:
         except (TypeError, ValueError):
             raise LlmBusinessError("params are not JSON-serializable") from None
 
+        messages: list[dict[str, str]] = []
+        if system_prompt and system_prompt.strip():
+            # spec 007 FR-5: include agent/skill context only when provided.
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": content})
+
         settings = self._settings
         headers = {"Authorization": f"Bearer {settings.api_key}"} if settings.api_key else {}
         body = {
             "model": settings.model,
-            "messages": [{"role": "user", "content": content}],
+            "messages": messages,
             "response_format": {"type": "json_object"},
         }
         try:
@@ -140,9 +154,22 @@ class LlmAdapter:
         return _object_content(response)
 
 
-def adapter_factory() -> LlmAdapter:
-    """Adapter used by the skill activity. Tests replace this."""
+def _default_adapter_factory() -> LlmAdapter:
     return LlmAdapter.from_env()
+
+
+adapter_factory: Callable[[], LlmAdapter] = _default_adapter_factory
+"""Adapter used by skill activities. Tests replace this."""
+
+
+def resolve_adapter(env_overrides: Mapping[str, str] | None = None) -> LlmAdapter:
+    """Resolve an LLM adapter, honoring folder `.env` overrides unless tests patched `adapter_factory`."""
+    if adapter_factory is not _default_adapter_factory:
+        return adapter_factory()
+    if env_overrides:
+        merged = {**os.environ, **env_overrides}
+        return LlmAdapter.from_env(merged)
+    return adapter_factory()
 
 
 def _object_content(response: httpx2.Response) -> dict:

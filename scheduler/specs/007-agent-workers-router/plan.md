@@ -1,7 +1,7 @@
 # Implementation Plan: Modular Agent Workers & Router
 
 **Feature ID:** `007-agent-workers-router` · **Spec:** [`spec.md`](spec.md)
-**Status:** In Review
+**Status:** Approved
 **Created:** 2026-12-06 · **Last Updated:** 2026-12-06
 
 > Describes **how**. Reference requirements (FR-1, AC-2) instead of restating them.
