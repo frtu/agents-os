@@ -65,7 +65,7 @@ def test_background_start_serves_swagger_then_stop():
     env = {"APP_HOST": "127.0.0.1", "APP_PORT": str(port)}
     proc = run("start", "--skip-sync", env=env)
     assert proc.returncode == 0, proc.stderr
-    assert f"uv run {script}" in proc.stdout
+    assert f"uv run {script}" in proc.stdout + proc.stderr
     base = f"http://127.0.0.1:{port}"
     try:
         deadline = time.monotonic() + 30
@@ -105,3 +105,46 @@ def test_missing_docker_path_fails(fake_docker):
     proc = run("stop", env={**env, "DOCKER_PATH": str(stack / "missing")})
     assert proc.returncode == 2
     assert "not a directory" in proc.stderr
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="uv not on PATH")
+def test_restart_leaves_dependencies_running(fake_docker):
+    env, stack, calls = fake_docker
+    assert run("start", "--fg", "--skip-sync", env=env).returncode == 0
+    assert run("stop", env=env).returncode == 0
+    assert run("restart", env=env).returncode == 0  # not running: app-only stop/start, no docker
+    assert run("stop", env=env).returncode == 0
+    assert run("restart", "--all", env=env).returncode == 0  # also bounces the stack
+    assert run("stop", "--no-docker", env=env).returncode == 0
+    lines = calls.read_text().splitlines()
+    assert lines == [f"{stack.resolve()} compose up -d",    # start --fg
+                     f"{stack.resolve()} compose stop",     # stop
+                     # restart (app-only): no docker calls
+                     f"{stack.resolve()} compose stop",     # stop
+                     f"{stack.resolve()} compose stop",     # restart --all: bounce even when app is down
+                     f"{stack.resolve()} compose up -d"]
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="uv not on PATH")
+def test_start_creates_env_from_example(tmp_path):
+    target = tmp_path / "proj"
+    target.mkdir()
+    (target / "pyproject.toml").write_text('[project.scripts]\nstub = "stub:main"\n')
+    (target / ".env.example").write_text("APP_HOST=127.0.0.1\n")
+    shutil.copy(ROOT / "start.sh", target / "start.sh")
+    env = {k: v for k, v in os.environ.items() if k not in ("APP_CMD", "DOCKER_PATH")}
+    env["APP_CMD"] = "true"
+    proc = subprocess.run([str(target / "start.sh"), "stop"], cwd=target, capture_output=True,
+                          text=True, timeout=120, env=env)
+    assert proc.returncode == 0, proc.stderr
+    assert (target / ".env").is_file()
+    assert (target / ".env").read_text() == "APP_HOST=127.0.0.1\n"
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="uv not on PATH")
+def test_start_prints_interfaces(fake_docker):
+    env, _, _ = fake_docker
+    proc = run("start", "--fg", "--skip-sync", env=env)
+    out = proc.stdout + proc.stderr
+    for url in ("Swagger UI", "/openapi.json", "/redoc", "/health"):
+        assert url in out, out
