@@ -289,6 +289,7 @@ skills/scheduler-management/ # Agent skill & generic CLI runner over scheduler_c
 skills/router/              # Route-only skill prompt for multi-agent routing (spec 007)
 docs/
   dev-guide.md              # Engineering principles, Temporal/SDK gotchas & testing tips
+  scheduler-runtime.md      # Runtime activity & class diagrams (schedule → queue → worker → bash)
   architecture-scheduler.md # C4 component diagram & evidence table
 specs/                      # Spec kit (specs/README.md tracks all FR implementation status)
 memory/constitution.md      # Ratified project principles (compliance gate)
