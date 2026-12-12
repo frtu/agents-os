@@ -1,7 +1,7 @@
 [project]
 name = "scheduler"
 version = "0.1.0"
-description = "TODO: one-line description of the scheduler"
+description = "Local Temporal Schedule REST service, stdlib client SDK, and modular LLM/bash agent workers"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
