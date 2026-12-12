@@ -64,7 +64,7 @@ Add a feature here in the same change that adds its `spec.md`.
   - [x] FR-9 error mapping (404 / 409 / 400 / 422 / 503 / 502)
   - [x] FR-10 starts without Temporal; lazy, retried connect
 
-- [x] **005 — [client-sdk](005-client-sdk/spec.md)** — `scheduler_client/` (used by `skill/scheduler-api/`)
+- [x] **005 — [client-sdk](005-client-sdk/spec.md)** — `scheduler_client/` (used by `skills/scheduler-management/`)
   - [x] FR-1 stdlib only, Python ≥ 3.9, never imports `app`
   - [x] FR-2 one method per API operation
   - [x] FR-3 typed results (aware datetimes, raw JSON kept)
@@ -84,7 +84,7 @@ Add a feature here in the same change that adds its `spec.md`.
   - [x] FR-6 opt-in worker bootstrap (`SKILL_WORKER_ENABLED`, `SKILL_TASK_QUEUES`, `SKILL_LLM_*`)
   - [x] FR-7 structured logging without secrets or payloads
 
-- [x] **007 — [agent-workers-router](007-agent-workers-router/spec.md)** — `workers/`, `skill/router/`
+- [x] **007 — [agent-workers-router](007-agent-workers-router/spec.md)** — `workers/`, `skills/router/`
   - [x] FR-1 split worker & LLM adapter into `workers/`; `app/__main__.py` activates iff `SKILL_WORKER_ENABLED`
   - [x] FR-2 local JSON config (`workers.json` / `WORKERS_CONFIG`); simple-mode single local block by default
   - [x] FR-3 remote folder loading: `.env` task queue override (else local fallback), `AGENTS.md`, `skills/`

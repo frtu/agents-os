@@ -1,5 +1,5 @@
 """Tests for scheduler_api (generic SDK runner) against a loopback stub of the service.
-run: python3 -m unittest discover -s <skills-dir>/scheduler-api/scripts -p 'test_*.py'
+run: python3 -m unittest discover -s <skills-dir>/scheduler-management/scripts -p 'test_*.py'
 (The SDK itself is tested in the scheduler repo: tests/test_scheduler_client.py.)"""
 
 from __future__ import annotations

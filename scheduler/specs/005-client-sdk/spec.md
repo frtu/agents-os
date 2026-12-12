@@ -9,7 +9,7 @@
 
 ## Summary
 
-A client library for the schedule API (spec 004), so tools — first the `scheduler-api` agent
+A client library for the schedule API (spec 004), so tools — first the `scheduler-management` agent
 skill — call schedule operations as functions with typed results and typed errors, instead of
 each hand-building HTTP requests. The library ships from this repo and is usable without the
 service's own dependencies.

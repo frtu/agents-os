@@ -37,7 +37,7 @@ flowchart TB
 
     subgraph discovery [Local Config & Router Skill]
         cfg["workers.json (WORKERS_CONFIG)"]
-        rSkill["skill/router/SKILL.md"]
+        rSkill["skills/router/SKILL.md"]
     end
 
     subgraph remoteProc [Standalone Remote Agent Process]
@@ -117,11 +117,11 @@ flowchart TB
        combined into `system_prompt` so the LLM references them directly.
 
 5. **`router` skill & route-only activity (FR-6):**
-   - `skill/router/SKILL.md` instructs the LLM to pick the matching target from the provided JSON
+   - `skills/router/SKILL.md` instructs the LLM to pick the matching target from the provided JSON
      catalog and respond with `{"task_queue": "...", "agent": "...", "activity": "...", "reason": "..."}`.
    - `make_router_activity(config, router_skill_path)` registers `@activity.defn(name="router")`
      with `description` metadata. When invoked (either via `SkillWorkflow` with `executor="router"`
-     or directly as an activity), it loads `skill/router/SKILL.md` + `config.catalog()`, invokes
+     or directly as an activity), it loads `skills/router/SKILL.md` + `config.catalog()`, invokes
      the LLM, verifies `task_queue` is a non-empty string (else raises `TechnicalException`), and
      returns the JSON object without dispatching.
 
@@ -146,7 +146,7 @@ flowchart TB
 | Dynamic workflow | `workers/workflows.py` | `SkillWorkflow` routing `"router"` → `"router"` activity and all others → `"execute_skill"` (FR-1, FR-6) |
 | Worker runner | `workers/runner.py` | `worker_enabled`, `task_queues`, `serve_with_api`, `run_agent_worker` (FR-1, FR-2, FR-7) |
 | Standalone CLI | `workers/__main__.py` | CLI for running activity/full worker in any agent folder (FR-7) |
-| Router skill | `skill/router/SKILL.md` | Agent skill defining routing rules & JSON response schema (FR-6) |
+| Router skill | `skills/router/SKILL.md` | Agent skill defining routing rules & JSON response schema (FR-6) |
 | App entry point | `app/__main__.py` | Delegates to `workers.runner` iff `SKILL_WORKER_ENABLED` is truthy (FR-1) |
 | Config template | `workers.example.json` | Example remote-folder JSON config (not active by default) |
 
@@ -218,7 +218,7 @@ flowchart TB
 
 1. Finalize and confirm `specs/007-agent-workers-router/{spec,plan}.md` + spec 006 amendment.
 2. Implement `workers/` package (`llm.py`, `config.py`, `activities.py`, `workflows.py`, `runner.py`,
-   `__main__.py`, `__init__.py`) and `skill/router/SKILL.md`.
+   `__main__.py`, `__init__.py`) and `skills/router/SKILL.md`.
 3. Split `app/` (`app/__main__.py` delegation, delete `app/skill_workflow.py` and `app/llm.py`),
    update `pyproject.toml`, `.env.example`, and add `workers.example.json`.
 4. Migrate spec-006 tests to `workers.*` and add `tests/test_workers_config.py` and

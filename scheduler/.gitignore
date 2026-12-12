@@ -15,6 +15,7 @@ dist/
 # Runtime data
 data/
 .run/            # start.sh pid + log
+.envsitter
 
 # macOS
 .DS_Store

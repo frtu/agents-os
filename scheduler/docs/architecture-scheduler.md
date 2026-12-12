@@ -13,7 +13,7 @@ utility `app/temporal_schedule_client.py` (spec 002). Temporal workers live in t
 activates `workers.runner:serve_with_api` alongside uvicorn. By default (**simple mode** — no
 `workers.json` or empty `agents`), it polls `SKILL_TASK_QUEUES` (default `skills`) as a single
 local block matching spec 006. When `workers.json` (`WORKERS_CONFIG`) configures remote agent
-folders, the local worker adds the route-only `router` activity (`skill/router/SKILL.md`) on top
+folders, the local worker adds the route-only `router` activity (`skills/router/SKILL.md`) on top
 for discovery/routing, while each remote agent folder can run its own standalone activity worker
 via `uv run scheduler-worker --dir <folder>` (`workers/__main__.py`), reading that folder's `.env`
 (task-queue override, else local fallback), `AGENTS.md`, and `skills/`. Dependencies are read in
@@ -31,7 +31,7 @@ flowchart TB
     subgraph UP["Upstream — callers & triggers"]
         operator(["Operator / agent: ./start.sh"])
         http_client(["HTTP client / browser on Swagger UI (/api)"])
-        skill_cli(["Agent / human: scheduler-api skill CLI"])
+        skill_cli(["Agent / human: scheduler-management skill CLI"])
         sdk_client["scheduler_client SDK (stdlib, in this repo)"]
     end
     subgraph SVC["Scheduler (app/)"]
@@ -45,7 +45,7 @@ flowchart TB
     subgraph WRK["Temporal Workers (workers/)"]
         worker_runner["workers.runner: local worker (SkillWorkflow + execute_skill + execute_bash + optional router)"]
         worker_cfg["workers.config: workers.json, .env, AGENTS.md, skills/ discovery"]
-        router_skill["skill/router/SKILL.md (route-only catalog skill)"]
+        router_skill["skills/router/SKILL.md (route-only catalog skill)"]
         agent_cli(["uv run scheduler-worker --dir <agent>"])
         agent_worker["workers.runner: standalone activity worker (execute_skill + execute_bash + named activity)"]
         llm_adapter["workers.llm: LlmAdapter"]
@@ -125,7 +125,7 @@ Ordered as the C4 dependency read: middleware with a direct connection first, th
 | Temporal server (frontend) | downstream | RPC peer (gRPC, Temporal Python SDK) | Schedule CRUD, backfill, trigger, describe, list schedules / workflows; local & standalone worker polls | none locally; `tls=` / `api_key=` passthrough on `connect()` for Temporal Cloud | `pyproject.toml:11`, `.env.example:14`, `app/temporal_schedule_client.py:221`, `workers/runner.py:83` |
 | LLM endpoint | downstream | RPC peer (HTTP, httpx2) | `POST {SKILL_LLM_BASE_URL}/chat/completions` with optional `system` context (`AGENTS.md` + `SKILL.md` / router catalog) and `user` skill/params JSON; result is `message.content` JSON object | Bearer `SKILL_LLM_API_KEY` (omitted when unset) | `pyproject.toml:9`, `.env.example:31`, `workers/llm.py:81`, `workers/llm.py:130` |
 | HTTP client / Swagger UI | upstream | browser or any HTTP client | REST JSON on `/schedules`, `/executions`; docs at `/api`, `/redoc`, `/openapi.json`; `/health` | none (binds `127.0.0.1` by default; `APP_HOST=0.0.0.0` exposes it) | `app/api.py:37`, `app/api.py:52`, `.env.example:5`, `.env.example:6` |
-| scheduler-api skill CLI | upstream | agent skill + generic runner in this repo | `scheduler_api.py <SDK method> [args]` → JSON, `--dry-run`; every call through the SDK | none (API has no auth) | `skill/scheduler-api/SKILL.md`, `skill/scheduler-api/scripts/scheduler_api.py` |
+| scheduler-management skill CLI | upstream | agent skill + generic runner in this repo | `scheduler_api.py <SDK method> [args]` → JSON, `--dry-run`; every call through the SDK | none (API has no auth) | `skills/scheduler-management/SKILL.md`, `skills/scheduler-management/scripts/scheduler_api.py` |
 | scheduler_client SDK | upstream | client library in this repo (spec 005, stdlib only) | one method per REST route; typed results and errors; pluggable transport | none (API has no auth) | `scheduler_client/client.py`, `scheduler_client/transport.py`, `pyproject.toml:29`, `tests/test_scheduler_client.py` |
 | FastAPI app | service | HTTP service (uvicorn) | mounts the schedule controller; `/` redirects to `/api` | none | `pyproject.toml:8`, `pyproject.toml:12`, `app/__main__.py:61`, `app/api.py:43`, `app/api.py:47` |
 | Schedule controller | service | REST controller (spec 004) | 13 routes over `ScheduleManager`; error mapping 404 / 409 / 400 / 422 / 503 / 502; lazy Temporal connect | none | `app/schedule_api.py:94`, `app/schedule_api.py:212`, `app/schedule_api.py:342`, `app/schedule_api.py:363` |
@@ -134,7 +134,7 @@ Ordered as the C4 dependency read: middleware with a direct connection first, th
 | Temporal workers (`workers/`) | worker | Temporal worker package (specs 006–008) | `SkillWorkflow` / `RoutableSkillWorkflow`, `execute_skill`, `execute_bash`, named agent activities, and route-only `router` activity; simple mode by default, router layered on top when `workers.json` lists remotes | inherits the Temporal client (none locally) | `pyproject.toml:22`, `pyproject.toml:29`, `workers/workflows.py:88`, `workers/workflows.py:108`, `workers/workflows.py:117`, `workers/activities.py:166`, `workers/activities.py:201`, `workers/runner.py:41`, `workers/runner.py:109` |
 | Bash executor (`workers/bash.py`) | worker | opt-in local subprocess activity (spec 008) | runs `command` or `.sh` `script` with `args`/`cwd`/`timeout` (≤ 3300s, process-group kill on timeout) when `executor == "bash"` and `SKILL_BASH_ENABLED` is truthy; returns exit code + 2000-char tails | OS user (no sandbox; opt-in via `SKILL_BASH_ENABLED`) | `.env.example:38`, `workers/bash.py:35`, `workers/bash.py:158`, `workers/workflows.py:88`, `workers/runner.py:55` |
 | Agent folder config & discovery | worker | local JSON + filesystem discovery (spec 007) | reads `WORKERS_CONFIG` (`workers.json`), per-folder `.env` (task-queue override else local fallback), `AGENTS.md`, `skills/*/SKILL.md` frontmatter into an `ActivityDescriptor` catalog | none (local filesystem) | `.env.example:27`, `workers.example.json`, `workers/config.py:56`, `workers/config.py:242`, `workers/config.py:274`, `workers/config.py:330` |
-| Router skill (`skill/router/`) | worker | agent skill definition (spec 007 FR-6) | instructs the LLM how to pick `{task_queue, agent, activity, reason}` from the catalog without dispatching | none | `skill/router/SKILL.md`, `workers/activities.py:69` |
+| Router skill (`skills/router/`) | worker | agent skill definition (spec 007 FR-6) | instructs the LLM how to pick `{task_queue, agent, activity, reason}` from the catalog without dispatching | none | `skills/router/SKILL.md`, `workers/activities.py:69` |
 | Standalone worker CLI | worker | CLI → agent-folder activity worker (spec 007 FR-7) | `scheduler-worker = "workers.__main__:main"` (`--dir`, `--mode activity\|full`, `--config`, `--list-activities`) | inherits Temporal & LLM config from folder `.env` / env | `pyproject.toml:22`, `workers/__main__.py:18`, `workers/__main__.py:49`, `workers/runner.py:158` |
 | Operator / agent | upstream | human or coding agent | `start` / `stop` / `restart` / `status` / `logs` commands; `uv run scheduler-worker` | none (local shell) | `start.sh`, `README.md`, `AGENTS.md` |
 | `start.sh` | cross-cutting | local process manager | app pid .run/app.pid, log .run/app.log (runtime files); start command read from `[project.scripts]` | none | `start.sh:58`, `start.sh:78`, `start.sh:140` |

@@ -15,7 +15,7 @@ from workers.config import AgentFolder, WorkersConfig
 
 ACTIVITY_META_ATTR = "__scheduler_activity_meta__"
 DEFAULT_ROUTER_SKILL_PATH = (
-    Path(__file__).resolve().parent.parent / "skill" / "router" / "SKILL.md"
+    Path(__file__).resolve().parent.parent / "skills" / "router" / "SKILL.md"
 )
 
 

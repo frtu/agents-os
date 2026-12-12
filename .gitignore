@@ -125,9 +125,6 @@ pip-log.txt
 # coding & execution env state
 leader-assistant/.claude/skills
 
-# local execution log
-scheduler/.run
-
 # Unit test / coverage reports
 .coverage
 .tox

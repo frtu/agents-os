@@ -154,7 +154,7 @@ worker.
 - [ ] AC-5 Executing an activity for an agent folder with `AGENTS.md` and a matching `SKILL.md`
       supplies both as system context to the LLM and returns its JSON object (FR-5).
 - [ ] AC-6 When remote folders are configured, the `router` activity is added on top of the local
-      worker; invoking `router` supplies `skill/router/SKILL.md` and the full activity/agent
+      worker; invoking `router` supplies `skills/router/SKILL.md` and the full activity/agent
       catalog to the LLM and returns the target `task_queue` JSON without dispatching (FR-6).
 - [ ] AC-7 Running the worker standalone against an external agent folder starts an activity worker
       polling that folder's resolved task queue and executes activities using that folder's

@@ -1,5 +1,5 @@
 ---
-name: scheduler-api
+name: scheduler-management
 description: >
   Manage the scheduler service's Temporal schedules through its client SDK: list, create,
   modify, activate / deactivate, run now, soft delete / restore schedules, and check their
@@ -8,7 +8,7 @@ description: >
   my schedules", "create a schedule", "schedule <workflow> every …", "pause / resume schedule X",
   "run X now", "delete / restore X", "did X run?", "when is the next run of X". Not for
   scheduling the agent's own tasks or reminders, and not for editing the scheduler's code.
-allowed-tools: Bash(python3 *scheduler-api/scripts/scheduler_api.py*)
+allowed-tools: Bash(python3 *scheduler-management/scripts/scheduler_api.py*)
 metadata:
   version: "0.2.0"
 ---
@@ -19,7 +19,7 @@ One generic runner calls any method of the scheduler's client SDK (`scheduler_cl
 scheduler repo this skill ships in) and prints JSON:
 
 ```bash
-python3 <skills-dir>/scheduler-api/scripts/scheduler_api.py [--dry-run] <method> [VALUE …] [key=VALUE …]
+python3 <skills-dir>/scheduler-management/scripts/scheduler_api.py [--dry-run] <method> [VALUE …] [key=VALUE …]
 ```
 
 `--help` lists every SDK method with its signature — that, not this file, is the reference.
@@ -29,7 +29,7 @@ can't express, write a short Python script with the SDK itself:
 `from scheduler_client import SchedulerClient, recurrence`.
 
 ```bash
-S="python3 <skills-dir>/scheduler-api/scripts/scheduler_api.py"
+S="python3 <skills-dir>/scheduler-management/scripts/scheduler_api.py"
 $S health
 $S list status=all                 # active (default) | inactive | all — never soft-deleted
 $S list_deleted

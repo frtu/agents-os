@@ -40,7 +40,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any
 
-REPO_ROOT = Path(__file__).resolve().parents[3]  # <repo>/skill/scheduler-api/scripts/
+REPO_ROOT = Path(__file__).resolve().parents[3]  # <repo>/skills/scheduler-management/scripts/
 
 
 def load_sdk() -> ModuleType:

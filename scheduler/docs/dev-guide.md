@@ -28,7 +28,7 @@ for the C4 component view.
     + Swagger UI at `/api`.
   - `scheduler_client/` (spec 005): standalone client SDK — **stdlib only, Python ≥ 3.9, never
     imports `app`**.
-  - `skill/scheduler-api/` (spec 005): generic CLI runner over `scheduler_client` — zero HTTP or
+  - `skills/scheduler-management/` (spec 005): generic CLI runner over `scheduler_client` — zero HTTP or
     route knowledge of its own.
   - `workers/` (specs 006–008): decoupled Temporal worker package (dynamic workflows, LLM / bash /
     router activities, agent-folder discovery, standalone CLI). `app/__main__.py` delegates to
@@ -122,13 +122,13 @@ Temporal retry behaviour and Temporal UI diagnostics are unambiguous:
   as Swagger schemas), carries an explicit OpenAPI tag, cites its FR id in its docstring, and
   keeps Swagger at `/api` (`/` redirects). Verify new routes render cleanly in `/api`.
 - **SDK zero-dependency rule.** `scheduler_client/` must stay Python ≥ 3.9, standard library
-  only, and never import from `app/` or `workers/`. Tools like `skill/scheduler-api/` import it
+  only, and never import from `app/` or `workers/`. Tools like `skills/scheduler-management/` import it
   directly from disk without installing the server's dependencies.
 - **Keep API & SDK locked together.** Any route, query param, model field, or error code change
   in `app/schedule_api.py` must update `scheduler_client/` in the same change.
   `tests/test_scheduler_client.py` is the contract test running the real SDK against the real
   FastAPI app.
-- **Zero-HTTP skill runner.** `skill/scheduler-api/scripts/scheduler_api.py` dynamically inspects
+- **Zero-HTTP skill runner.** `skills/scheduler-management/scripts/scheduler_api.py` dynamically inspects
   `SchedulerClient` methods and signatures; never hard-code HTTP paths or duplicate endpoint logic
   there. Adding a method to `SchedulerClient` exposes it in `--help` automatically.
 
@@ -185,7 +185,7 @@ Temporal retry behaviour and Temporal UI diagnostics are unambiguous:
 - **Run both test suites before finishing:**
   ```bash
   uv run --extra dev pytest
-  python3 -m unittest discover -s skill/scheduler-api/scripts -p 'test_*.py'
+  python3 -m unittest discover -s skills/scheduler-management/scripts -p 'test_*.py'
   ```
 - **Live E2E tests** (opt-in against a running local Temporal stack via `./start.sh start`):
   ```bash

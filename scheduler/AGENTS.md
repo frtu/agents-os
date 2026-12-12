@@ -26,7 +26,7 @@ behaviour (features, behavioural fixes, API/CLI changes) MUST follow this sequen
 3. **Test.** Land tests linked to spec ids (e.g. `test_..._fr3`). Run **both** test suites before
    calling work done:
    - `uv run --extra dev pytest`
-   - `python3 -m unittest discover -s skill/scheduler-api/scripts -p 'test_*.py'`
+   - `python3 -m unittest discover -s skills/scheduler-management/scripts -p 'test_*.py'`
 4. **Keep in sync.** If implementation forces a design change, update the spec — never let spec,
    code, and tests drift.
 5. **Tick status.** Mark implemented FRs `- [x]` in [`specs/README.md`](specs/README.md) in the
@@ -48,7 +48,7 @@ the full rationale and patterns):
     same change (`tests/test_scheduler_client.py` is the contract test).
   - `scheduler_client/` MUST remain **standard library only**, Python ≥ 3.9, and NEVER import `app`
     or `workers`.
-  - `skill/scheduler-api/scripts/scheduler_api.py` MUST remain a generic runner over
+  - `skills/scheduler-management/scripts/scheduler_api.py` MUST remain a generic runner over
     `scheduler_client` with no HTTP/route logic of its own.
 - **Startup & Packaging (`start.sh` / `pyproject.toml`):**
   - `start.sh` reads the **first** `[project.scripts]` entry in `pyproject.toml` (`scheduler`).

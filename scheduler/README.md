@@ -6,7 +6,7 @@ A local **Temporal Schedule service** and **modular agent worker runtime**:
   soft-delete/restore, and inspect Temporal Schedules using calendar-invite recurrences
   ("every Mon & Wed at 09:30", "2nd Tuesday of the month", intervals, cron).
 - **Zero-dependency Python Client SDK** (`scheduler_client/`, spec 005) and **Agent Skill CLI**
-  (`skill/scheduler-api/`): typed programmatic and CLI access with dry-run support and no server
+  (`skills/scheduler-management/`): typed programmatic and CLI access with dry-run support and no server
   dependencies.
 - **Opt-in Temporal Workers** (`workers/`, specs 006–008): a catch-all dynamic workflow executing
   `(executor, params)` requests via an OpenAI-compatible LLM endpoint, opt-in local shell scripts
@@ -68,7 +68,7 @@ See [`.env.example`](.env.example) for a ready-to-copy template.
 | Variable | Default | Description |
 | --- | --- | --- |
 | `SCHEDULER_API_URL` | `http://localhost:8000` | Base URL used by `SchedulerClient()` and `scheduler_api.py` (overridden by `--url`). |
-| `SCHEDULER_API_SDK_PATH` | *(repo root)* | Path containing `scheduler_client/` when `skill/scheduler-api/` is copied outside this repo. |
+| `SCHEDULER_API_SDK_PATH` | *(repo root)* | Path containing `scheduler_client/` when `skills/scheduler-management/` is copied outside this repo. |
 
 ### Workers, LLM, Router & Bash Executor
 
@@ -173,14 +173,14 @@ Typed errors (`NotFoundError`, `ConflictError` with `.conflicts`, `DeletedError`
 `InvalidRequestError`, `TemporalUnavailableError`, `ServiceUnreachableError`, all subclassing
 `SchedulerError`). Transport is pluggable (e.g. `RecordingTransport` for dry runs and tests).
 
-### 3. Agent Skill / CLI (`skill/scheduler-api/`)
+### 3. Agent Skill / CLI (`skills/scheduler-management/`)
 
 A generic CLI runner over `scheduler_client` that prints JSON (`{"ok": true, "data": ...}`) with
-zero HTTP logic of its own — link `skill/scheduler-api/` into your agent's skills directory to use
+zero HTTP logic of its own — link `skills/scheduler-management/` into your agent's skills directory to use
 it as an agent skill:
 
 ```bash
-R="python3 skill/scheduler-api/scripts/scheduler_api.py"
+R="python3 skills/scheduler-management/scripts/scheduler_api.py"
 $R --help                                  # lists every SDK method and signature
 $R health
 $R list status=all
@@ -224,7 +224,7 @@ run takes exactly two arguments:
   - Each agent folder may contain `.env`, `AGENTS.md`, and `skills/*/SKILL.md` (or `skill/*/SKILL.md`).
   - Task-queue precedence for remote folders: remote `.env` (`SKILL_TASK_QUEUES` / `SKILL_TASK_QUEUE`)
     → `workers.json` `task_queue` → local `SKILL_TASK_QUEUES` (default `skills`).
-  - The local worker adds the route-only `router` activity (`skill/router/SKILL.md`), which reads
+  - The local worker adds the route-only `router` activity (`skills/router/SKILL.md`), which reads
     the catalog of all local + remote agents/skills and returns
     `{"task_queue", "agent", "activity", "reason"}` without dispatching.
   - Each remote agent folder runs its own standalone worker process, injecting its `AGENTS.md` and
@@ -260,7 +260,7 @@ Completes with `{"exit_code": 0, "stdout_tail": "...", "stderr_tail": "...", "du
 
 ```bash
 uv run --extra dev pytest                                                  # unit & contract tests
-python3 -m unittest discover -s skill/scheduler-api/scripts -p 'test_*.py' # agent skill tests (stdlib)
+python3 -m unittest discover -s skills/scheduler-management/scripts -p 'test_*.py' # agent skill tests (stdlib)
 SCHEDULER_E2E=1 uv run --extra dev pytest                                  # + live Temporal E2E tests
 ```
 
@@ -285,8 +285,8 @@ workers/                    # Temporal worker package (specs 006–008)
   runner.py                 # API-embedded & standalone worker runners
   __main__.py               # Standalone CLI (`uv run scheduler-worker`)
 scheduler_client/           # Client SDK for the HTTP API (stdlib only, Python ≥ 3.9, spec 005)
-skill/scheduler-api/        # Agent skill & generic CLI runner over scheduler_client
-skill/router/               # Route-only skill prompt for multi-agent routing (spec 007)
+skills/scheduler-management/ # Agent skill & generic CLI runner over scheduler_client
+skills/router/              # Route-only skill prompt for multi-agent routing (spec 007)
 docs/
   dev-guide.md              # Engineering principles, Temporal/SDK gotchas & testing tips
   architecture-scheduler.md # C4 component diagram & evidence table

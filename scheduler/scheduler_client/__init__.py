@@ -1,7 +1,7 @@
 """scheduler_client — Python client SDK for the scheduler's schedule API (spec 005).
 
 Standard library only (Python ≥ 3.9); it never imports the service (``app``), so tools such
-as the ``scheduler-api`` agent skill can import it without installing the server's
+as the ``scheduler-management`` agent skill can import it without installing the server's
 dependencies::
 
     from scheduler_client import SchedulerClient, ConflictError, recurrence as r
