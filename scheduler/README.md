@@ -14,7 +14,7 @@ A local **Temporal Schedule service** and **modular agent worker runtime**:
 
 > **For developers & coding agents:** See [`docs/dev-guide.md`](docs/dev-guide.md) for engineering
 > principles, Temporal/SDK gotchas, and testing patterns,
-> [`docs/architecture-scheduler.md`](docs/architecture-scheduler.md) for the component diagram, and
+> [`docs/scheduler-architecture.md`](docs/scheduler-architecture.md) for the component diagram, and
 > [`AGENTS.md`](AGENTS.md) for AI agent rules.
 
 ---
@@ -290,7 +290,7 @@ skills/router/              # Route-only skill prompt for multi-agent routing (s
 docs/
   dev-guide.md              # Engineering principles, Temporal/SDK gotchas & testing tips
   scheduler-runtime.md      # Runtime activity & class diagrams (schedule → queue → worker → bash)
-  architecture-scheduler.md # C4 component diagram & evidence table
+  scheduler-architecture.md # C4 component diagram & evidence table
 specs/                      # Spec kit (specs/README.md tracks all FR implementation status)
 memory/constitution.md      # Ratified project principles (compliance gate)
 tests/                      # Pytest suite (unit, contract, time-skipping Temporal, E2E)

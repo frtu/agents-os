@@ -9,7 +9,7 @@ Do not duplicate or guess setup, config, or usage details — read the canonical
 
 1. [`README.md`](README.md) — project overview, setup, environment variables, commands, usage, and layout.
 2. [`docs/dev-guide.md`](docs/dev-guide.md) — engineering principles, Temporal/FastAPI/SDK/worker invariants, gotchas, and testing recipes.
-3. [`docs/architecture-scheduler.md`](docs/architecture-scheduler.md) — C4 component diagram and evidence table.
+3. [`docs/scheduler-architecture.md`](docs/scheduler-architecture.md) — C4 component diagram and evidence table.
 4. [`memory/constitution.md`](memory/constitution.md) — ratified non-negotiable principles (compliance gate).
 5. [`specs/README.md`](specs/README.md) — spec kit index and the **only** implementation-status tracker.
 
@@ -72,7 +72,7 @@ the full rationale and patterns):
 
 ## Architecture Doc — Keep Current (Mandatory)
 
-Update [`docs/architecture-scheduler.md`](docs/architecture-scheduler.md) **in the same change**
+Update [`docs/scheduler-architecture.md`](docs/scheduler-architecture.md) **in the same change**
 whenever you add or remove an external touchpoint:
 
 1. **Direct middleware first** — database, cache, queue, object storage, search, or workflow

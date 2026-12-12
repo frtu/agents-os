@@ -1,6 +1,7 @@
 # Scheduler — component diagram
 
-> Reverse-engineered from the code at 07c2e02 (working tree) on 2026-11-29; skill worker and LLM endpoint added with spec 006, split into `workers/` with agent-folder discovery and `router` skill in spec 007 on 2026-12-06, and opt-in `bash` executor added in spec 008 on 2026-12-12. Evidence paths are relative to the repo root. ⚠ marks components inferred without code.
+> Reverse-engineered from the code at 07c2e02 (working tree) on 2026-11-29
+> ⚠ marks components inferred without code.
 
 ## Summary
 

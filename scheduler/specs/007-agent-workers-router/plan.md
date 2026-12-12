@@ -223,5 +223,5 @@ flowchart TB
    update `pyproject.toml`, `.env.example`, and add `workers.example.json`.
 4. Migrate spec-006 tests to `workers.*` and add `tests/test_workers_config.py` and
    `tests/test_workers_router.py`.
-5. Update `docs/architecture-scheduler.md`, `AGENTS.md`, `README.md`, tick `specs/README.md`, and
+5. Update `docs/scheduler-architecture.md`, `AGENTS.md`, `README.md`, tick `specs/README.md`, and
    verify with `uv run --extra dev pytest` and the skill unittest suite.

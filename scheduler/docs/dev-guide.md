@@ -2,7 +2,7 @@
 
 Engineering principles, architecture invariants, and practical tips distilled from the Scheduler
 specs (`001`–`008`), implementation plans, and codebase. Read [`README.md`](../README.md) first
-for setup, configuration, and usage, and [`docs/architecture-scheduler.md`](architecture-scheduler.md)
+for setup, configuration, and usage, and [`docs/scheduler-architecture.md`](scheduler-architecture.md)
 for the C4 component view.
 
 ---

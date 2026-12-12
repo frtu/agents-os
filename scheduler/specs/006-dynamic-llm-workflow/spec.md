@@ -14,7 +14,7 @@
 
 The scheduler starts Temporal workflows that name a **skill** (e.g. a report pack, a weekly digest).
 Today nothing polls those task queues: runs stay pending forever (see the ⚠ note in
-`docs/architecture-scheduler.md`). This feature adds a **single dynamic workflow** that catches
+`docs/scheduler-architecture.md`). This feature adds a **single dynamic workflow** that catches
 **every** workflow type on the queues it polls, plus one **worker process** that runs it.
 
 The first workflow argument identifies the executor: a **workflow name** or a **skill name**
