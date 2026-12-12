@@ -23,6 +23,15 @@ from temporalio.exceptions import ApplicationError
 
 # Must stay above SKILL_LLM_TIMEOUT. workers/llm.py rejects timeouts >= this value.
 _START_TO_CLOSE = timedelta(seconds=300)
+# Bash dispatch (spec 008 FR-6): above the SKILL_BASH_TIMEOUT cap (workers/bash.py,
+# 3300s) so Temporal's timeout never fires first; retry policy still gives up eventually.
+_BASH_START_TO_CLOSE = timedelta(seconds=3600)
+# Bash retries should not stack on top of a >1h run: give up after 2 attempts.
+_BASH_RETRY = RetryPolicy(
+    initial_interval=timedelta(seconds=30),
+    backoff_coefficient=2.0,
+    maximum_attempts=2,
+)
 _RETRY = RetryPolicy(
     initial_interval=timedelta(seconds=1),
     backoff_coefficient=2.0,
@@ -76,12 +85,22 @@ async def _run_dynamic(args: Sequence[RawValue], *, enable_router: bool) -> dict
     # Same task queue as the workflow. Uncaught activity errors keep their
     # ApplicationError type, so a starter retry policy still sees business
     # failures as non-retryable (spec 006 FR-4, FR-5).
-    activity_name = "router" if (enable_router and executor == "router") else "execute_skill"
+    if executor == "bash":
+        # spec 008 FR-6: shell scripts may legitimately run long; the bash
+        # dispatch gets its own start-to-close above SKILL_BASH_TIMEOUT's cap.
+        start_to_close = _BASH_START_TO_CLOSE
+        activity_name = "execute_bash"  # spec 008 FR-1
+    else:
+        start_to_close = _START_TO_CLOSE
+        if enable_router and executor == "router":
+            activity_name = "router"
+        else:
+            activity_name = "execute_skill"
     return await workflow.execute_activity(
         activity_name,
         args=[executor, params],
-        start_to_close_timeout=_START_TO_CLOSE,
-        retry_policy=_RETRY,
+        start_to_close_timeout=start_to_close,
+        retry_policy=_BASH_RETRY if activity_name == "execute_bash" else _RETRY,
     )
 
 

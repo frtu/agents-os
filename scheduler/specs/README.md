@@ -93,6 +93,15 @@ Add a feature here in the same change that adds its `spec.md`.
   - [x] FR-6 `router` skill & activity added only when remote folders are configured (route-only JSON)
   - [x] FR-7 standalone activity worker CLI runnable in any agent folder
 
+- [x] **008 — [bash-executor](008-bash-executor/spec.md)** — `workers/bash.py`, routing in `workers/workflows.py`
+  - [x] FR-1 executor id `bash` routes to the shell activity; other executors unchanged
+  - [x] FR-2 request shape: exactly one of `command` / `script`, optional `args`, `cwd`, `timeout`
+  - [x] FR-3 opt-in gate `SKILL_BASH_ENABLED`; disabled → business error, nothing spawned
+  - [x] FR-4 business (bad request, gate, non-zero exit) vs technical (timeout, spawn failure)
+  - [x] FR-5 durable activity under the same finite retry policy
+  - [x] FR-6 timeout bound (`timeout`, capped by `SKILL_BASH_TIMEOUT`, process killed)
+  - [x] FR-7 structured logs without command/output payloads
+
 ### Backlog — not yet specced
 
 - [ ] Authentication before exposing the API beyond localhost (open question in spec 004)

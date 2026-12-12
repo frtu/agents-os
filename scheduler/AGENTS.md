@@ -25,7 +25,9 @@ TODO
 
 - `app/` — application package (`app/__main__.py` is the CLI entry point; delegates to `workers/` iff `SKILL_WORKER_ENABLED` is set)
 - `app/api.py` — HTTP routes (FastAPI); Swagger UI at `/api`; schedule routes in `app/schedule_api.py`
-- `workers/` — Temporal worker package (specs 006 & 007): dynamic workflows (`workflows.py`), activities + `router` (`activities.py`), LLM adapter (`llm.py`), local/remote agent folder config (`config.py`), runner & standalone CLI (`runner.py`, `__main__.py`)
+- `workers/` — Temporal worker package (specs 006 & 007): dynamic workflows (`workflows.py`),
+  activities + `router` (`activities.py`), bash executor (`bash.py`, spec 008), LLM adapter (`llm.py`),
+  local/remote agent folder config (`config.py`), runner & standalone CLI (`runner.py`, `__main__.py`)
 - `tests/` — pytest suite
 - `scheduler_client/` — client SDK for the HTTP API (spec 005). **Standard library only** and never imports `app`: the skill imports it without installing anything. A route change in `app/schedule_api.py` updates the SDK in the same change (`tests/test_scheduler_client.py` is the contract test)
 - `skill/scheduler-api/` — agent skill: `SKILL.md` + one generic runner (`scripts/scheduler_api.py <method> [args]`) over `scheduler_client`; no HTTP or API knowledge of its own — new SDK methods show up in its `--help` automatically

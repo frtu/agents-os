@@ -16,6 +16,7 @@ from workers.activities import (
     make_named_activity,
     make_router_activity,
 )
+from workers.bash import execute_bash
 from workers.config import (
     AgentFolder,
     WorkersConfig,
@@ -51,10 +52,11 @@ def build_local_worker_components(
       on top of the local `execute_skill` worker.
     """
     if config.is_simple_mode:
-        return [SkillWorkflow], [execute_skill]
+        return [SkillWorkflow], [execute_skill, execute_bash]  # spec 008 FR-1
 
     activities: list[Callable[..., Any]] = [
         make_execute_skill_activity(config.local, use_context=True),
+        execute_bash,  # spec 008 FR-1
         make_router_activity(config, router_skill_path=router_skill_path),
     ]
     if config.local.name not in ("execute_skill", "router"):
@@ -66,6 +68,7 @@ def build_agent_worker_activities(folder: AgentFolder) -> list[Callable[..., Any
     """Return activities registered by a standalone agent-folder worker (spec 007 FR-4, FR-7)."""
     activities: list[Callable[..., Any]] = [
         make_execute_skill_activity(folder, use_context=True),
+        execute_bash,  # spec 008 FR-1
     ]
     if folder.name not in ("execute_skill", "router"):
         activities.append(make_named_activity(folder, use_context=True))

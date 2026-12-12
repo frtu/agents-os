@@ -41,9 +41,7 @@ def test_simple_mode_when_no_config_file_fr2_ac2(tmp_path: Path):
 
     workflows, activities = build_local_worker_components(cfg)
     assert workflows == [SkillWorkflow]
-    assert len(activities) == 1
-    meta = get_activity_meta(activities[0])
-    assert meta is not None and meta.name == "execute_skill"
+    assert [get_activity_meta(a).name for a in activities] == ["execute_skill", "execute_bash"]
 
 
 def test_simple_mode_when_agents_list_empty_fr2_ac2(tmp_path: Path):
@@ -54,7 +52,7 @@ def test_simple_mode_when_agents_list_empty_fr2_ac2(tmp_path: Path):
 
     workflows, activities = build_local_worker_components(cfg)
     assert workflows == [SkillWorkflow]
-    assert [get_activity_meta(a).name for a in activities] == ["execute_skill"]
+    assert [get_activity_meta(a).name for a in activities] == ["execute_skill", "execute_bash"]
 
 
 def test_remote_dotenv_overrides_task_queue_else_uses_local_fr3_ac3(tmp_path: Path):
@@ -127,6 +125,7 @@ def test_remote_dotenv_overrides_task_queue_else_uses_local_fr3_ac3(tmp_path: Pa
     assert workflows == [RoutableSkillWorkflow]
     act_names = [get_activity_meta(a).name for a in activities]
     assert "execute_skill" in act_names
+    assert "execute_bash" in act_names
     assert "router" in act_names
     assert "scheduler-local" in act_names
 
@@ -212,5 +211,6 @@ def test_agent_worker_registers_named_activity_with_description_fr4_fr7(tmp_path
     activities = build_agent_worker_activities(folder)
     metas = [get_activity_meta(a) for a in activities]
     names = [m.name for m in metas if m is not None]
-    assert names == ["execute_skill", "docs-agent"]
-    assert metas[1] is not None and metas[1].description == "Maintains architecture docs."
+    assert names == ["execute_skill", "execute_bash", "docs-agent"]
+    assert metas[0] is not None and metas[0].description == "Maintains architecture docs."
+    assert metas[2] is not None and metas[2].description == "Maintains architecture docs."
