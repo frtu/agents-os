@@ -22,46 +22,7 @@ Cache and state paths: anything written at runtime (venv, compiled helpers, logs
 
 ## 2. File layout
 
-Every script follows this order:
-
-```python
-#!/usr/bin/env python3
-"""
-{script} — {one-line role: util library | orchestrator | gate}.
-
-{What it does, in 2–5 lines. For a CLI: usage line, decision flow, statuses, exit codes.}
-
-    python3 {script}.py <inputs> [options]
-
-Exit code: 0 = OK, 1 = …, 2 = ….
-"""
-
-from __future__ import annotations      # modern type hints on Python 3.9+
-
-import argparse                          # 1. stdlib, alphabetical
-import json
-import os
-import sys
-from pathlib import Path
-
-import {domain}_lib as lib               # 2. local modules (same folder); third-party imported where needed
-
-GENERATOR = "{skill}"                     # 3. constants, UPPER_SNAKE
-SCRIPTS_DIR = Path(__file__).resolve().parent
-CACHE_DIR = Path(os.environ.get("{SKILL}_CACHE", Path.home() / ".cache" / "{skill}"))
-
-
-# --------------------------------------------------------------------------- #
-# {Group name}                             4. functions grouped under banners
-# --------------------------------------------------------------------------- #
-
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace: ...
-
-def main(argv: list[str] | None = None) -> int: ...
-
-if __name__ == "__main__":                 # 5. no work at import time
-    sys.exit(main())
-```
+Every script follows the order in [`../templates/script.py`](../templates/script.py): shebang → module docstring → `from __future__ import annotations` → (1) stdlib imports, alphabetical → (2) local modules → (3) `UPPER_SNAKE` constants → (4) functions grouped under banners → `parse_args` / `main` → (5) `if __name__ == "__main__": sys.exit(main())`. Copy it to start a new script.
 
 - The **module docstring** is the script's documentation. A library lists its function groups (`pdf_lib.py` header). A CLI states usage, decision flow, statuses and exit codes, and passes it to `argparse` (see §4).
 - **Naming:** `snake_case` files and functions, `UPPER_SNAKE` constants, `PascalCase` classes and dataclasses, a leading `_` for private helpers. Library modules end in `_lib.py` and are imported as `import {domain}_lib as lib`.
@@ -84,24 +45,7 @@ if __name__ == "__main__":                 # 5. no work at import time
 
 ## 4. CLI (`parse_args` + `main`)
 
-```python
-def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("inputs", nargs="+", help="files and/or directories")
-    ap.add_argument("-n", "--dry-run", action="store_true", help="report, write nothing")
-    ap.add_argument("-f", "--force", action="store_true", help="overwrite files we didn't create")
-    ap.add_argument("--json", action="store_true", help="print the report as JSON (for agents)")
-    ap.add_argument("-q", "--quiet", action="store_true", help="print only the summary")
-    return ap.parse_args(argv)
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = parse_args(argv)
-    results = [process(item, args) for item in discover(args.inputs)]
-    print_report(results, args.json, args.quiet)          # results → stdout
-    return 2 if any(r["status"] == "error" for r in results) else 0
-```
+Skeleton: the *CLI* section of [`../templates/script.py`](../templates/script.py).
 
 - `parse_args(argv)` and `main(argv) -> int` take an optional `argv`, so tests call `main([...])` directly without a subprocess.
 - `description=__doc__` with `RawDescriptionHelpFormatter`: `--help` shows the full docstring (usage, statuses, exit codes). Every option has a `help=` string that names its default.

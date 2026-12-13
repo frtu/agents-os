@@ -1,6 +1,6 @@
 # Two-pass plan — {skill-name}: {create | refactor}
 
-<!-- Template for pass 1 of skill-factory-two-pass.md. Copy it outside the skills folder and fill it in. Pass 2 executes it. -->
+<!-- Template for pass 1 of ../skill-factory-two-pass.md. Copy it outside the skills folder and fill it in. Pass 2 executes it. -->
 
 | Field | Value |
 | --- | --- |

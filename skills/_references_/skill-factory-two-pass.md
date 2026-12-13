@@ -14,7 +14,7 @@ This file adds **no rules of its own** about what a skill contains. It only spli
 ## Pass 1 — dry run: capture every task
 
 1. Follow [`skill-factory.md`](./skill-factory.md) steps 1–8 (or the calling skill's process) **in full**, in the same order, with the same reads, catalog search, design choices and questions. Ask the questions in this pass: pass 2 must not need to ask anything.
-2. **Do anything read-only** (read files, search, list, run read-only scripts, `--help`, `--dry-run`). **Don't do anything that changes state.** Instead, write each such action as a task in the plan (fill in [`skill-factory-two-pass-plan.md`](./skill-factory-two-pass-plan.md)):
+2. **Do anything read-only** (read files, search, list, run read-only scripts, `--help`, `--dry-run`). **Don't do anything that changes state.** Instead, write each such action as a task in the plan (fill in [`templates/skill-factory-two-pass-plan.md`](./templates/skill-factory-two-pass-plan.md)):
    - creating, editing, moving or deleting a file → the task gives the path and the exact content or edit (old → new text), never "update the README";
    - a command that writes (a script without `--dry-run`, `git mv`, `git add`, `./link-skills.sh`) → the exact command line;
    - a check that can only run once the files exist (tests, evals, `--help` on a new script, the step 7 verify and leak scan) → the exact command and its expected result.

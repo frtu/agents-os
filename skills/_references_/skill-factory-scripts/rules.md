@@ -54,7 +54,7 @@ scripts/
 - Runtime state (venv, compiled helpers, logs) goes under `~/.cache/{skill}/`, never into the skill folder.
 - Shell is for setup and glue; logic that needs tests goes in Python.
 
-Language conventions: **Python** → [`python.md`](./python.md) (file layout, style, `parse_args`/`main`, tests). **Bash** → [`bash.md`](./bash.md) (entry point template, venv bootstrap, how to call Python, portability).
+Language conventions: **Python** → [`python.md`](./python.md) (file layout, style, `parse_args`/`main`, tests). **Bash** → [`bash.md`](./bash.md) (entry point layout, venv bootstrap, how to call Python, portability). Skeletons to copy: [`../templates/`](../templates/README.md).
 
 ## 6. Reuse between skills
 
