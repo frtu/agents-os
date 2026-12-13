@@ -36,6 +36,7 @@ asks the user nothing that the conversation already answered.
 | `references/templates/eval-case.md` | Step 6: the eval-case skeleton for the created skill's evals |
 | `skill-maintainer/evals/cases/README.md` | Step 6: the registry of this skill's own eval cases (what good looks like) |
 | `references/usage.md` | Only for the digest JSON schema, exit codes, or library reuse |
+| `<skills-dir>/_references_/skill-factory-two-pass.md` | **Only** if the user explicitly asks for two-pass mode (dry run, then real run): it wraps steps 1–8 below |
 
 ## Access first — before any work
 

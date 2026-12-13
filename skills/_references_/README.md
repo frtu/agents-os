@@ -7,6 +7,7 @@ Reference material for **creating or changing a skill** (write mode). Load in wr
 | File / folder | Kind | Load when |
 | --- | --- | --- |
 | [`skill-factory.md`](./skill-factory.md) | Process | **Always first** in write mode: the step-by-step rules (understand, search the catalog, design, compose, generic vs specific, register, verify, stage) |
+| [`skill-factory-two-pass.md`](./skill-factory-two-pass.md) + [`-plan.md`](./skill-factory-two-pass-plan.md) | Process (opt-in) | **Only** when the user explicitly asks for two-pass mode (dry run, then real run) while creating or refactoring a skill. Wraps `skill-factory.md`, adds no rules of its own |
 | [`skill-factory-scripts/`](./skill-factory-scripts/README.md) | Rules + concept | The skill has (or should have) a `scripts/` folder: layout, naming, interface, `--help` / `usage.md`, tests, layering, Python & Bash conventions (venv in `~/.cache/{skill}/venv`) |
 | [`extensible-dictionary.md`](./extensible-dictionary.md) | Concept | Its symptom matches (concept table below) |
 | [`case-studies.md`](./case-studies.md) | Concept | Its symptom matches |

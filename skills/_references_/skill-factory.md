@@ -8,6 +8,8 @@ It builds on the library [`README.md`](../README.md) → *Skill Internal Structu
 
 Work through these steps in order. Stop and ask the user if a step turns up a real design choice (e.g. extend vs create).
 
+**Two-pass mode (opt-in).** Only if the user explicitly asks for it ("two-pass", "dry run first, then real"), run these same steps through [`skill-factory-two-pass.md`](./skill-factory-two-pass.md): pass 1 captures every task, pass 2 executes them. Otherwise ignore it.
+
 ### 1. Understand the ask
 
 - What job does the skill do, what does it take in, what does it produce, and who reads the output?

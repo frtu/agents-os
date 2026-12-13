@@ -51,6 +51,8 @@ Don't duplicate those conventions here or in a skill. If a convention changes, u
 
 In write mode, `skill-factory.md` tells you when to load a design concept from [`_references_/README.md`](./_references_/README.md) (e.g. extensible dictionary, case studies) and, for `scripts/`, the rules in [`_references_/skill-factory-scripts/`](./_references_/skill-factory-scripts/README.md). Load **only** the concept whose symptom matches.
 
+**Two-pass mode** (dry run that captures every task, then a real run that executes them) is opt-in: use it only when the user explicitly asks while creating or refactoring a skill. It lives in [`_references_/skill-factory-two-pass.md`](./_references_/skill-factory-two-pass.md); the regular run never loads it.
+
 ## Known debt
 
 - `second-brain/scripts/relink-wiki.py` and `lint-unformat/scripts/relink-wiki.py` are copies that have drifted apart (`fix-table-wikilinks.py` is still identical). Give each script one owner before changing either.
