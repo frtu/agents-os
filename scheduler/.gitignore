@@ -14,7 +14,8 @@ dist/
 
 # Runtime data
 data/
-.run/            # start.sh pid + log
+# start.sh pid + log
+.run/            
 .envsitter
 
 # macOS
