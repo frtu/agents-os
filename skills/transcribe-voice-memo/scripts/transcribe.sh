@@ -282,6 +282,7 @@ TRANSCRIPT_PATH=$(basename "$TXT_FILE")
 TEMPLATE=$(cat "$TEMPLATE_FILE")
 OUTPUT="$TEMPLATE"
 OUTPUT="${OUTPUT//\{recording-name\}/$RECORDING_NAME}"
+OUTPUT="${OUTPUT//\{recording-path\}/$AUDIO_PATH}"
 OUTPUT="${OUTPUT//\{YYYY-MM-DD\}/$TODAY}"
 OUTPUT="${OUTPUT//\{language\}/$LANGUAGE}"
 OUTPUT="${OUTPUT//\{transcript\}/$TRANSCRIPT}"

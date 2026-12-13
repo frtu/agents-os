@@ -210,6 +210,9 @@ force a value. Tell the user, and suggest `device=cpu` (or a pinned config) inst
 ## Output Format
 
 The transcript is saved using the template in `references/transcribe_template.md`.
+The frontmatter includes `source_file: "{recording-path}"` — the original
+recording's full path, filled by `scripts/transcribe.sh` from its first argument
+(so both the interactive and batch flows capture it).
 
 ## Prerequisites
 
