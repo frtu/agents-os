@@ -3,6 +3,16 @@
 Machine-oriented instructions for AI coding agents (Claude Code, Codex, Cursor, …) working in this
 repo. `CLAUDE.md` imports this file.
 
+## Session Start — Load the Scheduler Skill
+
+At the start of every session, read
+[`skills/scheduler-management/SKILL.md`](skills/scheduler-management/SKILL.md) and keep it loaded.
+Use it (its generic runner `skills/scheduler-management/scripts/scheduler_api.py` over
+`scheduler_client`) for any request to list, create, modify, pause/resume, run, delete/restore, or
+inspect schedules and their executions. Do not call the HTTP API directly when the skill covers it.
+The skill is for **operating** schedules; editing the scheduler's code still follows the
+spec-first workflow below.
+
 ## Required Reading Order
 
 Do not duplicate or guess setup, config, or usage details — read the canonical repo docs first:
