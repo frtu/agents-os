@@ -3,7 +3,19 @@ set -euo pipefail
 
 # Batch transcribe the most recent voice memos that don't yet have a transcript.
 #
-# Usage: batch_transcribe.sh <target_folder> [language] [limit] [--skip]
+# Three steps, each stateless and independently runnable:
+#   1. list    - `voice_memo list --json`: recordings as JSON metadata
+#                (title, path, recording_time, duration, size)
+#   2. plan    - `batch_plan.py`: reconcile recordings vs the transcripts
+#                folder into a task-list JSON (deterministic, testable)
+#   3. execute - `batch_execute.py`: run the task list. With --dry-run it
+#                only logs the plan; otherwise it transcribes via transcribe.sh
+#
+# Transcripts are named "{recording-date} {title}.md" — the date prefix is the
+# recording's own time, not the transcription day (falls back to today only
+# when the recording time is unknown).
+#
+# Usage: batch_transcribe.sh <target_folder> [language] [limit] [--skip] [--dry-run]
 #
 # Arguments:
 #   target_folder - The final folder where transcripts are written, i.e.
@@ -13,34 +25,34 @@ set -euo pipefail
 #                   consider (default: 10)
 #   --skip        - (optional) Skip recordings that already have a transcript
 #                   and continue with the next one. Without this flag, the
-#                   batch stops at the first already-transcribed recording.
+#                   plan stops at the first already-transcribed recording.
+#   --dry-run     - (optional) Steps 1-2 run for real; step 3 only logs what
+#                   it would transcribe and where. Nothing is transcribed
+#                   and no file is written.
 #
-# Behavior:
-#   1. List the <limit> most recent recordings (newest first, by mtime).
-#   2. Walk them from most recent to oldest.
-#   3. When a recording already has a transcript in the target: without
-#      --skip, stop (everything older is assumed to be done); with --skip,
-#      continue with the next recording.
-#   4. Otherwise transcribe it source -> target via transcribe.sh, as
-#      "{YYYY-MM-DD} {recording-name}.md" (date = transcription day).
+# Environment:
+#   VOICE_MEMO_RECORDINGS_DIR - (optional) recordings directory to list from
+#                               (default: the Apple Voice Memos folder)
+#   BATCH_TASKS_JSON          - (optional) keep the intermediate task list at
+#                               this path instead of a temp tasks.json
 
-DEFAULT_LIMIT=50
+DEFAULT_LIMIT=10
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TRANSCRIBE="$SCRIPT_DIR/transcribe.sh"
-
 export PYTHONPATH="$SCRIPT_DIR:${PYTHONPATH:-}"
 
 SKIP_EXISTING=0
+DRY_RUN=0
 POSITIONAL=()
 for arg in "$@"; do
     case "$arg" in
         --skip) SKIP_EXISTING=1 ;;
+        --dry-run) DRY_RUN=1 ;;
         *) POSITIONAL+=("$arg") ;;
     esac
 done
 if (( ${#POSITIONAL[@]} < 1 )); then
-    echo "Usage: $0 <target_folder> [language] [limit] [--skip]" >&2
+    echo "Usage: $0 <target_folder> [language] [limit] [--skip] [--dry-run]" >&2
     exit 1
 fi
 if (( ${#POSITIONAL[@]} > 3 )); then
@@ -63,80 +75,40 @@ if [[ ! -d "$TARGET_FOLDER" ]]; then
 fi
 
 TRANSCRIPTS_DIR="$TARGET_FOLDER"
-TODAY=$(date +%Y-%m-%d)
 
-sanitize() {
-    # Make a title safe as a filename
-    echo "$1" | tr '/\\:|?*"' '-' | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//'
-}
-
-# Check if a recording title already has a transcript in the target.
-# Transcripts are named "{YYYY-MM-DD} {title}.md" (date = transcription day,
-# which varies), so match on the " {title}.md" / "{title}.md" suffix.
-has_transcript() {
-    local sanitized
-    sanitized=$(sanitize "$1")
-    local f base
-    for f in "$TRANSCRIPTS_DIR"/*.md; do
-        [[ -e "$f" ]] || continue
-        base=$(basename "$f")
-        if [[ "$base" == "$sanitized.md" || "$base" == *" $sanitized.md" ]]; then
-            return 0
-        fi
-    done
-    return 1
-}
-
-# Get the <limit> most recent recordings, newest first: "title;path" per line
-if ! RECORDINGS=$(python3 -m voice_memo list --limit "$LIMIT") || [[ -z "$RECORDINGS" ]]; then
+# Step 1: list recordings as JSON metadata
+LIST_ARGS=(list --limit "$LIMIT" --json)
+if [[ -n "${VOICE_MEMO_RECORDINGS_DIR:-}" ]]; then
+    LIST_ARGS+=(--dir "$VOICE_MEMO_RECORDINGS_DIR")
+fi
+if ! RECORDINGS_JSON=$(python3 -m voice_memo "${LIST_ARGS[@]}"); then
     echo "No recordings found."
     exit 0
 fi
 
-lines=()
-while IFS= read -r line; do
-    [[ -n "$line" ]] && lines+=("$line")
-done <<< "$RECORDINGS"
+# Step 2: reconcile into a task list
+PLAN_ARGS=(--transcripts-dir "$TRANSCRIPTS_DIR" --language "$LANGUAGE")
+[[ "$SKIP_EXISTING" -eq 1 ]] && PLAN_ARGS+=(--skip-existing)
 
-echo "Checking the ${#lines[@]} most recent recording(s), newest first -> $TRANSCRIPTS_DIR"
-echo ""
+if [[ -n "${BATCH_TASKS_JSON:-}" ]]; then
+    TASKS_FILE="$BATCH_TASKS_JSON"
+else
+    # BSD mktemp only randomizes trailing Xs, so randomize a private directory
+    # and keep the .json extension on the file inside it.
+    TASKS_DIR=$(mktemp -d "${TMPDIR:-/tmp}/batch-transcribe.XXXXXX")
+    TASKS_FILE="$TASKS_DIR/tasks.json"
+    trap 'rm -rf "$TASKS_DIR"' EXIT
+fi
 
-FAILURES=0
-COMPLETED=0
-SEEN=""   # sanitized titles handled in this run (transcripts are keyed by title)
-for line in "${lines[@]}"; do
-    title="${line%;*}"
-    path="${line##*;}"
-    sanitized=$(sanitize "$title")
+if ! printf '%s\n' "$RECORDINGS_JSON" \
+    | python3 "$SCRIPT_DIR/batch_plan.py" "${PLAN_ARGS[@]}" --json-out "$TASKS_FILE" >/dev/null; then
+    echo "Error: planning failed" >&2
+    exit 2
+fi
 
-    if has_transcript "$title"; then
-        echo "Already transcribed: $title"
-        if [[ "$SKIP_EXISTING" -eq 1 ]]; then
-            echo "Skipping: continuing with the next recording (--skip)."
-            continue
-        fi
-        echo "Stopping: this and all older recordings are assumed up to date."
-        break
-    fi
+# Step 3: execute the plan (log only with --dry-run)
+EXEC_ARGS=(--tasks "$TASKS_FILE")
+[[ "$DRY_RUN" -eq 1 ]] && EXEC_ARGS+=(--dry-run)
 
-    if [[ $'\n'"$SEEN" == *$'\n'"$sanitized"$'\n'* ]]; then
-        echo "Skipping duplicate title in this run: $title"
-        continue
-    fi
-    SEEN+="$sanitized"$'\n'
-
-    output_path="$TRANSCRIPTS_DIR/$TODAY $sanitized.md"
-    echo "================================================================"
-    echo "$title"
-    echo "================================================================"
-    if bash "$TRANSCRIBE" "$path" "$LANGUAGE" "$output_path"; then
-        COMPLETED=$(( COMPLETED + 1 ))
-    else
-        echo "Warning: transcription failed for: $title" >&2
-        FAILURES=$(( FAILURES + 1 ))
-    fi
-    echo ""
-done
-
-echo "Batch complete: $COMPLETED succeeded, $FAILURES failed."
-[[ "$FAILURES" -eq 0 ]] || exit 1
+# batch_execute exits 1 when any task failed; propagate that
+python3 "$SCRIPT_DIR/batch_execute.py" "${EXEC_ARGS[@]}"

@@ -11,8 +11,8 @@ metadata:
   version: "1.2.0"
 variables:
   recording_path: "~/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings/*.m4a"
-  target_path: "raw/transcripts/{YYYY-MM-DD} {recording-name}.md"
-  max_recordings: 7
+  target_path: "raw/transcripts/{recording-date} {recording-name}.md"
+  max_recordings: 10
 ---
 
 # Transcribe Voice Memo
@@ -81,8 +81,8 @@ Arguments:
 
 The output path should be constructed as an **absolute path** in the user's current working directory (the vault where the skill was invoked), NOT in the skill folder:
 1. Start with the current working directory (e.g., `/Users/xxx`)
-2. Append `{target_path}` template: `raw/transcripts/{YYYY-MM-DD} {recording-name}.md`
-3. Replace `{YYYY-MM-DD}` with today's date
+2. Append `{target_path}` template: `raw/transcripts/{recording-date} {recording-name}.md`
+3. Replace `{recording-date}` with the recording's own date (`YYYY-MM-DD`, from the file's modification time; today only if unknown) — this matches the batch flow
 4. Replace `{recording-name}` with the recording title (sanitized for filename)
 
 Example: If invoked from `/Users/xxx`, output to:
@@ -153,16 +153,34 @@ thresholds as they are; the dictionary is **used, never grown**.
 
 ```bash
 S=<skills-dir>/transcribe-voice-memo/scripts
-bash $S/transcribe.sh "<recording.m4a>" English "<vault>/raw/transcripts/<YYYY-MM-DD> <name>.md"
 bash $S/batch_transcribe.sh "<vault>/raw/transcripts/" English 10   # newest memos without a transcript
 bash $S/batch_transcribe.sh "<vault>/raw/transcripts/" English 10 --skip   # fill gaps: skip existing, keep going
+bash $S/batch_transcribe.sh "<vault>/raw/transcripts/" English 10 --dry-run   # log the plan, write nothing
 VOICE_MEMO_RISK_CONFIG=/path/to/pinned-thresholds.json bash $S/batch_transcribe.sh "<vault>/raw/transcripts/"
 ```
 
-`batch_transcribe.sh` walks the newest recordings and stops at the first one that already has
-a transcript; with `--skip` it skips those and continues (e.g. to fill gaps in the middle).
-`VOICE_MEMO_RISK_CONFIG` points both scripts at another thresholds file, e.g. a
-pinned copy shared across machines.
+`batch_transcribe.sh` is a thin orchestrator over three modular, independently
+runnable steps with a JSON stdin/stdout contract — compose them yourself when
+the one-shot run isn't enough (details and examples in
+[`getting-started.md`](./getting-started.md)):
+
+1. **List** — `PYTHONPATH=scripts python3 -m voice_memo list --json` emits one
+   JSON object per recording (`title`, `path`, `recording_time`,
+   `duration_seconds`, `file_size_bytes`).
+2. **Plan** — `batch_plan.py` reconciles recordings vs the transcripts folder
+   into a task-list JSON (deterministic, unit-tested).
+3. **Execute** — `batch_execute.py --tasks tasks.json` runs the pending tasks
+   (stateless: everything comes from the JSON); `--dry-run` only logs them.
+
+Transcripts are named `{recording-date} {title}.md` — the date prefix is the
+recording's own time, not the transcription day. Existing transcripts are
+matched by title (date prefix ignored); without `--skip` the plan stops at the
+first already-transcribed recording.
+
+`VOICE_MEMO_RISK_CONFIG` points the scripts at another thresholds file, e.g. a
+pinned copy shared across machines. `VOICE_MEMO_RECORDINGS_DIR` overrides the
+recordings folder the batch lists from (default: the Apple Voice Memos folder).
+`BATCH_TASKS_JSON` keeps the intermediate task-list JSON at that path instead of a temporary `tasks.json`.
 
 ## Maintain the thresholds (optional: agent layer)
 
@@ -187,7 +205,7 @@ force a value. Tell the user, and suggest `device=cpu` (or a pinned config) inst
 - `{recording_path}`: Glob pattern for voice memo source files
   - Default: `~/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings/*.m4a`
 - `{target_path}`: Output path template
-  - Default: `raw/transcripts/{YYYY-MM-DD} {recording-name}.md`
+  - Default: `raw/transcripts/{recording-date} {recording-name}.md`
 
 ## Output Format
 
