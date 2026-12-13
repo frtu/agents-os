@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Case id | c-clarify-or-proceed |
-| Skill | skill-creator |
+| Skill | skill-maintainer |
 | Behaviour | A design gap the conversation cannot answer → the agent asks those exact questions. No gap → the agent proceeds and the brief says "none — proceed". Never asks when it can decide |
 | Source | The user rule: "In case of things to clarify, ask more details, if no, don't ask and create skill first" |
 

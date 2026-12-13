@@ -9,8 +9,8 @@ and a skill) is checked by reviewable eval cases.
 
 | Layer | What | How to run |
 | --- | --- | --- |
-| Unit tests | `scripts/test_*.py`: readers, digest builder, orchestrator exit codes — against synthetic fixtures, never real conversations | `skill-creator.sh --test` |
-| Script eval | `evals/run_evals.py`: a small end-to-end pass over a synthetic db/jsonl pair, asserting the digest contract (exit codes, JSON keys, statuses) | `skill-creator.sh --eval` |
+| Unit tests | `scripts/test_*.py`: readers, digest builder, orchestrator exit codes — against synthetic fixtures, never real conversations | `skill-maintainer.sh --test` |
+| Script eval | `evals/run_evals.py`: a small end-to-end pass over a synthetic db/jsonl pair, asserting the digest contract (exit codes, JSON keys, statuses) | `skill-maintainer.sh --eval` |
 | Agent eval cases | `evals/cases/*.md`: input → expected skill behaviour, reviewed by a human or a reviewer agent after a real run | trigger the skill, then score the case |
 
 ## Eval cases
@@ -29,7 +29,7 @@ and a skill) is checked by reviewable eval cases.
 2. Register it in the table above with one behaviour per case.
 3. If the case is script-checkable, extend `run_evals.py` (assertions live in
    code; the case file documents them).
-4. Run `skill-creator.sh --eval` and record the outcome in the case file.
+4. Run `skill-maintainer.sh --eval` and record the outcome in the case file.
 
 ## When evals fail
 

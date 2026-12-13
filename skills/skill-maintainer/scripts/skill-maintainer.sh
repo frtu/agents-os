@@ -1,12 +1,12 @@
 #!/bin/bash
-# skill-creator.sh — entry point. Runs the stdlib-only scripts; nothing to install.
+# skill-maintainer.sh — entry point. Runs the stdlib-only scripts; nothing to install.
 #
 # Usage:
-#   skill-creator.sh conversations list [--count N] [--directory DIR] [--json]
-#   skill-creator.sh conversations digest [--count N] [--session-id ID] [--json]
+#   skill-maintainer.sh conversations list [--count N] [--directory DIR] [--json]
+#   skill-maintainer.sh conversations digest [--count N] [--session-id ID] [--json]
 #                         # digest recent or named sessions -> JSON for the agent
-#   skill-creator.sh --test      # unit tests (scripts/)
-#   skill-creator.sh --eval      # deterministic eval pass (evals/run_evals.py)
+#   skill-maintainer.sh --test      # unit tests (scripts/)
+#   skill-maintainer.sh --eval      # deterministic eval pass (evals/run_evals.py)
 #
 # Env:
 #   SKILL_CREATOR_PYTHON   base interpreter (default python3)
@@ -32,11 +32,11 @@ if [ "${1:-}" = "conversations" ]; then
 fi
 
 cat >&2 <<'EOF'
-skill-creator: unknown usage
+skill-maintainer: unknown usage
 Usage:
-  skill-creator.sh conversations list [--count N] [--directory DIR] [--json]
-  skill-creator.sh conversations digest [--count N] [--session-id ID] [--json]
-  skill-creator.sh --test      # unit tests
-  skill-creator.sh --eval      # deterministic eval pass
+  skill-maintainer.sh conversations list [--count N] [--directory DIR] [--json]
+  skill-maintainer.sh conversations digest [--count N] [--session-id ID] [--json]
+  skill-maintainer.sh --test      # unit tests
+  skill-maintainer.sh --eval      # deterministic eval pass
 EOF
 exit 2

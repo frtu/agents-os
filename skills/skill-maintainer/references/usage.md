@@ -1,28 +1,28 @@
-# skill-creator — usage
+# skill-maintainer — usage
 
 ## Quick start
 
 ```bash
-S=<skills-dir>/skill-creator/scripts
+S=<skills-dir>/skill-maintainer/scripts
 
 # The skill itself runs through the agent; these are the conversation commands it uses.
 
 # Recent sessions (both OpenCode and Claude Code), newest first
-$S/skill-creator.sh conversations list --count 10
-$S/skill-creator.sh conversations list --count 5 --directory /path/to/workspace
+$S/skill-maintainer.sh conversations list --count 10
+$S/skill-maintainer.sh conversations list --count 5 --directory /path/to/workspace
 
 # Digest the most recent session (default count=1)
-$S/skill-creator.sh conversations digest --json
+$S/skill-maintainer.sh conversations digest --json
 
 # Digest the 3 most recent sessions in a workspace
-$S/skill-creator.sh conversations digest --count 3 --directory /path/to/workspace
+$S/skill-maintainer.sh conversations digest --count 3 --directory /path/to/workspace
 
 # Digest specific sessions by id (ses_* = OpenCode, anything else = Claude Code)
-$S/skill-creator.sh conversations digest --session-id ses_dc8ab9daeffeUyOAPCDI2KD6sq
+$S/skill-maintainer.sh conversations digest --session-id ses_dc8ab9daeffeUyOAPCDI2KD6sq
 
 # Unit tests / deterministic evals
-$S/skill-creator.sh --test
-$S/skill-creator.sh --eval
+$S/skill-maintainer.sh --test
+$S/skill-maintainer.sh --eval
 ```
 
 ## Options (`conversations digest`)
@@ -75,7 +75,7 @@ is richer), newest timestamp wins.
 ## Reuse as a library
 
 ```python
-import sys; sys.path.insert(0, "<skills-dir>/skill-creator/scripts")
+import sys; sys.path.insert(0, "<skills-dir>/skill-maintainer/scripts")
 import conversation_lib as clib
 
 sessions = clib.latest_session(3)                       # both backends, newest first

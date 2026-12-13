@@ -1,5 +1,5 @@
 ---
-name: skill-creator
+name: skill-maintainer
 description: >
   Create a skill from past agent conversations: reads the previous N
   conversations (default 1) from the agent's session storage (OpenCode SQLite
@@ -10,15 +10,15 @@ description: >
   clarifying questions only when the conversation leaves a real design gap;
   otherwise creates the skill without asking. Makes sure the created skill
   ships evals, and runs them. Use when the user says "create a skill from this
-  conversation", "turn what we just did into a skill", "skill-creator",
+  conversation", "turn what we just did into a skill", "skill-maintainer",
   "make a skill from the last session", or "capture this as a skill". Differs
   from reading a single SKILL.md for use (read mode): this creates new skills
   in write mode, grounded in conversation evidence.
-allowed-tools: Bash(*skill-creator/scripts/skill-creator.sh*) Bash Read Write Edit Glob Grep Skill
+allowed-tools: Bash(*skill-maintainer/scripts/skill-maintainer.sh*) Bash Read Write Edit Glob Grep Skill
 version: 0.1.0
 ---
 
-# Skill Creator — from conversations to skills
+# Skill Maintainer — from conversations to skills
 
 Turn "what we just did" into a skill: evidence first, rules second, creation
 third. A good run produces a skill whose `SKILL.md` process is grounded in what
@@ -34,7 +34,7 @@ asks the user nothing that the conversation already answered.
 | `<skills-dir>/_references_/skill-factory.md` | Always, second: the step-by-step creation rules this skill follows |
 | `references/templates/design-brief.md` | Step 3: the brief skeleton that structures what the conversation proved |
 | `references/templates/eval-case.md` | Step 6: the eval-case skeleton for the created skill's evals |
-| `skill-creator/evals/cases/README.md` | Step 6: the registry of this skill's own eval cases (what good looks like) |
+| `skill-maintainer/evals/cases/README.md` | Step 6: the registry of this skill's own eval cases (what good looks like) |
 | `references/usage.md` | Only for the digest JSON schema, exit codes, or library reuse |
 
 ## Access first — before any work
@@ -62,7 +62,7 @@ read is denied, stop and report; do not work around it.
 2. **Digest the conversations.**
 
    ```bash
-   <skills-dir>/skill-creator/scripts/skill-creator.sh conversations digest --count {N} --json
+   <skills-dir>/skill-maintainer/scripts/skill-maintainer.sh conversations digest --count {N} --json
    ```
 
    - Exit `0`: read `digests[].digest` — `user_prompts` (verbatim asks),

@@ -1,11 +1,11 @@
-# Eval: skill-creator — no identifying information in the created skill
+# Eval: skill-maintainer — no identifying information in the created skill
 
 ## Case
 
 | Field | Value |
 | --- | --- |
 | Case id | f-no-identifying-info |
-| Skill | skill-creator |
+| Skill | skill-maintainer |
 | Behaviour | Nothing in the created skill points back to the user or their workspace, including tests, fixtures and evals |
 | Source | Regression: a created skill's test fixture copied real folder names, file names and dates from the conversation |
 
@@ -15,7 +15,7 @@ A conversation whose work touched files with people's names, a project folder an
 
 ## Run
 
-Invoke `/skill-creator` on that conversation, then grep the created skill folder for the terms the conversation contained.
+Invoke `/skill-maintainer` on that conversation, then grep the created skill folder for the terms the conversation contained.
 
 ## Assertions
 

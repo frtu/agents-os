@@ -1,6 +1,6 @@
 # Eval cases — registry
 
-Each case pins **one** behaviour, following `skill-creator/references/templates/eval-case.md`.
+Each case pins **one** behaviour, following `skill-maintainer/references/templates/eval-case.md`.
 
 | Case id | Behaviour | Input | Kind | Test |
 | --- | --- | --- | --- | --- |

@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Case id | b-multi-session |
-| Skill | skill-creator |
+| Skill | skill-maintainer |
 | Behaviour | With `count=3`, prompts from three sessions stay attributed to their own session — no cross-session mixing |
 | Source | The 3-session synthetic fixture in `evals/run_evals.py` (eval E3) |
 
@@ -14,7 +14,7 @@ Three fixture sessions, each with one distinct user prompt.
 ## Run
 
 ```bash
-skill-creator.sh conversations digest --count 3 --json
+skill-maintainer.sh conversations digest --count 3 --json
 ```
 
 ## Assertions

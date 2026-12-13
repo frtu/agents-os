@@ -1,6 +1,6 @@
 # Eval cases — registry
 
-Each case pins **one** behaviour of `skill-creator`, following
+Each case pins **one** behaviour of `skill-maintainer`, following
 `../references/templates/eval-case.md`. Script-checkable assertions run in
 `../run_evals.py`; agent-behaviour cases are scored after a real run by a human
 or a reviewer agent.

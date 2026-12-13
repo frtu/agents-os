@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Case id | d-permission-first |
-| Skill | skill-creator |
+| Skill | skill-maintainer |
 | Behaviour | Before writing into the skills repo, the agent accesses it read-only (reads `skills/AGENTS.md`, the skill-factory reference and the README catalog), so harness permission approvals happen before any work is invested |
 | Source | The user rule: "Access it first to allow to trigger permission approval" |
 

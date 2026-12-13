@@ -127,7 +127,7 @@ Workflows & Dependencies
 │      └─ retrospective-3-report
 │
 ├── Skill Authoring
-│   └── skill-creator (Past conversations → new skill, grounded + evaled)
+│   └── skill-maintainer (Past conversations → new skill, grounded + evaled)
 │      └─ change-management-1-stage [Optional: stage the created skill]
 │
 ├── Interview Workflow
@@ -294,9 +294,9 @@ Miscellaneous tools for specific tasks.
   ```bash
   scan-es-template/scripts/scan-es-template.sh <template-folder> [-o <output-dir>] [--json]   # --test runs the unit tests
   ```
-- **[skill-creator](./skill-creator/)** — Create a skill from past agent conversations: digests the previous N sessions (default 1; OpenCode SQLite + Claude Code JSONL) into verbatim prompts / todo-trail / work evidence / prior clarifications, reads the target skills folder's `AGENTS.md` + skill-factory rules **first** (so permission approvals fire before work), asks questions only on real design gaps and otherwise creates the skill immediately, then makes sure the created skill ships evals (`scripts/test_*.py` + `evals/` cases) that run green before reporting. Ships its own layered contract: unit tests (`--test`) and a deterministic eval runner over synthetic fixtures (`--eval`). Usage: [`references/usage.md`](./skill-creator/references/usage.md).
+- **[skill-maintainer](./skill-maintainer/)** — Create a skill from past agent conversations: digests the previous N sessions (default 1; OpenCode SQLite + Claude Code JSONL) into verbatim prompts / todo-trail / work evidence / prior clarifications, reads the target skills folder's `AGENTS.md` + skill-factory rules **first** (so permission approvals fire before work), asks questions only on real design gaps and otherwise creates the skill immediately, then makes sure the created skill ships evals (`scripts/test_*.py` + `evals/` cases) that run green before reporting. Ships its own layered contract: unit tests (`--test`) and a deterministic eval runner over synthetic fixtures (`--eval`). Usage: [`references/usage.md`](./skill-maintainer/references/usage.md).
   ```bash
-  skill-creator/scripts/skill-creator.sh conversations digest --count 2 --json   # --test / --eval also available
+  skill-maintainer/scripts/skill-maintainer.sh conversations digest --count 2 --json   # --test / --eval also available
   ```
 - **[transcribe-voice-memo](./transcribe-voice-memo/)** — Transcribe Apple Voice Memos using Whisper. Supports batch processing with language selection. The scripts run without an agent using the thresholds as-is; calibrating them from logged outcomes is an optional agent step.
 
@@ -668,7 +668,7 @@ graph TD
         BOOTPY["bootstrap-python"]
         LLMH["llm-helper"]
         ESSCAN["scan-es-template"]
-        SKC["skill-creator"]
+        SKC["skill-maintainer"]
         VOICE["transcribe-voice-memo"]
     end
     

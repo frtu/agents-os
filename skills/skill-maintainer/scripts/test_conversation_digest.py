@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """test_conversation_digest — orchestrator tests: list/digest commands, exit codes, JSON contract.
 
-Run: skill-creator.sh --test  (or python3 -m unittest discover -s scripts -p 'test_*.py')
+Run: skill-maintainer.sh --test  (or python3 -m unittest discover -s scripts -p 'test_*.py')
 """
 
 from __future__ import annotations

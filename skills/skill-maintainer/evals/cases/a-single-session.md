@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Case id | a-single-session |
-| Skill | skill-creator |
+| Skill | skill-maintainer |
 | Behaviour | The `count=1` default digests exactly the most recent session, and the design brief quotes its verbatim prompts |
 | Source | The 3-session synthetic fixture in `scripts/test_conversation_lib.py`; same shape as a real day of work |
 
@@ -16,7 +16,7 @@ agent's most recent session with the trigger phrase
 ## Run
 
 ```bash
-skill-creator.sh conversations digest --count 1 --json
+skill-maintainer.sh conversations digest --count 1 --json
 ```
 
 ## Assertions
