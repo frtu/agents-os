@@ -35,3 +35,17 @@ This file adds **no rules of its own** about what a skill contains. It only spli
 - **One owner.** What to build and how to check it lives in `skill-factory.md` and the concept files. Point to their steps; don't copy them into the plan or into this file.
 - **Not a script's `--dry-run`.** That flag ([`skill-factory-scripts/rules.md`](./skill-factory-scripts/rules.md)) belongs to one script. Two-pass mode is about the agent's whole run. Pass 1 may call scripts with `--dry-run`, and pass 2 calls them for real.
 - **No identifying information in the plan's examples** either; the plan is a temp file, but the content it carries is what will be published ([`../AGENTS.md`](../AGENTS.md) → *No identifying information*).
+
+## Why the passes mirror the script pattern
+
+Two-pass mode is the same plan/execute separation that scripts follow, applied to the agent's own run — the script-side rules in [`skill-factory-scripts/script-layering.md`](./skill-factory-scripts/script-layering.md) (*stateless executors*, *inter-step contracts are documents*) explain why the passes are shaped this way:
+
+| Script pattern | Two-pass equivalent |
+| --- | --- |
+| Planning step is read-only and common to every mode | Pass 1 does all reads, searches and decisions, and changes nothing |
+| The plan document (JSON) is the only input the executor needs | The plan file is the only input pass 2 needs; pass 2 re-derives nothing |
+| Same plan + same executor → same work; a human can inspect or edit the plan in between | The user can review or amend the plan between passes; pass 2 executes it as written |
+| Executor adds no new logic; a mismatch with the plan is a stop, not an improvise | Pass 2 applies tasks exactly; a task that can't be applied stops the run (rule 3 above) |
+| Base/up-to-date check before acting | Pass 2 re-checks the Base git state before task 1 (step 1 above) |
+
+When a skill you build in two-pass mode also gains a plan/execute script pair, keep the two plans distinct: the factory plan (this file) sequences *your* file edits; the skill's own plan document (script-layering) is a runtime artifact of the skill. They share the shape, not the content.

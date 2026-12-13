@@ -60,6 +60,7 @@ Skeleton: the *CLI* section of [`../templates/script.py`](../templates/script.py
 - Share fixture builders by importing them (`from test_pdf_lib import make_pdf`) or from a `_fixture.py`.
 - **Test the orchestrator through `main(argv)`** with `redirect_stdout` / `redirect_stderr`, and assert on exit code, JSON statuses and files on disk.
 - Use `unittest.mock` for external binaries and slow backends. Real slow or platform-specific runs are opt-in with an env var (`TRANSCRIBE_DOCUMENT_TEST_OCR=1`) and skipped otherwise with `skipUnless`.
+- When the code under test runs a command via `bash <cmd>` (shell glue), the test stub must be a **shell script written into the temp dir** (`#!/bin/bash\nexit 0` + `chmod 0o755`), not a binary like `/usr/bin/touch` — bash cannot execute a Mach-O binary as a script. Default stubs to exit 0; write per-test behaviour (log args, fail) into the stub.
 - Run everything with `python3 -m unittest discover -s scripts -p 'test_*.py'`, or `{skill}.sh --test` when there's a venv (tests need the same packages).
 
 ## 6. Checklist

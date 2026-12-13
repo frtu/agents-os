@@ -33,6 +33,7 @@ scripts/
 
 - **Atomic utils**: one action each, inputs → output. No prompts, no global state, no decision about *which* files to touch. Raise an error instead of printing and exiting. Pure (text in, text out) where possible.
 - **Orchestrator** (optional, one per use case): owns the control flow: discovery, `for` loops, conditions, idempotency checks, `--dry-run`, per-item status, summary, exit code. It calls utils and holds **no** transformation logic.
+- **Stateless executors**: when a use case splits into planning and execution, the executor reads a plan document (JSON) instead of re-discovering inputs. Same plan file + same executor → same work, and the plan can be inspected or edited between steps.
 - **Entry point** (optional): owns setup only, then `exec`s the orchestrator with `"$@"`.
 - **Who sequences?** If no judgement is needed between steps, an orchestrator script does it. If agent judgement sits between steps (writing pages, reviewing a plan), `SKILL.md` sequences the scripts and each script is a **gate** (validate, check, fail with exit 1 and a list of findings). Exemplar: `second-brain-ingest-advanced` (`init_run.py` → agent work → `validate_plan.py`, `check_links.py`, `check_scope.py`).
 
@@ -43,7 +44,8 @@ scripts/
 - **stdout = results, stderr = progress and warnings.** Readable text by default for humans; `--json` when an agent branches on the result.
 - **Fixed status vocabulary** per item (e.g. `written`, `skipped-up-to-date`, `locked`, `error`), listed in `--help` or `usage.md`, so `SKILL.md` can map each status to a follow-up.
 - **Exit codes are documented.** `0` = success. Non-zero = a gate failed, an item failed, or bad arguments; say which code means what.
-- **Safe by default.** Any script that writes supports `--dry-run`, re-running is idempotent (skip what's up to date), and it never overwrites a file it didn't create without `--force`. Writes are atomic (temp file + rename).
+- **Safe by default.** Any script that writes supports `--dry-run`, re-running is idempotent (skip what's up to date), and it never overwrites a file it didn't create without `--force`. Writes are atomic (temp file + rename). In a multi-step pipeline, `--dry-run` shares the read-only steps with the real run and only skips the state-changing ones — plan/run separation, not a separate code path.
+- **Inter-step contracts are documents.** When one script hands data to the next, the hand-off is a serialised document with stable key names (JSON), not positional stdout parsing or shared shell variables. Each step states the format it reads and writes in `--help`, so steps compose (pipe, file, or a human in between) and are testable against fixtures.
 - **Secrets** (passwords, tokens, API keys) follow [`../secret-configuration.md`](../secret-configuration.md): always read from the env var `{SKILL}_{THING}`; optionally pre-filled from `~/.config/{skill}/.env` by the entry point (keys illustrated in `references/.env.example`); a human can override explicitly with a script parameter or by stating the value to the agent. Never guessed, never prompted, never printed.
 
 ## 5. Paths, environment, dependencies

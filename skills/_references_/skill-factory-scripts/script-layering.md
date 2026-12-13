@@ -1,7 +1,7 @@
 ---
 concept: script-layering
 summary: Put every deterministic step of a skill in scripts/ as reusable atomic utils, compose them in an optional use-case orchestrator that owns the loops, conditions and checks, and make each script operable by an agent or a human through --help (plus references/usage.md when needed).
-exemplars: [transcribe-document, second-brain-ingest-advanced, lint-unformat]
+exemplars: [transcribe-document, transcribe-voice-memo, second-brain-ingest-advanced, lint-unformat]
 related: [extensible-dictionary, output-template]
 ---
 
@@ -66,6 +66,10 @@ Layers are optional from the top: utils alone are fine; add an orchestrator once
 
 What makes it succeed: re-running is safe (SHA-256 idempotency lives in the orchestrator, not in the agent's memory), and a human gets the same result from the same command.
 
+**`transcribe-voice-memo`** (utils + JSON-contract pipeline + thin shell glue): the batch flow is three standalone commands with a **JSON document as the contract between steps** — `voice_memo list --json` (JSON-lines recordings with metadata) → `batch_plan.py` (reconcile recordings vs transcripts into a task-list JSON) → `batch_execute.py --tasks tasks.json` (stateless executor). `batch_transcribe.sh` is thin glue that only parses its own flags, wires the three commands with a temp tasks file (env-var override) and propagates exit codes. `batch_plan.py` holds the domain helpers (`sanitize_title`, `has_transcript`) as importable, tested functions; `batch_execute.py` holds no discovery logic — everything comes from the JSON document, so a run is reproducible from the same tasks file and a human can inspect or hand-edit the plan between steps. `--dry-run` is a mode of the executor: pass 1 (list + plan, read-only) runs identically in both modes; only pass 2 differs. Tests exercise the **whole composition through the real CLI** (`subprocess` calling each script, with a fake `transcribe.sh` stub), not just units.
+
+What makes it succeed: each step is independently runnable and composable (an agent or human can stop after the plan, inspect the JSON, edit it, then execute), and the executor stays stateless — new inputs never change old steps.
+
 **`second-brain-ingest-advanced`** (utils + gates, sequenced by `SKILL.md`): `wikilib.py` holds the shared atomic helpers; `init_run.py`, `validate_plan.py`, `check_links.py`, `check_scope.py`, `render_briefs.py`, `build_portal_log.py` are single-purpose steps, each with a test and a shared `_fixture.py`. There's no orchestrator script because agent work sits between the steps, so `SKILL.md` runs them in order and each check is a **gate** that exits 1 with findings.
 
 **`lint-unformat`** (utils + light orchestrator): `normalize_image_links.py` and `normalize_whitespaces.py` are atomic normalisers; `normalize_markdown.py` imports them and applies them independently or in sequence, with `argparse` `--help`. Gap to close if you touch it: no `references/usage.md` and no single entry point.
@@ -75,11 +79,12 @@ What makes it succeed: re-running is safe (SHA-256 idempotency lives in the orch
 1. List the skill's steps. Mark each one **deterministic** (same input → same output) or **judgement**.
 2. For each deterministic step, write an atomic util (function in `{domain}_lib.py` or a small script) and its test. Check the catalog first: if another skill owns that util, link to it instead of copying.
 3. If the deterministic steps run in sequence with loops or conditions, write an orchestrator: discovery, idempotency checks, `--dry-run`, per-item status, summary, exit codes.
-4. If there's setup (dependencies, a compiled helper), add an entry point that bootstraps, supports `--test`, and hands off to the orchestrator.
-5. Give every runnable script `--help`. Add `--json` and a fixed status vocabulary if an agent branches on the result.
-6. Write `references/usage.md` if `--help` doesn't cover output format, statuses, env vars or reuse.
-7. Rewrite `SKILL.md` to call the entry point and handle statuses. Delete the prose that described the algorithm.
-8. Verify: tests pass; `--help` exits 0; a human can follow `usage.md` without reading the sources.
+4. When steps hand data to each other, make the hand-off a **file or document with a schema** (JSON), not shared shell state: each step reads its input from the previous step's output, so any step can be run, tested, inspected or re-run alone.
+5. If there's setup (dependencies, a compiled helper), add an entry point that bootstraps, supports `--test`, and hands off to the orchestrator.
+6. Give every runnable script `--help`. Add `--json` and a fixed status vocabulary if an agent branches on the result.
+7. Write `references/usage.md` if `--help` doesn't cover output format, statuses, env vars or reuse.
+8. Rewrite `SKILL.md` to call the entry point and handle statuses. Delete the prose that described the algorithm.
+9. Verify: tests pass; `--help` exits 0; a human can follow `usage.md` without reading the sources.
 
 ## Anti-patterns
 
@@ -89,3 +94,6 @@ What makes it succeed: re-running is safe (SHA-256 idempotency lives in the orch
 - **Agent-only contract**: output is only JSON with no human-readable mode, or behaviour is only documented in `SKILL.md`. A human can't operate it.
 - **Silent side effects**: overwrites without `--force`, no `--dry-run`, no exit code. The agent can't tell success from failure.
 - **Copied utils**: the same helper pasted into two skills (see the `relink-wiki.py` drift in AGENTS.md *Known debt*). Give it one owner.
+- **Date-of-run identity**: naming an output with the *run* date when the source has its own timestamp (a recording's mtime, a document's date). The name drifts every re-run; derive the name from the source's own time.
+- **Duplex CLI**: logic written once for the shell and again (or only) for Python. If a `.sh` orchestrator grows loops and state, move the control flow into a Python orchestrator and leave the shell as setup-and-glue.
+- **Stateful executor**: the executor re-derives inputs (re-listing sources, re-checking the filesystem) instead of reading the plan document. Reproducibility from the plan file is lost; discovery belongs to the planning step only.
