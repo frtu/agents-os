@@ -6,7 +6,7 @@ Use this to **capture an AI-generated (or interviewer-written) interview report*
 
 ## What this is — and is NOT
 
-| | Interview Report (this template) | [[template-interview-q-a\|Q&A Note]] | Candidate Evaluation |
+| | Interview Report (this template) | Q&A Note (`3a`) | Candidate Evaluation |
 |---|---|---|---|
 | **Answers** | *"How did they do, in summary?"* | *"What was asked and what did they say?"* | *"How good was it, and do we hire?"* |
 | **Granularity** | Condensed themes + Pros/Cons | Question-by-question, faithful | Scored competencies + verdict |
@@ -192,7 +192,7 @@ Link the pre-interview candidate page, the Q&A note this report summarizes (if o
 
 ## Conventions
 
-- **Synthesis over transcript.** This is the gist layer — if you find yourself recording every question verbatim, you want the [[template-interview-q-a|Q&A Note]] instead.
+- **Synthesis over transcript.** This is the gist layer — if you find yourself recording every question verbatim, you want the Q&A Note (`3a`, written by `/meeting-minutes` with its hiring-interview case) instead.
 - **Pros before Cons, always.** Lead with capability, then gaps.
 - **Cons are actionable, not vague.** Name the specific wobble so the evaluation knows what to probe.
 - **Preserve the wobble.** "Needed prompting", "was unsure", "did not recall exactly" are gold — never edit them out to make the read cleaner.

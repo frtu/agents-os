@@ -2,20 +2,22 @@
 name: interview-2-capture-interview-q-a
 description: >
   Capture an interview from a transcript or AI-generated summary into two linked notes:
-  a faithful Q&A note and a condensed interview report. Both are generated from the
-  templates in references/. Use when the user says "create interview notes",
+  a faithful Q&A note (written by /meeting-minutes with its hiring-interview case) and a
+  condensed interview report (from this skill's template). Use when the user says "create interview notes",
   "capture interview Q&A", "turn transcript into Q&A", or "write the interview report".
-allowed-tools: Bash Read Write Edit Glob AskUserQuestion
+allowed-tools: Bash Read Write Edit Glob AskUserQuestion Skill
 ---
 
 # Interview Capture: Q&A Note + Report
 
-Transform an interview transcript or AI-generated summary into **two linked notes**, both driven by the templates in `references/`:
+Transform an interview transcript or AI-generated summary into **two linked notes**:
 
-| Output | Prefix | Template | Purpose |
-|--------|:------:|----------|---------|
-| **Q&A Note** | `3a` | [`references/template-interview-q-a.md`](references/template-interview-q-a.md) | Faithful, themed capture — question-by-question, preserves hedges and corrections |
-| **Interview Report** | `3b` | [`references/template-interview-report.md`](references/template-interview-report.md) | Condensed synthesis — Pros/Cons + themed prose, light judgment, no scores |
+| Output | Prefix | Produced by | Purpose |
+|--------|:------:|-------------|---------|
+| **Q&A Note** | `3a` | `/meeting-minutes` in Q&A mode with case [`b-hiring-interview`](../meeting-minutes/references/cases/b-hiring-interview.md) | Faithful, themed capture — question-by-question, preserves hedges and corrections |
+| **Interview Report** | `3b` | this skill, from [`references/template-interview-report.md`](references/template-interview-report.md) | Condensed synthesis — Pros/Cons + themed prose, light judgment, no scores |
+
+`/meeting-minutes` owns the Q&A format (its generic template plus the hiring-interview case). This skill owns the interview workflow: source routing, the report, the candidate dossier, the log and staging.
 
 The Q&A note is the *fidelity* layer; the report is the *gist* layer. Both feed the later post-interview evaluation (`/interview-3-post-review`) but neither scores or makes the hire call.
 
@@ -34,16 +36,9 @@ A raw transcript can produce **both** notes: extract the Q&A note first (`3a`), 
 
 ## Workflow
 
-### 1. Read the templates
+### 1. Read the report template
 
-Always start by reading both templates so the output matches the current house structure (they may have been revised):
-
-```bash
-cat "references/template-interview-q-a.md"
-cat "references/template-interview-report.md"
-```
-
-Follow the template's own frontmatter, section order, and "How to fill it correctly" rules. Do **not** inline a format here — the templates are the single source of truth.
+Read [`references/template-interview-report.md`](references/template-interview-report.md) each run so `3b` matches the current house structure. Follow its frontmatter, section order and fill rules. Do **not** inline a format here. The `3a` format lives in `/meeting-minutes`: don't read or restate it here.
 
 ### 2. Identify source & context
 
@@ -55,20 +50,24 @@ ls -1 "{Raw Candidate Materials}/" 2>/dev/null | \
   grep -viE "^Interview Briefing"
 ```
 
-Resolve the placeholders both templates need: `{product}`, `{slug}`, `{level}`, `{step}`, `{Interviewer}`, `{Date}`, `{Source}`. Pull `{product}`/`{level}` from the pre-interview candidate page (`1-candidate-{slug}.md`) if it exists; ask the user only for genuinely ambiguous values (e.g., interview step).
+Resolve the placeholders both notes need: `{product}`, `{slug}`, `{level}`, `{step}`, `{Interviewer}`, `{Date}`, `{Source}`. Pull `{product}`/`{level}` from the pre-interview candidate page (`1-candidate-{slug}.md`) if it exists; ask the user only for genuinely ambiguous values (e.g., interview step).
 
 If both an image and text source exist, read the image first (`Read` tool) — it often holds hand-written notes not in the transcript.
 
 ### 3. Extract and capture
 
-**For the Q&A Note (`3a`):**
-- Group questions by **theme**, not chronology (Intro & Motivation, Technical Deep-Dive, Impact & Achievements, Behavioral & Ownership, Candidate's Questions).
-- Quote each question verbatim (or close). Capture answers as **atomic bullets** close to what was said.
-- **Preserve corrections, hedges, and "I don't know"s** — these are signal; never smooth them away.
-- Nest follow-ups under their parent with `↳`.
-- Add the optional `**In short:**` one-line prose synthesis where bullets need a gist, and a one-glyph `*Signal:*` tag (`✅ / ⚠️ / ❌ / ➖`).
+**For the Q&A Note (`3a`):** invoke `/meeting-minutes` and let it write the note:
 
-**If `{step}` is `engineering-screen`:** this stage is retrospective, so the transcript is a sequence of **system deep dives**, not a themed Q&A. Use one `###` theme per system discussed (named after the system: *Policy Zones*, *Sub-column lineage*, …), plus *Background & Motivation*, *Roadmap Mapping*, and *Candidate's Questions*. Inside each deep dive, capture the mechanism, the scale numbers, and the point where it broke — those three are what the stage exists to extract. AI-mindset signal usually appears **inside** a deep dive rather than as its own question; tag it where it occurred and note it in the report. See [[step-hire-1b-engineering-screen|Step 1b]].
+```
+/meeting-minutes
+  mode: qa
+  case: b-hiring-interview
+  source: {transcript / AI Q&A summary}
+  output: wiki/projects/product-{product}/_interviews_/candidate-{slug}/3a-{step}-qa-{slug}.md
+  placeholders: {Full Name}, {slug}, {product}, {level}, {step}, {Interviewer}, {Date}, {Source}
+```
+
+It returns the path and the question/theme counts. Read the note back: `3b` is distilled from it. For `engineering-screen`, the case's deep-dive rules apply; carry any AI-mindset signal tagged inside a deep dive into the report.
 
 **For the Interview Report (`3b`):**
 - Lead Technical Abilities with **Pros before Cons**; keep both concrete (name the mechanism, the trade-off, the specific wobble).
@@ -76,14 +75,13 @@ If both an image and text source exist, read the image first (`Read` tool) — i
 - If a dimension wasn't discussed (e.g., AI tool usage), **say so explicitly** rather than omitting it.
 - Light judgment is allowed; **no scores or verdict** — those belong in the evaluation.
 
-### 4. Write both output files
+### 4. Write the report
 
-Write to the candidate folder:
+`3a` is already written by `/meeting-minutes` (its Related section links `3b`). Write:
 
-- `wiki/projects/product-{product}/_interviews_/candidate-{slug}/3a-{step}-qa-{slug}.md`
 - `wiki/projects/product-{product}/_interviews_/candidate-{slug}/3b-{step}-report-{slug}.md`
 
-Use the exact frontmatter and body structure from each template. Cross-link the two: the report's Related section points to `3a` ("the faithful capture this summarizes"); the Q&A note's Related section points to `3b`. Both link the pre-interview candidate page and the source profile. Leave any link plain text if the target page doesn't exist yet (wiki-schema Rule 22).
+Use the exact frontmatter and body structure from the template. The report's Related section points to `3a` ("the faithful capture this summarizes"). Both notes link the pre-interview candidate page and the source profile. Leave any link plain text if the target page doesn't exist yet (wiki-schema Rule 22).
 
 If the source only supports one note, create that one and note in the report why the other was skipped (e.g., "No verbatim Q&A available — report generated from AI summary only").
 
@@ -145,7 +143,7 @@ Do not commit unless the user explicitly asks.
 
 ## Conventions
 
-- **Templates are the source of truth.** Read `references/template-interview-*.md` each run and follow their structure and fill-rules; don't reinvent the format.
+- **Templates are the source of truth.** `3a` follows `/meeting-minutes` (case B); `3b` follows `references/template-interview-report.md`, read each run. Don't reinvent either format.
 - **File naming:** `3a-{step}-qa-{slug}.md` (Q&A note) and `3b-{step}-report-{slug}.md` (report). `{step}` ∈ `engineering-screen`, `coding`, `system-design`, `hiring-manager`, `team-match`, `bar-raiser`.
 - **Slug format:** lowercase, hyphenated name (e.g., `fred-t`).
 - **Neutral capture over judgment.** The Q&A note records; the report synthesizes with light judgment. Neither scores — the verdict lives in `/interview-3-post-review`.
@@ -158,11 +156,11 @@ Do not commit unless the user explicitly asks.
 
 **Only a Q&A summary available (no report-style sections):** produce `3a`; synthesize `3b` from `3a` (Pros/Cons and Summary can be distilled from the themed answers).
 
-**Screenshot with partial text:** extract what's visible, mark unclear spans `[unclear]`, and note the limitation in the note header's Source line.
+**Screenshot with partial text:** extract what's visible; `3a` marks unclear spans per case B; note the limitation on the `3b` Source line too.
 
-**No clear questions in transcript:** in `3a`, use `### Q: "{topic}"` from topic shifts; in `3b`, rely on the Summary and Pros/Cons which don't require verbatim questions.
+**No clear questions in transcript:** `3a` handles it per case B; in `3b`, rely on the Summary and Pros/Cons, which don't require verbatim questions.
 
-**Multiple interviewers:** note the interviewer per question in `3a`; the report `3b` stays single-voice with interviewers named in the header.
+**Multiple interviewers:** `3a` attributes per question (case B); the report `3b` stays single-voice with interviewers named in the header.
 
 ## Integration
 

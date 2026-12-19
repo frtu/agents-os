@@ -27,6 +27,37 @@ class TestTemplatesExist(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(CASES, "a-security-signoff-review.md")))
 
 
+class TestHiringInterviewCase(unittest.TestCase):
+    """Case B is the Q&A format /interview-2-capture-interview-q-a delegates to."""
+
+    def setUp(self):
+        self.case = read(os.path.join(CASES, "b-hiring-interview.md"))
+
+    def test_registered(self):
+        self.assertIn("b-hiring-interview.md", read(os.path.join(CASES, "README.md")))
+
+    def test_overrides_interview_specifics(self):
+        for token in (
+            "hiring, interview-qa",
+            "# Interview Q&A:",
+            "**Interviewer:**",
+            "Candidate's Questions",
+            "✅ strong / ⚠️ mixed / ❌ weak / ➖ neutral",
+            "engineering-screen",
+            "3b-{step}-report-{slug}",
+        ):
+            self.assertIn(token, self.case)
+
+    def test_builds_on_generic_template(self):
+        self.assertIn("minutes-qa.md", self.case)
+
+    def test_skill_documents_caller_contract(self):
+        skill = read(os.path.join(SKILL, "SKILL.md"))
+        self.assertIn("## Input when invoked by another skill", skill)
+        for token in ("`mode`", "`case`", "`output`", "Skip step 6"):
+            self.assertIn(token, skill)
+
+
 class TestQaTemplateContract(unittest.TestCase):
     def setUp(self):
         self.text = read(os.path.join(TEMPLATES, "minutes-qa.md"))

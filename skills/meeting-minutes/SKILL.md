@@ -7,9 +7,9 @@ description: >
   generated from the templates in references/. Use when the user says
   "capture meeting minutes", "meeting recap", "Q&A from this meeting",
   "key points from the meeting", "draft my response / recap for the thread",
-  or "what did we agree on". Hiring interviews stay with
-  /interview-2-capture-interview-q-a; team retrospectives stay with
-  /retrospective-3-report.
+  or "what did we agree on". Hiring interviews start at
+  /interview-2-capture-interview-q-a, which invokes this skill for its Q&A
+  note (case B); team retrospectives stay with /retrospective-3-report.
 allowed-tools: Bash Read Write Edit Glob Grep
 ---
 
@@ -31,6 +31,20 @@ The Q&A note *records*; the key-points recap *distills*. Both may live in one do
 | `references/templates/minutes-qa.md` | Mode is Q&A minutes, or combined output |
 | `references/templates/minutes-key-points.md` | Mode is key-points, or combined output |
 | `references/cases/README.md` | Always, before extracting — then load only the matching case |
+
+## Input when invoked by another skill
+
+A calling skill (e.g. `/interview-2-capture-interview-q-a`) passes:
+
+| Parameter | Meaning |
+| --- | --- |
+| `mode` | `qa`, `key-points` or `combined`: skip the mode question |
+| `case` | the case file to apply (e.g. `b-hiring-interview`): skip the registry lookup |
+| `source` | the transcript, notes or summary to capture |
+| `output` | the exact path to write |
+| `placeholders` | values the caller already resolved (names, step, product, slug…) |
+
+Then run steps 1-5 only: write the file, verify it, and return its path plus counts (questions, themes). The caller owns everything after the write: sibling notes, dossier links, log and staging. Skip step 6.
 
 ## Mode determination
 
@@ -59,7 +73,7 @@ The Q&A note *records*; the key-points recap *distills*. Both may live in one do
 - **Agreements only** in key-points mode: open items are listed as such, never phrased as settled.
 - **Fidelity beats brevity in the detail layer; brevity beats fidelity in the recap layer.**
 - **Templates and output carry no identifying real-world specifics** beyond what the source itself requires — the skill's own files stay generic (specifics live in `references/cases/`).
-- **Sibling skills:** hiring interviews → `/interview-2-capture-interview-q-a` (owns the interview-flavoured variants of this pattern); retrospectives → `/retrospective-3-report`; turning the minutes into wiki pages afterwards → `/second-brain-ingest`.
+- **Sibling skills:** hiring interviews → `/interview-2-capture-interview-q-a` (owns the interview workflow and the `3b` report; calls this skill with case B for the Q&A note); retrospectives → `/retrospective-3-report`; turning the minutes into wiki pages afterwards → `/second-brain-ingest`.
 
 ## Chaining
 

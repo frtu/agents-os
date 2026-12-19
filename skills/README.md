@@ -123,7 +123,7 @@ Workflows & Dependencies
 │   │  └─ interview-2-capture-interview-q-a [Optional]
 │   ├── meeting-minutes (Meeting captures: Q&A minutes + key-points recap)
 │   │  ├─ lint-transcript-normalise [Optional: transcript sources]
-│   │  ├─ interview-2-capture-interview-q-a [Boundary: hiring interviews]
+│   │  ├─ interview-2-capture-interview-q-a [Boundary: hiring interviews; it invokes meeting-minutes for its Q&A note]
 │   │  ├─ retrospective-3-report [Boundary: retrospectives]
 │   │  └─ change-management-1-stage [Optional: stage the capture]
 │   └── rewrite-clarity (Polish)
@@ -139,6 +139,7 @@ Workflows & Dependencies
 │   ├── interview-eval (Router)
 │   ├── ├─ interview-1-preparation (Prep)
 │   ├── ├─ interview-2-capture-interview-q-a (Capture)
+│   ├── │  └─ meeting-minutes [Q&A note `3a`, case B: hiring interview]
 │   ├── └─ interview-3-post-review (Evaluate)
 │   └── people-ingest (Feeds role data to prep)
 │
@@ -256,7 +257,7 @@ Clean up and normalize various document formats and sources.
   ```
 
 - **[rewrite-clarity](./rewrite-clarity/)** — Apply Amazon-style clear writing rules to documents; deck-design rules to pitches; engagement rules (hook, takeaway, action, honest urgency) to announcements and invites. Remove weasel words and improve clarity with data-driven language. Verbose phrases come from a committed dictionary (`config/word-replacements.json`) that `scripts/replace_words.py` applies without an agent; the skill grows it as new phrases are confirmed.
-- **[meeting-minutes](./meeting-minutes/)** — Capture a meeting (transcript, notes, thread) in two granularities from templates: a faithful themed Q&A note, or a short key-points recap of only what was agreed ("what did we agree on", "draft my response for the thread") that can be posted back. A combined deliverable puts key points on top and detail + references below. Hiring interviews stay with `interview-2-capture-interview-q-a`; retrospectives with `retrospective-3-report`. Case registry covers recurring meeting shapes (e.g. security sign-off reviews).
+- **[meeting-minutes](./meeting-minutes/)** — Capture a meeting (transcript, notes, thread) in two granularities from templates: a faithful themed Q&A note, or a short key-points recap of only what was agreed ("what did we agree on", "draft my response for the thread") that can be posted back. A combined deliverable puts key points on top and detail + references below. Hiring interviews start at `interview-2-capture-interview-q-a`, which invokes this skill for its Q&A note; retrospectives stay with `retrospective-3-report`. Case registry covers recurring meeting shapes (e.g. security sign-off reviews, hiring interviews).
 
   ```text
   /meeting-minutes <transcript-or-notes>                # asks once: Q&A, key points, or both
@@ -268,7 +269,7 @@ End-to-end candidate evaluation from preparation through final assessment.
 
 - **[interview-eval](./interview-eval/)** — Main interview evaluation workflow router.
 - **[interview-1-preparation](./interview-1-preparation/)** — Pre-interview preparation. Creates candidate source page with profile analysis, strengths/concerns, floor/target/stretch leveling and tailored questions. Generic skill bound to one vault: `references/vault-map.md` points to the vault's step pages, rubrics and ladders; `templates/` hold the output pages; `steps/` hold per-step overrides (system-design, engineering-screen).
-- **[interview-2-capture-interview-q-a](./interview-2-capture-interview-q-a/)** — Capture interview transcripts into linked Q&A notes and condensed interview reports.
+- **[interview-2-capture-interview-q-a](./interview-2-capture-interview-q-a/)** — Capture interview transcripts into linked Q&A notes and condensed interview reports. The Q&A note is written by `meeting-minutes` (case B: hiring interview); this skill owns the report template, source routing and the candidate dossier.
 - **[interview-3-post-review](./interview-3-post-review/)** — Post-interview evaluation. Creates structured evaluation page with scores, evidence, and recommendations.
 
 ### Review & Analysis Skills
@@ -689,7 +690,7 @@ graph TD
     LUNFORMAT -.->|optional cleanup| SBINGEST
     LUNFORMAT -.->|optional cleanup| IE2
     MINUTES -.->|optional cleanup| LTRANS
-    MINUTES -.->|boundary: hiring| IE2
+    IE2 -->|Q&A note via case B| MINUTES
     MINUTES -.->|boundary: retros| RT3
     MINUTES -.->|stage on request| CM1
     CLARITY -.->|polish any text| REV_ENG
