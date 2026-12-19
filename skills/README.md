@@ -121,6 +121,11 @@ Workflows & Dependencies
 │   ├── lint-unformat (Clean formatting)
 │   │  ├─ second-brain-ingest [Optional]
 │   │  └─ interview-2-capture-interview-q-a [Optional]
+│   ├── meeting-minutes (Meeting captures: Q&A minutes + key-points recap)
+│   │  ├─ lint-transcript-normalise [Optional: transcript sources]
+│   │  ├─ interview-2-capture-interview-q-a [Boundary: hiring interviews]
+│   │  ├─ retrospective-3-report [Boundary: retrospectives]
+│   │  └─ change-management-1-stage [Optional: stage the capture]
 │   └── rewrite-clarity (Polish)
 │      ├─ review-engineering-director
 │      ├─ review-product-strategy
@@ -251,6 +256,12 @@ Clean up and normalize various document formats and sources.
   ```
 
 - **[rewrite-clarity](./rewrite-clarity/)** — Apply Amazon-style clear writing rules to documents; deck-design rules to pitches; engagement rules (hook, takeaway, action, honest urgency) to announcements and invites. Remove weasel words and improve clarity with data-driven language. Verbose phrases come from a committed dictionary (`config/word-replacements.json`) that `scripts/replace_words.py` applies without an agent; the skill grows it as new phrases are confirmed.
+- **[meeting-minutes](./meeting-minutes/)** — Capture a meeting (transcript, notes, thread) in two granularities from templates: a faithful themed Q&A note, or a short key-points recap of only what was agreed ("what did we agree on", "draft my response for the thread") that can be posted back. A combined deliverable puts key points on top and detail + references below. Hiring interviews stay with `interview-2-capture-interview-q-a`; retrospectives with `retrospective-3-report`. Case registry covers recurring meeting shapes (e.g. security sign-off reviews).
+
+  ```text
+  /meeting-minutes <transcript-or-notes>                # asks once: Q&A, key points, or both
+  /meeting-minutes <source> mode=key-points tone-ref=<note.md>
+  ```
 ### Interview Workflow
 
 End-to-end candidate evaluation from preparation through final assessment.
@@ -600,6 +611,7 @@ graph TD
         LTRANS["lint-transcript-normalise"]
         CLARITY["rewrite-clarity"]
         INBOX["inbox-triage"]
+        MINUTES["meeting-minutes"]
     end
     
     subgraph Interview["Interview Workflow"]
@@ -676,6 +688,10 @@ graph TD
     LTRANS -->|must run before| SBINGEST
     LUNFORMAT -.->|optional cleanup| SBINGEST
     LUNFORMAT -.->|optional cleanup| IE2
+    MINUTES -.->|optional cleanup| LTRANS
+    MINUTES -.->|boundary: hiring| IE2
+    MINUTES -.->|boundary: retros| RT3
+    MINUTES -.->|stage on request| CM1
     CLARITY -.->|polish any text| REV_ENG
     CLARITY -.->|polish any text| REV_PROD
     CLARITY -.->|polish any text| RT3
