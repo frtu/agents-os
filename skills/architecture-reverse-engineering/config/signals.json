@@ -451,7 +451,8 @@
         "\\bexposed\\b",
         "\\bjooq\\b",
         "spring-boot-starter-data-jpa",
-        "\\bhibernate\\b"
+        "\\bhibernate\\b",
+        "\\bpgtask\\b"
       ]
     },
     "cache": {
@@ -771,7 +772,8 @@
         "@temporalio/",
         "\\bTEMPORAL_ADDRESS\\b",
         "go\\.uber\\.org/cadence",
-        "\\bconductor-client\\b"
+        "\\bconductor-client\\b",
+        "\\bpydantic-ai-harness\\b"
       ]
     },
     "local-stack": {
@@ -803,6 +805,10 @@
     {
       "match": "^https?://(www\\.)?(apache\\.org/licenses|confluent\\.io/confluent-community-license)",
       "category": "peer-url"
+    },
+    {
+      "match": "^openId$",
+      "category": "auth"
     }
   ],
   "runtime_specs": [
@@ -946,6 +952,16 @@
         "Containerfile"
       ],
       "regex": "^FROM\\s+(?:--platform=\\S+\\s+)?(\\S+)"
+    },
+    {
+      "spec": "image-env",
+      "files": [
+        "Dockerfile",
+        "Dockerfile.*",
+        "*.Dockerfile",
+        "Containerfile"
+      ],
+      "regex": "^ENV\\s+([A-Z_][A-Z0-9_]*(?:=[^\\s\\\\]+\\s+[A-Z_][A-Z0-9_]*=[^\\s\\\\]+)*)"
     },
     {
       "spec": "image-copy",

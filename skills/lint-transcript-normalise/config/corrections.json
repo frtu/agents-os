@@ -11,7 +11,109 @@
     "known_noise": "Top-level list of name-shaped tokens confirmed to mean nobody. The script ignores this key; it exists so the skill's manual sweep does not re-ask about them. Only add a token the user has confirmed is noise — a merely UNRESOLVED name stays out, so it gets surfaced again next time."
   },
   "known_noise": [
+    "recording in progress",
   ],
   "corrections": [
+    {
+      "correct": "fail-closed",
+      "type": "term",
+      "wikilink": "",
+      "variants": [
+        "finclose"
+      ],
+      "ambiguous_variants": [],
+      "note": "'by default, system is finclose' = fail-closed."
+    },
+    {
+      "correct": "Risk",
+      "type": "team",
+      "wikilink": "",
+      "variants": [
+        "RISC"
+      ],
+      "ambiguous_variants": [],
+      "note": "Risk org/team (KYB, KYC, EDD)."
+    },
+    {
+      "correct": "Temporal",
+      "type": "system",
+      "wikilink": "[[temporal|Temporal]]",
+      "variants": [
+        "Templot"
+      ],
+      "ambiguous_variants": [],
+      "note": "'Templot' resolved 2026-12-19."
+    },
+    {
+      "correct": "Elasticsearch",
+      "type": "system",
+      "wikilink": "[[elasticsearch|Elasticsearch]]",
+      "variants": [
+        "LatticSearch",
+        "Elixitats"
+      ],
+      "ambiguous_variants": [
+        "Elasticsearch"
+      ],
+      "note": "Review 2026-12-19 garbles."
+    },    
+    {
+      "correct": "Grep",
+      "type": "tool",
+      "wikilink": "",
+      "variants": [],
+      "ambiguous_variants": [
+        "Grip"
+      ],
+      "note": "'Grip' resolved as Grep; kept ambiguous (real word)."
+    },
+    {
+      "correct": "authz",
+      "type": "term",
+      "wikilink": "[[authorization|Authorization]]",
+      "variants": [
+        "authc"
+      ],
+      "ambiguous_variants": [],
+      "note": "Spoken shorthand: 'authc' (auth-see) is how 'authz' is routinely garbled in transcripts; authz = authorization ([[authorization]]). Do NOT confuse with 'authn' — that means authentication and maps to the separate 'authn' entry."
+    },
+    {
+      "correct": "authn",
+      "type": "term",
+      "wikilink": "[[authentication|Authentication]]",
+      "variants": [],
+      "ambiguous_variants": [
+        "authc"
+      ],
+      "note": "Spoken shorthand for authentication: verify who the caller is ([[authentication]]). 'authc' is listed ambiguous here and variant under 'authz' — spoken 'auth-see' is heard for both; human confirmation decides which."
+    },
+    {
+      "correct": "JWT token",
+      "type": "term",
+      "wikilink": "",
+      "variants": [
+        "GWT",
+        "GW token",
+        "DGWT",
+        "JVT",
+        "JBT",
+        "GW"
+      ],
+      "ambiguous_variants": [
+        "JWT"
+      ],
+      "note": "Review 2026-12-19: garbles of JWT. 'GW token'/'GWT' = JWT as issued by Auth API. 'JWT' itself already correct."
+    }, 
+    {
+      "correct": "Fred Tu",
+      "type": "person",
+      "wikilink": "[[fred-tu|Fred Tu]]",
+      "variants": [],
+      "ambiguous_variants": [
+        "Fred",
+        "Yu"
+      ],
+      "note": "'Fred' kept ambiguous (shared first name / real word)."
+    }
   ]
 }
