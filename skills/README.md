@@ -42,6 +42,7 @@ Harness names and their skills directories are listed in [Agent-Specific Setup](
 ./link-skills.sh "lint-unformat"
 ./link-skills.sh "lint-transcript-normalise"
 ./link-skills.sh "transcribe-voice-memo"
+./link-skills.sh "transcribe-youtube"
 
 # Writing mgmt
 ./link-skills.sh "rewrite-clarity"
@@ -114,6 +115,9 @@ Workflows & Dependencies
 │   ├── transcribe-voice-memo
 │   │  └─ lint-transcript-normalise (Normalize)
 │   │     └─ second-brain-ingest (Ingest) [Optional]
+│   ├── transcribe-youtube (YouTube captions → timestamped .md per video)
+│   │  ├─ second-brain-ingest [Optional]
+│   │  └─ change-management-1-stage [Optional: stage the pages]
 │   ├── inbox-triage (Transcript copy status)
 │   ├── transcribe-document (PDF / image → full-text .md next to each file)
 │   │  ├─ second-brain-ingest [Optional]
@@ -182,7 +186,8 @@ Workflows & Dependencies
     ├── scan-es-template (ES search templates → per-template field CSVs)
     │  ├─ second-brain-ingest [Optional: ingest the CSVs]
     │  └─ change-management-1-stage [Optional: stage the CSVs]
-    └── transcribe-voice-memo
+    ├── transcribe-voice-memo
+    └── transcribe-youtube (YouTube URL → transcript page)
 ```
 
 ### Dependency Legend
@@ -311,6 +316,10 @@ Miscellaneous tools for specific tasks.
   skill-maintainer/scripts/skill-maintainer.sh conversations digest --count 2 --json   # --test / --eval also available
   ```
 - **[transcribe-voice-memo](./transcribe-voice-memo/)** — Transcribe Apple Voice Memos using Whisper. Supports batch processing with language selection. The scripts run without an agent using the thresholds as-is; calibrating them from logged outcomes is an optional agent step.
+- **[transcribe-youtube](./transcribe-youtube/)** — Pull the transcript of any YouTube video (the "Show transcript" panel) into one Markdown page per video at `{out}/{channel}/{date} {title}.md` (default `./vault/raw/yt-transcripts` when it exists): every caption chunk as a `timestamp` / `text` pair, front matter from a template (URL, title, channel, published date, duration, caption track). A stdlib script drives `yt-dlp`: picks manual captions before the spoken-language auto track in `--lang` order, downloads json3, drops auto-caption rolling duplicates, writes atomically and idempotently, expands playlists on `--playlist`, and reports a fixed status per video (`written`, `skipped-exists`, `no-captions`, `error` + hint such as `update-ytdlp` / `bot-check`). `SKILL.md` adds judgement only on those exceptions (language choice, cookies, yt-dlp update, browser fallback). Usage: [`references/usage.md`](./transcribe-youtube/references/usage.md).
+  ```bash
+  transcribe-youtube/scripts/transcribe-youtube.sh <url> [<url> ...] [--out DIR] [--lang en] [--json]   # --list-tracks, --test, --eval
+  ```
 
 ### Retrospective Workflow
 
@@ -684,6 +693,7 @@ graph TD
         ESSCAN["scan-es-template"]
         SKC["skill-maintainer"]
         VOICE["transcribe-voice-memo"]
+        YTT["transcribe-youtube"]
     end
     
     %% Cross-workflow dependencies
@@ -704,6 +714,8 @@ graph TD
     CM1 -->|post-process| SBINGEST
     CM1 -->|post-process| IE
     VOICE -->|transcript source| LTRANS
+    YTT -.->|optional ingest| SBINGEST
+    YTT -.->|stage on request| CM1
     PDFX -.->|optional ingest| SBINGEST
     PDFX -.->|optional cleanup| LUNFORMAT
     INBOX -.->|proposes copies then| LTRANS
@@ -760,6 +772,9 @@ Some skills read shared environment variables to avoid repeating configuration o
 | `TRANSCRIBE_DOCUMENT_VENV` | `transcribe-document` | Private venv the entry script creates and maintains. | `~/.cache/transcribe-document/venv` |
 | `VOICE_MEMO_RISK_CONFIG`      | `transcribe-voice-memo`                                                                          | Thresholds JSON for GPU/CPU selection, used as-is (e.g. a pinned copy shared across machines). Only `mode_selection calibrate` changes thresholds.                 | `transcribe-voice-memo/config/risk_thresholds.json` |
 | `VOICE_MEMO_RECORDINGS_DIR`   | `transcribe-voice-memo`                                                                          | Recordings folder `batch_transcribe.sh` lists from (testing / non-standard layouts). Only the batch reads it.                                                       | Apple Voice Memos folder                            |
+| `TRANSCRIBE_YOUTUBE_YTDLP` | `transcribe-youtube` | yt-dlp command, split like a shell line, so extra flags fit (e.g. `--cookies-from-browser <browser>` after the user agrees). | `yt-dlp` |
+| `TRANSCRIBE_YOUTUBE_OUT` | `transcribe-youtube` | Default output folder for transcript pages. | `./vault/raw/yt-transcripts` if it exists, else `.` |
+| `TRANSCRIBE_YOUTUBE_PYTHON` | `transcribe-youtube` | Interpreter the entry script runs (stdlib only). | `python3` |
 | `BATCH_TASKS_JSON`            | `transcribe-voice-memo`                                                                          | Keep the batch task-list JSON (batch_plan.py output) at this path instead of a temp file.                                                                           | temp file                                           |
 | `WORKSPACES_ROOT`             | `inbox-triage`                                                                                   | Root folder containing one folder per vault; the origin vault (`global-inbox`) and target vaults live here. Precedence: positional parameter → this var → default. | `/Users/fred.tu/Documents/___Note___/Workspaces` |
 
