@@ -110,6 +110,9 @@ Workflows & Dependencies
 │   │  └─ change-management-1-stage → change-management-9-log (On request)
 │   └─ second-brain-refactor (Split a folder into subcategories)
 │   └─ second-brain-reorg (Reorganize: theme areas / user taxonomy / carve an area)
+│   └─ project-management (Obsidian PM scaffold: project pages + one-big-base dashboard)
+│      ├─ second-brain-ingest [Grounding: the ingested PM wiki pages]
+│      └─ change-management-1-stage [Optional: stage the scaffold]
 │
 ├── Document Processing
 │   ├── transcribe-voice-memo
@@ -246,6 +249,12 @@ Build and maintain an Obsidian-based knowledge base with LLM assistance.
   /second-brain-reorg resources/artifacts      # model proposes theme areas
   /second-brain-reorg split into data, metadata, infra
   /second-brain-reorg create area relevance-ranking
+  ```
+- **[project-management](./project-management/)** — Scaffold a project-management system inside an Obsidian vault: one project page per project (full typed-frontmatter schema), plus the one-big-base dashboard (`.base` file) whose vault-wide `kind` filter gathers all scattered projects into a single view with a per-project embedded slice. Layered scripts (`pm_lib.py` utils + `scaffold_pm.py` orchestrator + entry point) render the templates; statuses `written` / `skipped-exists` / `base-written` / `base-exists` / `error`. Differs from `second-brain-ingest` (processes existing sources; this scaffolds a running system). Usage: `references/usage.md`.
+
+  ```text
+  /project-management "Plan a Garden" "Paint a Fence"    # pages + dashboard base
+  /project-management "Plan a Garden" --dry-run          # report only
   ```
 
 ### Document Linting & Formatting
@@ -614,6 +623,9 @@ graph TD
         RESEARCH -->|then| SBLINT
         SBREORG -.->|routing table| SBINGEST
         SBREORG -.->|stage| CM1
+        PM["project-management<br/>(Obsidian PM scaffold)"]
+        PM -.->|grounded in| SBINGEST
+        PM -.->|stage on request| CM1
     end
     
     subgraph Lint["Document Cleanup"]
