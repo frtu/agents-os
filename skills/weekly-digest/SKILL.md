@@ -4,7 +4,9 @@ description: >
   Router for the two-phase weekly digest workflow. Runs weekly-1-aggregate then
   weekly-2-consolidate. Use when the user says "digest weekly", "process weekly
   updates", "weekly for {product}", or wants to take team updates all the way from
-  raw contributor files to the Slack-ready consolidated report.
+  raw contributor files to the Slack-ready consolidated report. Runs end to end
+  without asking for clarification; open questions are collected in the
+  `## Ambiguity Handling` section of the per-product pages.
 allowed-tools: Bash Read Glob AskUserQuestion Skill
 ---
 
@@ -20,9 +22,13 @@ Orchestrates the weekly digest end-to-end by chaining two sub-skills:
 This router selects the date and runs the phases in order; the detailed rules live
 in the sub-skills.
 
-**Streamlined flow:** The workflow minimizes confirmation prompts. User approval
-happens via `git diff` / `git add` after all files are written. Only genuinely
-ambiguous decisions (new project creation, conflicting mappings) pause for input.
+**No clarification by default:** neither phase pauses for input. Ambiguous decisions
+(conflicting mappings, missing targets, new projects, unclear lines) get a safe
+default, and their alternatives and questions are written to the `## Ambiguity
+Handling` section at the bottom of each per-product page. Project pages and portal
+only take those answers after clarification (`/weekly-1-aggregate <date> resolve`).
+User approval happens via `git diff` / `git add` after all files are written. Pass
+"interactive" through to both phases if the user asks to be prompted instead.
 
 ## Inputs
 
@@ -49,7 +55,7 @@ unprocessed=$(comm -23 <(echo "$raw_dates") <(echo "$processed_dates"))
 **Auto-select logic:**
 - If exactly one unprocessed date exists → use it automatically (no prompt)
 - If multiple unprocessed dates exist → auto-select the most recent one
-- If no unprocessed dates → show all available dates and ask which to reprocess
+- If no unprocessed dates → reprocess the most recent date and say so (the user can name another)
 
 When auto-selecting, announce the choice:
 ```
@@ -60,8 +66,8 @@ Auto-selected 2026-09-11 (most recent unprocessed week).
 
 > Invoke `/weekly-1-aggregate <date>`
 
-Let it run to completion (it writes the per-product wiki files and updates project
-pages, pausing for confirmations along the way).
+Let it run to completion (it writes the per-product wiki files and applies
+clear-cut project-page updates, without pausing).
 
 ### 3. Run Phase 2 — Consolidate
 
@@ -85,12 +91,17 @@ Phase 1 (aggregate):
 
 Phase 2 (consolidate):
 - wiki/projects/_weekly_/<date>-consolidated.md
+
+Open ambiguities: <N> — see `## Ambiguity Handling` in the per-product pages.
+Answer them, then run /weekly-1-aggregate <date> resolve (and re-run
+/weekly-2-consolidate <date> if the report changes).
 ```
 
 ## Running a single phase
 
 - Only need the per-product wiki pages / project tracking? → `/weekly-1-aggregate <date>`
 - Wiki pages already exist and you only want the Slack report? → `/weekly-2-consolidate <date>`
+- Answered the ambiguity questions? → `/weekly-1-aggregate <date> resolve`
 
 ## Quick Reference
 
@@ -99,3 +110,4 @@ Phase 2 (consolidate):
 | "digest weekly {date}"                       | full router (Phase 1 → Phase 2) |
 | "aggregate weekly" / "weekly phase 1"        | `/weekly-1-aggregate`           |
 | "consolidate weekly" / "weekly final report" | `/weekly-2-consolidate`         |
+| "resolve weekly {date}" / answers to `A1…`   | `/weekly-1-aggregate … resolve` |

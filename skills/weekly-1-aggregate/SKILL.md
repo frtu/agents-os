@@ -5,13 +5,17 @@ description: >
   into per-product wiki weekly pages and roll each project's Key Features checklist
   forward. Use when the user says "aggregate weekly", "weekly phase 1", "weekly for
   {product}", or when invoked by the weekly-digest router. Produces the per-product
-  wiki files that weekly-2-consolidate reads.
+  wiki files that weekly-2-consolidate reads. Runs without asking by default:
+  ambiguous calls get a safe default, and their alternatives and questions go into
+  an `## Ambiguity Handling` section at the bottom of each per-product page. Say
+  "resolve weekly <date>" to apply answered questions to project pages and portal,
+  or "interactive" to be asked inline instead.
 allowed-tools: Bash Read Write Edit Glob Grep AskUserQuestion
 ---
 
 # Weekly Digest — Phase 1: Aggregate
 
-A 4-step interactive workflow that processes raw contributor updates into
+A 4-step workflow (plus an on-demand Step 5) that processes raw contributor updates into
 **per-product** wiki weekly pages and updates the individual project pages:
 
 1. `wiki/projects/_weekly_/<date>-product-a.md` — wiki page for the Product A team
@@ -21,8 +25,10 @@ A 4-step interactive workflow that processes raw contributor updates into
 The single consolidated Slack report is produced by the **next phase**,
 `weekly-2-consolidate`, which reads the per-product wiki files created here.
 
-The workflow is **interactive** — each step pauses for user confirmation before
-moving on. Do not skip ahead; do not guess on ambiguous mappings.
+The workflow **does not ask for clarification by default**. Each step shows what it
+did and moves on; ambiguous calls get a safe default and are logged in the
+`## Ambiguity Handling` section of the output (see [Ambiguity Policy](#ambiguity-policy)).
+The user reviews the result via `git diff` before staging.
 
 ## Inputs
 
@@ -44,20 +50,42 @@ moving on. Do not skip ahead; do not guess on ambiguous mappings.
 
 - `wiki/projects/_weekly_/<date>-product-a.md` and `<date>-product-b.md`
 - Updated `## Key Features` on touched project pages
-- Portal target dates + `## Sources` links updated
+- Portal `## Sources` links updated (target dates only for answered questions)
+- An `## Ambiguity Handling` section at the bottom of each per-product page when
+  something was ambiguous
 - These per-product wiki files are the **input** to `weekly-2-consolidate`.
 
-## Ambiguity Handling
+## Ambiguity Policy
 
-**STOP and ask** if any of these occur:
+**Default mode — decide, log, don't ask.** When any of these occur, apply the
+default from the template, keep going, and add an entry to the `## Ambiguity Handling`
+section at the bottom of the per-product page:
 
 1. Task-to-project mapping is unclear (multiple plausible projects)
 2. A significant task stream has no matching project in portal.md
 3. Contributors report conflicting status for the same work item
 4. A contributor's update is missing key sections
 5. Project is missing a target date or `## Key Features` section in portal/project page
+6. A feature's completion, a project's completion, an Eng Excellence call or a
+   highlight is borderline
 
-Never invent project groupings. Never silently guess.
+Read [`references/templates/ambiguity-handling.md`](references/templates/ambiguity-handling.md)
+before writing the section: it owns the placement, the entry format and the default
+for each entry type.
+
+Rules:
+
+- **Never invent project groupings.** Never create a project page or portal entry
+  without an explicit answer.
+- **Never guess silently.** Every default that a reasonable reader could dispute gets
+  an entry with its alternatives and one question.
+- **Project pages and `portal.md` are only changed by clear-cut updates** (Step 3
+  routine ticks, `## Sources` links). Anything resolved through an ambiguity entry
+  reaches them **only after the user answers**, via [Step 5](#step-5--apply-clarifications-on-request).
+
+**Interactive mode (opt-in).** If the user says "interactive", "ask me" or similar,
+ask each ambiguity inline (same alternatives, same question) instead of logging it,
+apply the answer right away, and leave no entry for it.
 
 ## Emoji Normalization
 
@@ -66,7 +94,7 @@ Normalize these to plain text form (`:emoji:` / `[:emoji:]`) using the
 **`lint-unformat`** skill before parsing — run it over the raw files for the date:
 
 ```bash
-python3 .claude/commands/lint-unformat/scripts/normalize_image_links.py "raw/daily/Weekly updates/<date>-<product>/"*.md
+python3 <skills-dir>/lint-unformat/scripts/normalize_image_links.py "raw/daily/Weekly updates/<date>-<product>/"*.md
 ```
 
 Use `--dry-run` first to preview. See the `lint-unformat` skill for details.
@@ -75,8 +103,9 @@ Use `--dry-run` first to preview. See the `lint-unformat` skill for details.
 
 # The 4-Step Workflow
 
-Each step ends with a checkpoint. Show the user what you have, get confirmation,
-then proceed.
+Each step ends with a short summary of what was decided. Do not wait for
+confirmation; ambiguous calls go to `## Ambiguity Handling` (see
+[Ambiguity Policy](#ambiguity-policy)).
 
 ## Step 1 — Project Mapping & Selection
 
@@ -85,15 +114,12 @@ contributor updates to a valid project from `portal.md`.
 
 ### 1.1 Identify date and products
 
-If the user didn't specify a date, list available folders and ask:
+If the user didn't specify a date, auto-select the most recent raw date that has no
+`wiki/projects/_weekly_/<date>-product-*.md` yet (or the most recent date if all are
+processed) and announce it. Both products are digested.
 
 ```
-Available weekly updates:
-- 2026-06-12 (product-a, product-b)
-- 2026-06-05 (product-a, product-b)
-- 2026-05-29 (product-a, product-b)
-
-Which date should I process? (both products will be digested)
+Auto-selected 2026-06-12 (most recent unaggregated week: product-a, product-b).
 ```
 
 ### 1.2 Read raw updates
@@ -130,16 +156,18 @@ For each entry, capture:
   Examples:
   - `Reload from Archive` task → `project-reload-archive` (NOT `project-a-write`)
   - `XX migration to new cluster` → `project-xx-cluster-migration`
-- If a task could plausibly map to multiple projects → **STOP and ask the user**:
+- If a task could plausibly map to multiple projects → map it to the **most specific**
+  candidate and log a `mapping` entry, the other candidates as alternatives:
 
   ```
-  Ambiguous mapping for task: "Component template support for Domain A"
-  Candidates:
-    a) project-reload-archive
-    b) project-user-service
-    c) other (specify)
+  ### A1 · mapping — Component template support for Domain A
+  - **Default applied:** under project-reload-archive
+  - **Alternatives:** a) project-user-service · b) other (specify)
+  - **Question:** Which project does "Component template support" advance?
   ```
-- If a task has no plausible project match → **candidate it for Eng Excellence**.
+- If a task has no plausible project match → **candidate it for Eng Excellence**. If
+  it is a significant, multi-week stream, also log a `no-project` entry (alternative:
+  create a new project).
 
 ### 1.4.1 Eng Excellence default heuristic (Pattern: operational work)
 
@@ -158,47 +186,35 @@ Keep under the project (NOT Eng Excellence):
 - Issue fix that materially advances a Key Feature of an in-progress project
 - Documentation co-shipped with a feature (RFC complete, design doc for a milestone)
 
-After mapping, **show the BAU candidate list** with inline reassignment option:
+After mapping, **accept the Eng Excellence list as is** (no prompt). For any item
+that could also advance a tracked project, log an `eng-excellence` entry whose
+alternative is that project. If the user later replies with a reassignment string
+(`"1,3 → project-x; 5 → project-y"`), parse it directly, without a follow-up question.
 
-```
-Proposed Eng Excellence items:
-  [1] HTTP 504 alerts on long-running Task endpoint resolved (Armel)
-  [2] Reduce log volume -18% for user-service (Armel)
-  [3] Async HTTP callback guidance doc (Armel)
-  ...
+### 1.5 Show the mapping table
 
-Options:
-  a) Accept all as Eng Excellence (Recommended)
-  b) Reassign items — specify in format: "1,3 → project-x; 5 → project-y"
-```
-
-**Single prompt** — user either accepts or provides reassignment string. Do NOT ask
-a follow-up question; parse the reassignment string directly.
-
-### 1.5 Show mapping table and confirm
-
-Present a table per product:
+Print a table per product as a summary, then continue:
 
 ```
 === PRODUCT A ===
 Project (display name)              | Tasks
 ------------------------------------|-----------------------------------
-Product A - Migration               | 5 tasks (Harry, Karine, Willy)
-Reload from Archive.                | 3 tasks (Harry, Willy)
-XXX Pilot                           | 2 tasks (Mary)
+Product A - Migration               | 5 tasks (Alice, Bob, Carol)
+Reload from Archive.                | 3 tasks (Alice, Carol)
+XXX Pilot                           | 2 tasks (Dana)
 [Eng Excellence]                    | 4 tasks (BAU, support, ...)
 
 === PRODUCT B ===
 ...
 
-Options:
-  a) Confirm mappings
-  b) Edit mappings — specify changes (can include "create new project: <name> for items X,Y")
+Open ambiguities: product-a A1, A2 · product-b none
 ```
 
-**Creating new projects:** If the user requests a new project (e.g., "items 4,5 → new project New provider integration"), create the project page with basic structure, add it to portal.md, and ask for target date in the same flow. Do not require a separate confirmation step.
-
-**Wait for confirmation before proceeding.**
+**Creating new projects:** only on an explicit answer (in Step 5, in interactive mode
+or when the user asks up front, e.g. "items 4,5 → new project New provider
+integration"). Then create the project page with basic structure, add it to
+portal.md, and take the target date from the same answer (or log a
+`missing-target` entry).
 
 ---
 
@@ -211,14 +227,10 @@ Options:
 
 For each project in the mapping:
 
-- Read its portal.md entry. If `Target:` is **missing or empty**, ask:
-
-  ```
-  No target date set for project: <Display Name> (project-x)
-  When is the next milestone? (e.g. "Mid June", "Q3", "End of Q2")
-  ```
-
-- Once provided, **update portal.md** by editing the entry to include
+- Read its portal.md entry. If `Target:` is **missing or empty**, show no target and
+  log a `missing-target` entry: *"When is the next milestone for <Display Name>?
+  (e.g. "Mid June", "Q3", "End of Q2")"*. Leave portal.md unchanged.
+- Once answered (Step 5), **update portal.md** by editing the entry to include
   `— Target: <date>` (append after Alias if not present).
 
 ### 2.2 Highlights candidate generation
@@ -228,14 +240,10 @@ For each project mentioned this week:
 1. Read the project page (e.g. `wiki/projects/product-a/.../project-x.md`).
 2. Find the `## Key Features` checklist. Each `- [ ]` line is a tracked feature.
 3. From this week's tasks, identify which align with a Key Feature.
-4. If a project does not have a `## Key Features` section, **ask the user**:
-
-   ```
-   project-x has no `## Key Features` section.
-   What features should I track for it? (bulleted list, I'll add it to the project page)
-   ```
-
-   Once provided, edit the project page to add the section.
+4. If a project does not have a `## Key Features` section, do not add one. Log a
+   `missing-key-features` entry whose alternative is a proposed checklist drawn from
+   this week's tasks, asking *"Which features should be tracked for project-x?"*.
+   Once answered (Step 5), edit the project page to add the section.
 
 ### 2.2.1 Highlight admission criteria (Pattern: stakeholder filter)
 
@@ -266,16 +274,11 @@ Draft Highlights / Lowlights:
 - :tada: Domain fully adopted to new service on prod
 - :tada: Product feature migrated successfully from legacy service for XX teams
 - :bomb: Heavy query by domain team triggered circuit breaker (recovered)
-
-Options:
-  a) Use these highlights
-  b) No highlights this week — skip to Key Projects only
-  c) Edit highlights — provide replacement list
 ```
 
-If user selects (b), omit the `## Highlights / Lowlights` section from the wiki file entirely.
-
-**Wait for confirmation before proceeding.**
+Use the draft as is. Items that only just miss (or only just pass) the admission bar
+get a `highlight` entry with the opposite choice as alternative. If no item
+qualifies, omit the `## Highlights / Lowlights` section from the wiki file entirely.
 
 ---
 
@@ -347,23 +350,29 @@ project-xx:
 **Default behavior:** Apply all changes immediately without asking for confirmation.
 The user reviews via `git diff` / `git add` before committing — that is the approval gate.
 
-**Only ask for confirmation** if there are ambiguous changes (conflicting status, unclear
-completion state). For routine feature-tick updates, proceed directly.
+**Ambiguous changes are not applied** (conflicting status, unclear completion state):
+leave the line as is on the project page, log a `conflict` or `feature-state` entry,
+and apply it only after the answer (Step 5). Routine feature-tick updates proceed
+directly.
 
 ### 3.3 Project completion check
 
-After applying ticks, if **ALL** Key Features for a project are `[x]` (no `[:work_in_progress:]` markers, no subtasks open):
+After applying ticks, if **ALL** Key Features for a project are `[x]` (no `[:work_in_progress:]` markers, no subtasks open),
+leave the status unchanged, write no `:checked:`, and log a `completion` entry:
 
 ```
-Project: <Display Name> — all tracked features are accomplished.
-  a) Mark project as Complete (status → Complete, add :checked: in reports)
-  b) Add new features (provide list)
+### A3 · completion — <Display Name>
+- **Default applied:** status unchanged, no :checked:
+- **Alternatives:** a) Mark project as Complete · b) Add new features (provide list)
+- **Question:** Is <Display Name> complete, or what comes next?
 ```
 
-- If (a): update project page YAML/status to "Complete" and add `:checked:` after
-  the project name in the wiki file (Step 4). This `:checked:` marker carries
-  through to the consolidated report in Phase 2.
-- If (b): append new `- [ ]` features and keep project status In Progress.
+On answer (Step 5):
+
+- (a): update project page YAML/status to "Complete" and add `:checked:` after the
+  project name in the wiki file. This `:checked:` marker carries through to the
+  consolidated report in Phase 2.
+- (b): append new `- [ ]` features and keep project status In Progress.
 
 ---
 
@@ -424,6 +433,10 @@ Last Updated: <date>
 ## Related
 
 - [[<date>-<product>|Previous week: <product> <prev-date>]]
+
+## Ambiguity Handling
+
+<entries per references/templates/ambiguity-handling.md — omit the section if none>
 ```
 
 **Conventions:**
@@ -435,6 +448,9 @@ Last Updated: <date>
 - If project is marked Complete in Step 3, append ` :checked:` after the
   `[[project-x|Display Name]]` link.
 - Quarter tag: `<year>-q<1-4>` based on the date.
+- `## Ambiguity Handling` is always the **last** section. Write it from
+  [`references/templates/ambiguity-handling.md`](references/templates/ambiguity-handling.md);
+  each entry goes in the file of the product it concerns.
 
 ### 4.3 (Optional) Source page
 
@@ -449,9 +465,29 @@ add a `## Related` link to it. If not, omit the section.
 
 ---
 
+## Step 5 — Apply clarifications (on request)
+
+Run only when the user answers entries, e.g. "resolve weekly 2026-06-12",
+`/weekly-1-aggregate <date> resolve`, or a reply like `"A1 b; A3 a; A4: Mid Q3"`.
+Answers may also be typed into the file (an `Answer:` line under an entry).
+
+1. Read the `## Ambiguity Handling` section of each `<date>-<product>.md`.
+2. For each **answered, open** entry, apply the answer where its
+   `Applies to on answer` line points: **append** to the existing project page
+   (`## Key Features`, status, `## Weekly Signal`) or edit the `portal.md` entry
+   (`Target:`). Create a project page only if the answer explicitly asks for one.
+3. Update the body of the weekly page if the answer changes it (mapping moved,
+   `:checked:` added, highlight promoted).
+4. Mark the entry `resolved — <answer> (<date>)`. Leave unanswered entries open and
+   untouched. Never apply an unanswered entry's alternative.
+5. Report what changed per file. If `<date>-consolidated.md` already exists and an
+   answer changes the report, suggest re-running `/weekly-2-consolidate <date>`.
+
+---
+
 ## Post-Phase Bookkeeping
 
-After Steps 1–4 are complete and confirmed:
+After Steps 1–4 are complete:
 
 ### Update portal
 
@@ -475,6 +511,7 @@ Aggregated weekly updates for Product A and Product B teams into per-product wik
 **Created:** <date>-product-a.md, <date>-product-b.md
 **Projects updated:** <list>
 **Features ticked / projects completed:** <summary>
+**Open ambiguities:** <N or none>
 ```
 
 ### Report to user & handoff
@@ -488,7 +525,10 @@ Project pages updated:
 - <project-x>: <N> features ticked
 - <project-y>: marked Complete
 
-Portal updated: target dates for <list>
+Portal updated: <sources / target dates>
+
+Open ambiguities: <N> (product-a A1–A3, product-b A1) — answer them and run
+/weekly-1-aggregate <date> resolve to apply to project pages and portal.
 
 Next: run /weekly-2-consolidate <date> to produce the Slack-ready final report.
 ```
@@ -501,7 +541,10 @@ Next: run /weekly-2-consolidate <date> to produce the Slack-ready final report.
   when match is specific.
 - **Emoji normalization:** Slack image URLs → text emoji in all wiki outputs.
 - **Wiki link in wiki files:** `[[project-x|Display Name]]`.
-- **Target dates** live in portal.md; ask before assuming.
+- **Target dates** live in portal.md; never assume one — log a `missing-target` entry.
+- **No clarification by default:** apply the safe default, log alternatives and the
+  question in `## Ambiguity Handling` (last section). Project pages and portal take
+  the answer only after clarification (Step 5). Interactive mode is opt-in.
 - **Key Features 3-state model:**
   - `- [ ]` — not started / planned
   - `- [ ] ... [:work_in_progress:]` — active this week, NOT yet done

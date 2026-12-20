@@ -1,10 +1,11 @@
 ---
 name: weekly-2-consolidate
 description: |
-  Phase 2 of the weekly digest. Consolidate the per-product wiki weekly pages (produced by weekly-1-aggregate) into a single Slack-ready final report written for a wider audience, with honest completion status. Use when the user says "consolidate weekly", "weekly phase 2", "weekly final report", or when invoked by the weekly-digest router.
+  Phase 2 of the weekly digest. Consolidate the per-product wiki weekly pages (produced by weekly-1-aggregate) into a single Slack-ready final report written for a wider audience, with honest completion status. Use when the user says "consolidate weekly", "weekly phase 2", "weekly final report", or when invoked by the weekly-digest router. Never asks for clarification by default: unclear lines get a conservative default and their alternatives and questions are appended to the `## Ambiguity Handling` section of the per-product aggregate pages, keeping the Slack report clean.
 allowed-tools: Bash Read Write Edit Glob AskUserQuestion
 references:
   - references/weekly-report-template.md
+  - ../weekly-1-aggregate/references/templates/ambiguity-handling.md
 ---
 
 # Weekly Digest — Phase 2: Consolidate
@@ -52,9 +53,15 @@ draft is nearly as long as the per-product pages, you have not done Phase 2.
 If the per-product wiki files for `<date>` don't exist, **STOP** and tell the user
 to run `/weekly-1-aggregate <date>` first.
 
+  - The **`## Ambiguity Handling`** section at the bottom of each per-product page:
+    open entries are already applied as defaults in the page body — consolidate
+    from the body as written. Never repeat them in the report.
+
 ## Output
 
 - `wiki/projects/_weekly_/<date>-consolidated.md` — the Slack-ready final report.
+- New `Phase 2` entries appended to the `## Ambiguity Handling` section of the
+  per-product pages (see §6), when a line was unclear.
 
 ---
 
@@ -233,11 +240,25 @@ priority-stripping, project merging, product ordering, emphasis (`**bold**` /
 
 ## 6. In case of doubt
 
-- If a surviving line is unclear, consult the project page for its objective and
-  audience (see Inputs → Judgment context).
-- Still unclear, ask the project lead or team for clarification.
-- After clarification, propose to enrich the project page — ideally by filling its
-  `## Weekly Signal` block (below) so the clue is captured for next time.
+Do **not** ask for clarification by default.
+
+1. If a surviving line is unclear (meaning, weight, merge target, health), consult the
+   project page for its objective and audience (see Inputs → Judgment context).
+2. Still unclear → apply the **conservative default** and keep going: drop the line
+   (or the thin project), downgrade `[:done:]` to `[:work_in_progress:]`, keep it out
+   of Highlights, keep the project's own bullet rather than guess a merge.
+3. Append a `consolidate` entry, tagged `Phase 2`, to the `## Ambiguity Handling`
+   section (last section) of the **per-product page** the line came from, following
+   [`../weekly-1-aggregate/references/templates/ambiguity-handling.md`](../weekly-1-aggregate/references/templates/ambiguity-handling.md).
+   Continue its numbering; create the section if absent. Its question is for the
+   project lead; its alternative is usually a proposed `## Weekly Signal` clue
+   (below), and `Applies to on answer` points at that project page.
+4. **Never** write the entry into the consolidated report, and **never** edit the
+   project page yourself. The clue reaches the project page only after the answer,
+   via `/weekly-1-aggregate <date> resolve`.
+
+**Interactive mode (opt-in).** If the user says "interactive" or "ask me", ask the
+question inline instead, and on the answer propose the `## Weekly Signal` enrichment.
 
 ## Project-page `## Weekly Signal` clues
 
@@ -277,7 +298,7 @@ feedback if needed. The git staging (`git add`) is the approval gate.
 
 ## Post-Phase Bookkeeping
 
-After the consolidated file is confirmed:
+After the consolidated file is written:
 
 ### Update log
 
@@ -291,6 +312,7 @@ Consolidated Product A + Product B weekly pages into a Slack-ready report.
 **Created:** <date>-consolidated.md
 **Highlights:** <count or N/A>
 **Projects surfaced:** <list>
+**New ambiguities (Phase 2):** <N or none>
 ```
 
 ### Final report to user
@@ -301,6 +323,10 @@ Phase 2 (consolidate) complete. Created:
 
 Source wiki pages:
 - <date>-product-a.md, <date>-product-b.md
+
+Open ambiguities: <N> (see `## Ambiguity Handling` in the source pages) — answer
+them and run /weekly-1-aggregate <date> resolve, then re-run this phase if the
+report changes.
 ```
 
 ---
@@ -346,6 +372,9 @@ Source wiki pages:
 - **Eng Excellence:** plain text, 2-3 combined bullets, one BAU %. Combine
   percentages across teams (`~30%` not `5% Product A, 15% Product B`).
 - **`:checked:`** after a project name when marked Complete in the wiki files.
+- **No clarification by default:** conservative default + a `Phase 2` entry in the
+  per-product pages' `## Ambiguity Handling`; never in the Slack report, never
+  straight into a project page.
 
 ## Edge Cases
 

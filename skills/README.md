@@ -342,9 +342,9 @@ Router + three steps for `wiki/people/`: the ladder structure, then the people p
 
 Two-phase workflow for aggregating and consolidating weekly team updates.
 
-- **[weekly-digest](./weekly-digest/)** — Router for the two-phase weekly digest workflow.
-- **[weekly-1-aggregate](./weekly-1-aggregate/)** — Phase 1: Aggregate contributor updates into per-product wiki pages.
-- **[weekly-2-consolidate](./weekly-2-consolidate/)** — Phase 2: Consolidate per-product pages into a single Slack-ready report.
+- **[weekly-digest](./weekly-digest/)** — Router for the two-phase weekly digest workflow. Runs without asking for clarification by default.
+- **[weekly-1-aggregate](./weekly-1-aggregate/)** — Phase 1: Aggregate contributor updates into per-product wiki pages. Ambiguous calls get a default plus alternatives and questions in an `## Ambiguity Handling` section at the bottom of each page; `resolve` applies the answers to project pages and portal.
+- **[weekly-2-consolidate](./weekly-2-consolidate/)** — Phase 2: Consolidate per-product pages into a single Slack-ready report. Unclear lines are logged as `Phase 2` entries in the per-product pages' `## Ambiguity Handling`, never in the report.
 
 ## Skill Internal Structure & Composition
 
@@ -634,6 +634,7 @@ graph TD
         
         WD --> W1
         W1 --> W2
+        W2 -.->|ambiguity-handling template| W1
     end
     
     subgraph People["People Workflow"]
