@@ -98,5 +98,11 @@ everything else.
   (Start, Approve, Retry…), never workflow-engine internals.
 - **Engine independence.** Never leak Temporal/engine concepts outside the
   backend `workflow/` package. Business code depends on `workflow/port.py` only.
+- **Docs sync.** Update `backend/README.md` (Configuration table) and
+  `backend/.env.example` in the same change whenever an env var, CLI flag, or
+  `start.sh` command changes; keep `AGENTS.md` run commands in step.
+- **Status lives in `_specs_/README.md` only.** Implementation status, when
+  tracked, is ticked there (`- [x]`) in the same change — never in `AGENTS.md`,
+  `README.md`, or code comments.
 - **Camel on the wire.** The JSON contract (`backend` snake_case → camelCase)
   must stay in lockstep with `frontend/src/types/domain.ts`.

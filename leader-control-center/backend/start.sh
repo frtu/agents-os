@@ -26,9 +26,13 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../scripts/start-lib.sh
 source "$SCRIPT_DIR/../scripts/start-lib.sh"
 
-RUN_DIR="$SCRIPT_DIR/.run"
+# RUN_DIR is overridable so tests never touch a real run's pid/log.
+RUN_DIR="${RUN_DIR:-$SCRIPT_DIR/.run}"
 PID_FILE="$RUN_DIR/backend.pid"
 LOG_FILE="$RUN_DIR/backend.log"
+# Present while the docker stack runs because this script started it, so a
+# later `./start.sh stop` (another process) knows it may tear it down.
+DOCKER_MARK="$RUN_DIR/docker.started"
 STOP_TIMEOUT="${STOP_TIMEOUT:-10}"
 
 # Everything below (uv sync, uvicorn) needs the backend folder — the old
@@ -58,6 +62,8 @@ fi
 DOCKER_PORTS="${DOCKER_PORTS:-}"
 # Optional command run (from backend/) once the stack is healthy; never fatal.
 DOCKER_READY_CMD="${DOCKER_READY_CMD:-}"
+# Optional web UI port of the stack, printed with the endpoints.
+DOCKER_UI_PORT="${DOCKER_UI_PORT:-}"
 
 WITH_DOCKER=1
 KEEP_DOCKER=0
@@ -95,7 +101,8 @@ Options:
 
 Environment variables (or backend/.env):
     PORT, HOST, DOCKER_COMPOSE (docker compose file/folder), DOCKER_PORTS
-    (host ports to check), DOCKER_READY_CMD (run once healthy), CORS_ORIGINS,
+    (host ports to check), DOCKER_READY_CMD (run once healthy), DOCKER_UI_PORT
+    (stack web UI, printed after start), STOP_TIMEOUT, CORS_ORIGINS,
     SQLITE_PATH, SIMULATION_TICK_SECONDS, SCHEDULER_TICK_SECONDS
     (see .env.example)
 
@@ -115,7 +122,7 @@ while [[ $# -gt 0 ]]; do
         start) COMMAND="start"; FOREGROUND=false; shift ;;
         fg) COMMAND="fg"; FOREGROUND=true; shift ;;
         stop) COMMAND="stop"; shift ;;
-        restart) COMMAND="restart"; shift ;;
+        restart) COMMAND="restart"; FOREGROUND=false; shift ;;
         status) COMMAND="status"; shift ;;
         logs) COMMAND="logs"; shift ;;
         -p|--port) lcc_need_value "$@"; PORT="$2"; shift 2 ;;
@@ -126,7 +133,7 @@ while [[ $# -gt 0 ]]; do
         --skip-sync) SKIP_SYNC=true; shift ;;
         --all) ALL=true; shift ;;
         --help) usage ;;
-        *) echo "Unknown option: $1 (see --help)" >&2; exit 1 ;;
+        *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
     esac
 done
 
@@ -136,7 +143,8 @@ FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 export CORS_ORIGINS="${CORS_ORIGINS:-http://localhost:$FRONTEND_PORT,http://127.0.0.1:$FRONTEND_PORT}"
 
 # Timestamped progress logging to stderr (bootstrap-python practice).
-log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] start.sh: $*" >&2; }
+log() { lcc_log "$@"; }
+log "Command: $COMMAND (foreground=$FOREGROUND, docker=$WITH_DOCKER, keep-docker=$KEEP_DOCKER, all=$ALL, skip-sync=$SKIP_SYNC)"
 
 # ---- backend process (pid file + log) -------------------------------------- #
 
@@ -158,20 +166,21 @@ running_pid() {
 check_docker() {
     if ! command -v docker >/dev/null 2>&1; then
         echo "Error: docker not found; the docker stack needs Docker. Install it or use --no-docker." >&2
-        exit 1
+        exit 2
     fi
     if ! docker info >/dev/null 2>&1; then
         echo "Error: the Docker daemon is not running. Start Docker Desktop, or use --no-docker." >&2
-        exit 1
+        exit 2
     fi
     if [[ ! -f "$DOCKER_COMPOSE" ]]; then
         echo "Error: docker compose file not found: $DOCKER_COMPOSE (set DOCKER_COMPOSE in .env, or use --no-docker)." >&2
-        exit 1
+        exit 2
     fi
 }
 
+# Run inside the stack's folder so its own .env (compose interpolation) applies.
 docker_stack() {
-    docker compose -f "$DOCKER_COMPOSE" "$@"
+    (cd "$(dirname "$DOCKER_COMPOSE")" && docker compose -f "$(basename "$DOCKER_COMPOSE")" "$@")
 }
 
 # Stack health from its running containers: "absent" (none running),
@@ -203,7 +212,7 @@ await_docker() {
     for ((i = 0; i < HEALTH_TIMEOUT_S / 2; i++)); do
         status="$(docker_health)"
         if [[ "$status" == "healthy" ]]; then
-            log "Docker stack ready ($DOCKER_COMPOSE)"
+            log "Docker stack ready ($DOCKER_COMPOSE)${DOCKER_UI_PORT:+ · UI http://localhost:$DOCKER_UI_PORT}"
             if [[ -n "$DOCKER_READY_CMD" ]]; then
                 (cd "$SCRIPT_DIR" && eval "$DOCKER_READY_CMD") >/dev/null \
                     || log "Warning: DOCKER_READY_CMD failed: $DOCKER_READY_CMD"
@@ -230,6 +239,8 @@ docker_up() {
     log "Starting docker stack (docker compose -f $DOCKER_COMPOSE up -d)..."
     docker_stack up -d
     STARTED_DOCKER=1
+    mkdir -p "$RUN_DIR"
+    touch "$DOCKER_MARK"
     await_docker &
     HEALTH_PID=$!
     disown "$HEALTH_PID" # no job notice when cleanup stops it
@@ -238,9 +249,12 @@ docker_up() {
 docker_down() {
     # Only stop the containers this run started; a stack that was already
     # running (e.g. from ../start.sh) is left alone.
+    [[ "$WITH_DOCKER" == "1" ]] || return 0  # --no-docker / app-only restart
+    [[ -f "$DOCKER_MARK" ]] && STARTED_DOCKER=1
     if [[ "${STARTED_DOCKER:-0}" == "1" && "$KEEP_DOCKER" == "0" ]]; then
         log "Stopping docker stack..."
         docker_stack down || true
+        rm -f "$DOCKER_MARK"
     elif [[ "$WITH_DOCKER" == "1" ]]; then
         log "Docker stack left running. Stop it with:"
         log "  docker compose -f $DOCKER_COMPOSE down"
@@ -262,6 +276,10 @@ print_endpoints() {
     log "Interfaces:"
     log "  API (Swagger UI): http://localhost:$PORT/api"
     log "  REST + WS:        http://localhost:$PORT/api/v1"
+    log "  OpenAPI JSON:     http://localhost:$PORT/openapi.json"
+    if [[ "$WITH_DOCKER" == "1" && -n "$DOCKER_UI_PORT" ]]; then
+        log "  Docker UI:        http://localhost:$DOCKER_UI_PORT — web console of $DOCKER_COMPOSE"
+    fi
 }
 
 do_start() {
@@ -270,7 +288,13 @@ do_start() {
         log "Already running (pid $pid) — nothing to do ('./start.sh restart' to bounce)"
         return 0
     fi
-    [[ "$SKIP_SYNC" == false ]] && uv sync --quiet
+    lcc_require uv "install it: https://docs.astral.sh/uv/"
+    if [[ "$SKIP_SYNC" == true ]]; then
+        log "Skipping 'uv sync' (--skip-sync)"
+    else
+        log "Running 'uv sync' (use --skip-sync to skip)"
+        uv sync --quiet
+    fi
 
     docker_up
 
@@ -279,14 +303,19 @@ do_start() {
     [[ "$RELOAD" == true ]] && UVICORN_ARGS+=(--reload)
 
     if [[ "$FOREGROUND" == true ]]; then
-        # Historic behavior (what plain `./start.sh` always did): uvicorn in
-        # this shell; Ctrl+C/SIGTERM runs cleanup, which kills the whole
-        # process tree (uv → uvicorn → reload children) then tears the docker
-        # stack down if this run started it.
+        # Historic behavior (what plain `./start.sh` always did): uvicorn
+        # attached to this terminal. It runs as a child, not via `exec` —
+        # exec would replace this shell and drop the trap. Ctrl+C/SIGTERM (or
+        # uvicorn exiting) runs cleanup, which kills the whole process tree
+        # (uv → uvicorn → reload children) then tears the docker stack down
+        # if this run started it.
         trap cleanup SIGINT SIGTERM EXIT
         print_endpoints
         log "Press Ctrl+C to stop."
-        exec uv run uvicorn "${UVICORN_ARGS[@]}"
+        uv run uvicorn "${UVICORN_ARGS[@]}" &
+        APP_PID=$!
+        wait "$APP_PID" || true
+        exit 0
     fi
 
     cmd="uv run uvicorn ${UVICORN_ARGS[*]}"
@@ -334,12 +363,13 @@ do_status() {
     return $rc
 }
 
-# Foreground cleanup — with `exec uvicorn` the script IS the server process,
-# so the trap fires only on signals delivered to this pid; docker teardown
-# reads STARTED_DOCKER / KEEP_DOCKER.
+# Foreground cleanup (trap on SIGINT/SIGTERM/EXIT): stop the uvicorn tree
+# and the health watcher, then the docker stack per STARTED_DOCKER /
+# KEEP_DOCKER.
 cleanup() {
     trap - SIGINT SIGTERM EXIT
     log "Stopping backend..."
+    lcc_kill_tree "${APP_PID:-}" "$STOP_TIMEOUT" 2>/dev/null || true
     lcc_kill_tree "${HEALTH_PID:-}" 2>/dev/null || true
     docker_down
 }

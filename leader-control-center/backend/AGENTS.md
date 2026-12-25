@@ -35,6 +35,19 @@ uv sync --extra dev && uv run pytest             # tests
 
 Local config: copy `.env.example` to `.env` (gitignored), read by `./start.sh` and `../start.sh`.
 
+### Agent runtime rules
+
+- Prefer `./start.sh start` / `./start.sh stop` (background, pid in
+  `.run/backend.pid`, output in `.run/backend.log`); plain `./start.sh` (= `fg`)
+  only for one-shot runs you will Ctrl+C.
+- `./start.sh restart` restarts the app only and leaves the `DOCKER_COMPOSE`
+  stack alone unless `--all` is passed; `stop` tears the stack down only if this
+  script started it (`.run/docker.started`) or with `--all`.
+- Pass `--no-docker` when you only need the Python app (the simulation engine
+  needs no dependencies).
+- Changing `start.sh` or `../scripts/start-lib.sh`: keep
+  `tests/test_start_script.py` green.
+
 ## Dependencies
 
 Temporal is optional (the simulation engine runs in-process). Start it when a

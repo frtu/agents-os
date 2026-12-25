@@ -12,24 +12,41 @@ lcc_load_env() {
     local env_file="$LCC_ROOT/backend/.env" line count=0 key
     if [[ ! -f "$env_file" ]]; then
         if [[ -f "$LCC_ROOT/backend/.env.example" ]]; then
-            echo "backend/.env not found — creating it from backend/.env.example"
+            lcc_log "backend/.env not found — creating it from backend/.env.example"
             cp "$LCC_ROOT/backend/.env.example" "$env_file"
         else
-            echo "backend/.env not found and no .env.example to copy — continuing without it"
+            lcc_log "backend/.env not found and no .env.example to copy — continuing without it"
             return 0
         fi
     fi
+    lcc_log "Loading backend/.env"
     while IFS= read -r line || [[ -n "$line" ]]; do
         # Skip blanks and whole-line comments; accept an optional `export `.
         [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)= ]] || continue
         key="${BASH_REMATCH[2]}"
         if [[ -n "${!key+x}" ]]; then
-            continue  # shell env wins
+            lcc_log "  .env: $key already set in environment — keeping shell value"
+            continue
         fi
         eval "export ${line#export }"
         count=$((count + 1))
     done < "$env_file"
+    lcc_log "  .env: loaded $count variable(s)"
     return 0
+}
+
+# Timestamped progress logging to stderr, tagged with the calling script.
+lcc_log() {
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $(basename "$0"): $*" >&2
+}
+
+# Fail fast with an install hint when a required tool is missing (exit 2).
+lcc_require() {
+    local tool="$1" hint="${2:-}"
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        lcc_log "ERROR: $tool not found${hint:+ — $hint}"
+        exit 2
+    fi
 }
 
 # Refuse to start on a busy port (usually a leftover from a previous run).

@@ -83,8 +83,13 @@ that `../start.sh` composes on:
 It loads `backend/.env` (creating it from `.env.example` on first run), refuses
 busy ports (backend and `DOCKER_PORTS`), and reuses a docker stack that is
 already healthy, in which case it leaves it running on exit. Ctrl+C otherwise
-stops the backend and the containers it started. Once the stack is healthy it
-runs `DOCKER_READY_CMD`, if set.
+stops the backend and the containers it started; a background `start` leaves
+a `.run/docker.started` marker so a later `stop` tears down the stack it
+brought up. `docker compose` runs inside the stack's folder, so the stack's own
+`.env` applies. Once the stack is healthy it runs `DOCKER_READY_CMD`, if set.
+A missing `uv`, Docker daemon or compose file, or an unknown option, exits
+with code 2. `tests/test_start_script.py` covers the lifecycle offline (shim
+`docker`/`uv` on `PATH`, temp `RUN_DIR`).
 
 Backend only, by hand:
 
@@ -257,6 +262,8 @@ Precedence in `start.sh`: CLI flags > shell environment > `backend/.env` > defau
 | `DOCKER_COMPOSE` | `../_infra_/docker-temporal/docker-compose.yml` | docker compose file or folder (relative → from `backend/`) that `start.sh` starts/stops with the app |
 | `DOCKER_PORTS` | *(empty)* | host ports the docker stack publishes (space/comma-separated), checked for conflicts before `up` |
 | `DOCKER_READY_CMD` | *(empty)* | command run from `backend/` once the docker stack is healthy; failures only warn |
+| `DOCKER_UI_PORT` | *(empty)* | web UI port of the docker stack, printed with the endpoints after start |
+| `STOP_TIMEOUT` | `10` | seconds `start.sh stop` waits for a graceful exit before SIGKILL |
 | `SIMULATION_TICK_SECONDS` | `2.5` | seconds between simulation ticks; `0` disables |
 | `SCHEDULER_TICK_SECONDS` | `5` | seconds between scheduler ticks (fire due Schedule occurrences, settle runs); `0` disables firing |
 | `CONSOLE_UI_ENABLED` | `true` | mount the Gradio console at `/ui` (spec 002) |
