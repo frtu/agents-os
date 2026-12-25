@@ -321,6 +321,10 @@ Projects and product features articulate along a WHAT/HOW split:
 
 **Cross-linking contract:** product → "Time-bounded work lives in [[…-delivery]]"; project → "The WHAT lives in [[…]]. This page is the HOW." Naming convention: `{capability}-delivery.md` when the feature page is `{capability}.md`.
 
+### Folder READMEs
+
+Each product area (`product/{area}/`) and project folder (`projects/{project}/`) carries a `README.md` saying what belongs there and indexing its pages. **Before placing a page, read the README of the candidate folder.** The managed *Product areas & projects in this vault* block at the end of every `docs/wiki-architecture*.md` lists the current folders with one line each; `/second-brain` → *Refresh READMEs* regenerates it.
+
 ### Hierarchical Structure
 
 1. **Transversal initiatives**: `projects/{initiative-name}/`

@@ -60,6 +60,7 @@ Always search the most specific subfolders to write into, or fallback to parent 
 
 - `wiki/portal.md` — master catalog of every wiki page, organized by category. Update on every ingest.
 - `wiki/log.md` — append-only chronological record. Never edit existing entries.
+- `README.md` in every non-empty `wiki/product/{area}/` and `wiki/projects/{project}/` folder — the folder's intro + page index; the workspace `README.md` lists them under `## Product area` and `## Projects`. Kept current by `/second-brain` → *Refresh READMEs*, which also maintains the managed `README index convention` block of every `docs/wiki-schema*.md` (full rule there).
 
 ## Page Format
 

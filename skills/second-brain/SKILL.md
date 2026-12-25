@@ -1,16 +1,37 @@
 ---
 name: second-brain
 description: >
-  Set up a new Obsidian knowledge base with the LLM Wiki pattern. Use when
-  the user wants to create a second brain, initialize a vault, set up a
-  personal knowledge base, or says "onboard". Guides through an interactive
-  wizard to configure vault name, location, domain, agent support, and tooling.
-allowed-tools: Bash Read Write Glob Grep
+  Set up and maintain Obsidian knowledge bases with the LLM Wiki pattern.
+  Three modes: (1) onboard a single vault through an interactive wizard
+  ("create a second brain", "initialize a vault", "onboard"); (2) generate a
+  new multi-vault workspace, asking for its theme before anything else
+  ("new workspace", "create a workspace about X", "generate a workspace");
+  (3) refresh the README index of existing workspaces — one README per
+  product area and project folder, the workspace README's "Product area" and
+  "Projects" sections, and the managed blocks of every docs/wiki-schema*.md
+  and docs/wiki-architecture*.md ("refresh the READMEs", "make sure every
+  vault has a README", "update the product area / projects index").
+  Differs from /second-brain-ingest (turns sources into pages) and
+  /second-brain-reorg (moves pages between folders): this skill creates
+  vaults and keeps their folder indexes current.
+allowed-tools: Bash Read Write Edit Glob Grep
 ---
 
-# Second Brain — Onboarding Wizard
+# Second Brain — Onboarding, Workspaces & README Index
 
 Set up a new Obsidian knowledge base using the LLM Wiki pattern. The LLM acts as librarian — reading raw sources, compiling them into a structured interlinked wiki, and maintaining it over time.
+
+## Pick the mode
+
+| The user wants… | Mode |
+| --- | --- |
+| A single vault, wizard-style ("onboard", "create a second brain") | **A. Onboarding Wizard** (below) |
+| A new workspace in a folder of workspaces ("new workspace", "workspace about X") | **B. New Workspace** |
+| Existing vaults' READMEs and docs brought up to date | **C. Refresh READMEs** |
+
+Modes B and C run the entry point `<skill-directory>/scripts/second-brain.sh`. Don't read the script sources to run it: `second-brain.sh <subcommand> --help` and `references/usage.md` are enough.
+
+# A. Onboarding Wizard
 
 ## Wizard Flow
 
@@ -143,6 +164,64 @@ Show the user:
    > https://chromewebstore.google.com/detail/obsidian-web-clipper/cnjifjpddelmedmihgijeibhnjfabmlf
 3. **How to start** — open the vault folder in Obsidian, clip an article to `raw/`, then run `/second-brain-ingest`
 
+# B. New Workspace
+
+A **workspace** is `{root}/{name}/` holding `README.md`, `bootstrap.sh`, `skills/`, `sessions/` and the vault in `vault/` (`raw/`, `docs/`, `wiki/`, `output/`).
+
+1. **Ask for the theme first.** Before reading or writing any file, ask one question:
+   > "What is this workspace about? Give me its theme in a sentence."
+   Everything else is derived from the answer.
+2. **Derive, then confirm one question at a time** (same style as the wizard):
+   - Name: a short kebab-case slug of the theme (default offered, user may change).
+   - Root: the folder that holds the workspaces. Default: the current directory.
+   - Agent configs and CLI tools: wizard Steps 4 and 5.
+3. **Scaffold:**
+   ```bash
+   <skill-directory>/scripts/second-brain.sh scaffold-workspace --root {root} --name {name} --theme "{theme}" --json
+   ```
+   `created` → continue. `exists` → the folder is taken: propose another name and ask. `error` → report the message and stop.
+4. **Adapt the docs to the theme.** Fill the *Additions* section of `vault/docs/wiki-schema-extension.md` and `vault/docs/wiki-architecture-extension.md` with theme-specific rules (domain tags, expected product areas and project folders, naming). Leave the copied base files unchanged: the extension wins on conflict.
+5. **Write `README.md`** at the workspace root from `references/templates/workspace-readme.md`: title, theme quote, Scope bullets, Layout, Dependencies. Leave the two index sections to the refresh.
+6. **Agent config(s)** at the workspace root, as in wizard step 2 (templates in `references/agent-configs/`).
+7. **Log** the setup in `vault/wiki/log.md` (wizard step 4 format).
+8. **Index:** run mode C on this workspace (`--workspace {root}/{name}`).
+9. **Register in the parent index:** if `{root}/README.md` lists workspaces, add one entry for the new workspace in the same format as its neighbours (routing row and directory entry). Do not create a parent index if none exists.
+10. **Report** the tree, the files to review (README, extensions), and the next step: run `./bootstrap.sh` in the workspace to link skills, then `/second-brain-ingest`.
+
+# C. Refresh READMEs
+
+Keeps three things in step with the folders under `wiki/product/` and `wiki/projects/`:
+
+- a `README.md` in every non-empty area and project folder (template `references/templates/area-readme.md`);
+- the `## Product area` and `## Projects` sections of the workspace `README.md` (`references/templates/index-sections.md`), inserted before `## Dependencies`;
+- a managed block in **every** `docs/wiki-schema*.md` (the README convention, `references/templates/docs-schema-block.md`) and `docs/wiki-architecture*.md` (the area/project routing list, `references/templates/docs-architecture-block.md`).
+
+Steps:
+
+1. **Scope.** The workspaces the user named (`--workspace DIR`, repeatable), else: the current directory is itself a workspace → `--workspace .`; otherwise it holds workspaces → `--root .`.
+2. **Every vault has a topic README.** Dry-run first:
+   ```bash
+   <skill-directory>/scripts/second-brain.sh refresh-readmes {scope} --dry-run --json
+   ```
+   For each `missing-readme`, write the workspace `README.md` from `references/templates/workspace-readme.md`, taking the topic from the vault's agent config, `docs/*-extension.md` and `wiki/portal.md`.
+3. **Intros.** For each `needs-intro` item, read the folder's page titles and opening lines and write a title plus a one- or two-sentence intro (what the folder covers, key terms in bold) into an intros JSON file in a temporary location (format in `references/usage.md`). Intros are judgement; the rest is the script's.
+4. **Run for real:** the same command without `--dry-run`, with `--intros {file}`.
+5. **Map the statuses:**
+
+   | Status | Follow-up |
+   | --- | --- |
+   | `written`, `refreshed`, `sections-updated`, `block-updated` | Changed: list them in the report |
+   | `up-to-date`, `skipped-empty` | Nothing to do |
+   | `skipped-exists` | Hand-written README, left alone and still indexed. Mention it; never overwrite it |
+   | `needs-intro` | An intro was missing: write it and re-run (step 3) |
+   | `missing-readme` | Write the workspace README (step 2), re-run |
+   | `error` | Report the path and message |
+
+6. **Log** one entry per changed workspace in `vault/wiki/log.md`: `## [YYYY-MM-DD] refresh | READMEs` with the counts.
+7. **Report** per workspace: READMEs written/refreshed, hand-written ones kept, docs files updated.
+
+Rules: a README marked `second-brain:readme generated` keeps only its title and intro across refreshes, so edit those, never its tables. Never add the marker to a hand-written README unless the user asks.
+
 ## Reference Files
 
 These files are bundled with this skill and available at `<skill-directory>/references/`:
@@ -154,10 +233,16 @@ These files are bundled with this skill and available at `<skill-directory>/refe
 - `agent-configs/codex.md` — AGENTS.md template
 - `agent-configs/cursor.md` — Cursor rules template
 - `agent-configs/gemini.md` — GEMINI.md template
+- `templates/workspace-readme.md` — workspace README skeleton (modes B, C)
+- `templates/area-readme.md`, `templates/index-sections.md` — folder README and workspace index sections (script-filled, mode C)
+- `templates/docs-schema-block.md`, `templates/docs-architecture-block.md` — managed blocks of the docs files (script-filled, mode C)
+- `templates/docs-extension.md`, `templates/workspace-bootstrap.sh` — workspace scaffold files (mode B)
+- `usage.md` — `second-brain.sh` options, statuses, exit codes, intros JSON
+- `../config/readme-index.json` — section headings, table rows, "does not belong here" lines
 
 ## Next Steps
 
-After setup is complete, the user's workflow is:
+Run mode C after ingests that open a new product area or project folder. After setup is complete, the user's workflow is:
 
 1. **Clip articles** to `raw/` using the Obsidian Web Clipper
 2. **Ingest sources** with `/second-brain-ingest` — processes raw files into wiki pages

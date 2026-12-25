@@ -1,0 +1,29 @@
+{
+  "categories": {
+    "product": {"kind": "product area", "section": "Product area",
+                "empty": "_No product area with content yet._",
+                "not_here": ["Time-bounded delivery work → `wiki/projects/`",
+                             "Generic, product-independent concepts → `wiki/concepts/`"]},
+    "projects": {"kind": "project", "section": "Projects",
+                 "empty": "_No project folders yet._",
+                 "not_here": ["Durable product knowledge (features, entities, personas) → `wiki/product/`",
+                              "Generic concepts → `wiki/concepts/`"]}
+  },
+  "index_table": {
+    "header": ["| Folder | README | Covers |", "|---|---|---|"],
+    "row": "| {name} | [README]({path}) | {summary} |",
+    "root_name": "*(root)*"
+  },
+  "pages_table": {
+    "header": ["| Page | Summary |", "|---|---|"],
+    "row": "| {link} | {summary} |"
+  },
+  "folders_table": {
+    "header": ["| Folder | Pages |", "|---|---|"],
+    "row": "| `{name}/` | {pages} |",
+    "compact_over": 6
+  },
+  "docs_list_row": "- `{path}` — {summary} ([README]({link}))",
+  "summary_max_chars": 200,
+  "insert_sections_before": "## Dependencies"
+}

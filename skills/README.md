@@ -95,7 +95,7 @@ Workflows & Dependencies
 │         └─ change-management-1-stage [Optional]
 │
 ├── Knowledge Management (Second Brain)
-│   ├── second-brain (Setup)
+│   ├── second-brain (Setup · New workspace · Refresh READMEs)
 │   ├─ second-brain-ingest (Ingest)
 │   │  ├─ second-brain-lint (Health check)
 │   │  └─ second-brain-query (Search & synthesize)
@@ -230,7 +230,11 @@ A multi-step workflow for staging, refactoring, and committing changes to git re
 
 Build and maintain an Obsidian-based knowledge base with LLM assistance.
 
-- **[second-brain](./second-brain/)** — Set up a new Obsidian knowledge base with the LLM Wiki pattern. Interactive wizard for vault configuration.
+- **[second-brain](./second-brain/)** — Set up and maintain Obsidian knowledge bases with the LLM Wiki pattern. Three modes: (A) interactive wizard for a single vault; (B) generate a new workspace (`README.md`, `bootstrap.sh`, `skills/`, `sessions/`, `vault/`), asking for its theme before anything else; (C) refresh the README index: one README per non-empty `wiki/product/{area}/` and `wiki/projects/{project}/` folder, the workspace README's `## Product area` / `## Projects` sections, and a managed block in every `docs/wiki-schema*.md` / `docs/wiki-architecture*.md`. Layered scripts (`readme_lib.py` utils + `refresh_readmes.py` / `scaffold_workspace.py` orchestrators + `second-brain.sh` entry point); hand-written READMEs are never overwritten. Usage: `references/usage.md`.
+  ```
+  /second-brain new workspace                 # asks for the theme first
+  /second-brain refresh the READMEs           # all workspaces under the current folder
+  ```
 - **[second-brain-ingest](./second-brain-ingest/)** — Process raw source documents into wiki pages.
 - **[second-brain-ingest-advanced](./second-brain-ingest-advanced/)** — Orchestrate a large multi-source ingest with parallel writer sub-agents: atomic pages → bubble-up syntheses/references → optional external deliverable (e.g. a review). A pre-assigned slug contract (`plan.json`) plus script gates (scope, links, portal/log, staging lists) keep parallel writers safe and the run deterministic.
 - **[second-brain-lint](./second-brain-lint/)** — Health-check the wiki for contradictions, orphan pages, stale claims, and missing cross-references.
@@ -600,7 +604,7 @@ graph TD
     end
     
     subgraph SecondBrain["Knowledge Management"]
-        SB["second-brain<br/>(Setup)"]
+        SB["second-brain<br/>(Setup · Workspace · READMEs)"]
         SBINGEST["second-brain-ingest"]
         SBLINT["second-brain-lint"]
         SBQUERY["second-brain-query"]
