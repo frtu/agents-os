@@ -136,7 +136,9 @@ class MainTest(unittest.TestCase):
         self.assertIn("[project.scripts]", start.read_text())
         self.assertIn("./start.sh", (self.target / "README.md").read_text())
         self.assertIn("./start.sh", (self.target / "AGENTS.md").read_text())
-        self.assertIn(".run/", (self.target / ".gitignore").read_text())
+        ignore = (self.target / ".gitignore").read_text().splitlines()
+        self.assertIn(".run/", ignore)  # whole line: git reads a trailing `# …` as pattern text
+        self.assertFalse([l for l in ignore if "#" in l and not l.lstrip().startswith("#")])
 
     def test_architecture_doc_skeleton_and_agents_rule(self):
         run([str(self.target), "--date", "2026-01-02"])

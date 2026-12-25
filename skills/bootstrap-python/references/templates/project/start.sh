@@ -174,8 +174,9 @@ do_start() {
     if kill -0 "$!" 2>/dev/null; then
         log "Started (pid $!) — './start.sh logs' to follow, './start.sh stop' to stop"
     else
-        log "WARNING: process (pid $!) exited immediately — check $LOG_FILE"
+        log "ERROR: process (pid $!) exited immediately — check $LOG_FILE"
         rm -f "$PID_FILE"
+        return 1   # non-zero so callers (scripts, agents) see the failed start
     fi
     print_endpoints
 }

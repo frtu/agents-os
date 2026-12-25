@@ -128,10 +128,11 @@ def test_restart_leaves_dependencies_running(fake_docker):
     env, stack, calls = fake_docker
     assert run("start", "--fg", "--skip-sync", env=env).returncode == 0
     assert run("stop", env=env).returncode == 0
-    assert run("restart", env=env).returncode == 0  # not running: app-only stop/start, no docker
-    assert run("stop", env=env).returncode == 0
-    assert run("restart", "--all", env=env).returncode == 0  # also bounces the stack
-    assert run("stop", "--no-docker", env=env).returncode == 0
+    bg = {**env, "APP_CMD": "sleep 30"}  # background start needs a process that stays up
+    assert run("restart", env=bg).returncode == 0  # not running: app-only stop/start, no docker
+    assert run("stop", env=bg).returncode == 0
+    assert run("restart", "--all", env=bg).returncode == 0  # also bounces the stack
+    assert run("stop", "--no-docker", env=bg).returncode == 0
     lines = calls.read_text().splitlines()
     assert lines == [f"{stack.resolve()} compose up -d",    # start --fg
                      f"{stack.resolve()} compose stop",     # stop
@@ -172,3 +173,19 @@ def test_start_prints_interfaces(fake_docker):
     assert "Docker UI" not in out  # DOCKER_UI_PORT unset
     proc = run("start", "--fg", "--skip-sync", env={**env, "DOCKER_UI_PORT": "8080"})
     assert "Docker UI: http://localhost:8080" in proc.stdout + proc.stderr
+
+
+@pytest.mark.skipif(shutil.which("uv") is None, reason="uv not on PATH")
+@pytest.mark.skipif((ROOT / ".run" / "app.pid").exists(), reason="app already running via start.sh")
+def test_background_start_that_exits_immediately_fails():
+    proc = run("start", "--skip-sync", "--no-docker", env={"APP_CMD": "false"})
+    assert proc.returncode == 1
+    assert "exited immediately" in proc.stderr
+    assert not (ROOT / ".run" / "app.pid").exists()
+
+
+def test_gitignore_ignores_run_dir():
+    # A trailing `# comment` on a pattern line becomes part of the pattern.
+    lines = (ROOT / ".gitignore").read_text().splitlines()
+    assert ".run/" in lines
+    assert not any("#" in line and not line.lstrip().startswith("#") for line in lines)

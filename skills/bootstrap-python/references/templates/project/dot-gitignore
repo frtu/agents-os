@@ -14,7 +14,9 @@ dist/
 
 # Runtime data
 data/
-.run/            # start.sh pid + log
+# start.sh pid + log (comments must be on their own line: git reads a trailing
+# `# ...` as part of the pattern)
+.run/
 
 # macOS
 .DS_Store
