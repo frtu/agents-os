@@ -32,6 +32,7 @@ uv sync --extra dev && uv run pytest             # tests
 ./start.sh start|stop|restart|status|logs        # background lifecycle (pid/log in .run/)
 ./start.sh --no-docker                           # backend only; --help for all options
 ../start.sh                                      # whole stack (+ frontend)
+../postgresql_bootstrap.sh                       # switch to PostgreSQL (.env + role/db + migrations)
 ```
 
 Local config: copy `.env.example` to `.env` (gitignored), read by `./start.sh` and `../start.sh`.

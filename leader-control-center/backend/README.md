@@ -35,10 +35,19 @@ isolated from Temporal's own persistence. One-time setup (idempotent; needs the
 `../../docker/temporal` or the in-repo `../_infra_/docker-temporal`):
 
 ```bash
-backend/migration/000_bootstrap.sh                 # create role lcc + db lcc
-cd backend && DATABASE_URL=postgresql://lcc:lcc@localhost:5432/lcc \
+../postgresql_bootstrap.sh   # project-root script: backend/.env from the example
+                             # (if missing), uncomment DATABASE_URL, create role/db, migrate
+```
+
+It wraps the two manual steps, which you can still run alone:
+
+```bash
+./migration/000_bootstrap.sh                       # create role lcc + db lcc
+DATABASE_URL=postgresql://lcc:lcc@localhost:5432/lcc \
   uv run python -m migration.run                   # apply V*__*.sql migrations
 ```
+
+To go back to SQLite, comment `DATABASE_URL` out in `.env`.
 
 Migrations are numbered `V*__*.sql` files in [`migration/`](migration) — add one
 to change the schema; the runner applies pending ones in version order (`V2`
