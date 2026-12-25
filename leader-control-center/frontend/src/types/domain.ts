@@ -41,7 +41,7 @@ export interface ExternalLink {
 // spec 007 FR-1: set on items imported from an external tracker.
 export interface SourceFields {
   source?: string | null; // e.g. "jira"
-  estimatedTimeOfArrival?: string | null; // YYYY-MM-DD
+  eta?: string | null; // estimated time of arrival, YYYY-MM-DD
   externalLink?: ExternalLink | null;
 }
 
@@ -56,15 +56,18 @@ export interface Initiative extends Resource, SourceFields {
   assignee?: Assignee | null; // spec 006
 }
 
-export interface Epic extends Resource {
+// spec 008: an Initiative holds zero or more Epics.
+export interface Epic extends Resource, SourceFields {
   initiativeId: string;
   title: string;
   description: string;
   status: PlanningStatus;
+  priority?: number | null;
+  assignee?: Assignee | null;
 }
 
 export interface Story extends Resource, SourceFields {
-  epicId: string;
+  epicId: string; // its Epic or, without one, its Initiative (spec 008)
   title: string;
   description: string;
   priority: number;
@@ -543,14 +546,16 @@ export interface StoryCardView {
 
 export interface InitiativeBoardView {
   initiative: Initiative;
-  epicId: string;
+  epicId: string; // default parent for a new Story
+  epics: Epic[]; // spec 008
   columns: Record<BoardColumn, StoryCardView[]>;
   openHumanRequests: number;
 }
 
 export interface InitiativeSummary {
   initiative: Initiative;
-  epicId: string;
+  epicId: string; // default parent for a new Story
+  epics: Epic[]; // spec 008
   storyCount: number;
   openHumanRequests: number;
 }

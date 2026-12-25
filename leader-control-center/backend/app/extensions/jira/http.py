@@ -40,7 +40,7 @@ class HttpJira:
 
     def _fields_wanted(self) -> list[str]:
         wanted = ["summary", "description", "issuetype", "parent", "assignee",
-                  "priority", "updated", "duedate"]
+                  "priority", "updated", "duedate", "project"]
         if self.config.epic_link_field:
             wanted.append(self.config.epic_link_field)
         return wanted
@@ -157,6 +157,7 @@ class HttpJira:
             assignee_id=assignee.get("accountId") or assignee.get("name"),
             assignee_name=assignee.get("displayName"),
             priority=(f.get("priority") or {}).get("name"), parent_key=parent,
+            project_name=(f.get("project") or {}).get("name"),
             due_date=f.get("duedate") or None,  # spec 007 FR-7
         )
 

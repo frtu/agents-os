@@ -12,6 +12,11 @@ FR-15, FR-17, AC-15 (where links live, ids of imported items, sub-tasks) ·
 [api/rest-api.md](../../api/rest-api.md) ·
 [domain/domain-model.md](../../domain/domain-model.md)
 
+> **Amended 2026-12-25 by [spec 008](../008-initiative-epic-hierarchy/spec.md):**
+> Epics are full planning items with their own `source` (FR-14), a Story's
+> parent may be its Initiative (FR-12), and FR-8 and FR-11 follow the new Jira
+> mapping. Where the text below differs, spec 008 wins.
+
 ## Summary
 
 Items imported from Jira were stored under generated ids, with their Jira
@@ -46,7 +51,7 @@ that says where it came from and when it is expected. Jira sub-tasks become Task
   optional **estimated time of arrival** (a date). Tasks MUST also carry a
   description, an optional priority and an optional assignee.
 - **FR-2:** On PostgreSQL, `aggregates` MUST expose the columns `source`,
-  `title`, `content`, `assignee`, `priority` and `estimated_time_of_arrival` for
+  `title`, `content`, `assignee`, `priority` and `eta` (FR-13) for
   the collections `initiatives`, `epics`, `stories` and `tasks`. They MUST
   always agree with the stored document, and are empty for other collections.
   `content` is the description; `assignee` is the display name.
@@ -67,6 +72,18 @@ that says where it came from and when it is expected. Jira sub-tasks become Task
 - **FR-10:** Data saved before this feature MUST load unchanged.
 - **FR-11:** An item with a source but no link (a Jira project's Initiative)
   MUST NOT be pushed to Jira as a new issue, nor become a pushed Story's Epic.
+
+> **Amendment 2026-12-25:** FR-12 to FR-14 and AC-9 to AC-11 added.
+
+- **FR-12:** On PostgreSQL, `aggregates` MUST expose a `parent_id` column with
+  the id of the row one level up: a Task's Story, a Story's Epic, an Epic's
+  Initiative. It is empty for Initiatives and non-planning rows, and like the
+  other columns always agrees with the stored document.
+- **FR-13:** The estimated time of arrival MUST be named `eta` in the API, the
+  stored document and the query column, each described as "Estimated time of
+  arrival". Documents saved under the earlier name
+  (`estimated_time_of_arrival`) MUST keep their date.
+- **FR-14:** An Epic's `source` MUST be that of its Initiative.
 
 ## Key Entities & Concepts
 
@@ -97,6 +114,12 @@ that says where it came from and when it is expected. Jira sub-tasks become Task
 - [x] AC-7 A parentless issue lands under the Initiative named by its project
       key when it exists; that Initiative is not pushed (FR-8, FR-11).
 - [x] AC-8 A detached imported Story is not overwritten by the next pull (FR-9).
+- [x] AC-9 On PostgreSQL, joining on `parent_id` leads from a Task to its Story,
+      Epic and Initiative; it is empty for Initiatives and other rows (FR-12).
+- [x] AC-10 Reads return `eta`, a document saved under the earlier name loads
+      with its date, and the field and column carry the description (FR-13).
+- [x] AC-11 The Epic of an imported Initiative has `source` `jira`; the Epic of
+      a local one has none (FR-14).
 
 ## Review Checklist
 

@@ -23,7 +23,7 @@ def client():
 def _new(client) -> tuple[dict, dict]:
     ini = client.post(f"{BASE}/initiatives", json={"title": "Garden club", "assignee": ALICE}).json()
     story = client.post(f"{BASE}/stories", json={
-        "epicId": f"epic_{ini['id']}", "title": "Order seeds",
+        "epicId": ini["id"], "title": "Order seeds",
         "assignee": {"displayName": "Bob"}}).json()
     return ini, story
 

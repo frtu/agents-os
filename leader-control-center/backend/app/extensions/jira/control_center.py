@@ -48,6 +48,7 @@ class JiraControlCenter(ControlCenter):
         return [
             JiraInitiativeSummary(
                 initiative=self.jira_links.initiative(s.initiative), epic_id=s.epic_id,
+                epics=[self.jira_links.epic(e) for e in s.epics],
                 story_count=s.story_count, open_human_requests=s.open_human_requests,
             )
             for s in super().get_initiatives()
@@ -57,6 +58,7 @@ class JiraControlCenter(ControlCenter):
         board = super().get_board(initiative_id)
         return JiraInitiativeBoardView(
             initiative=self.jira_links.initiative(board.initiative), epic_id=board.epic_id,
+            epics=[self.jira_links.epic(e) for e in board.epics],
             open_human_requests=board.open_human_requests,
             columns={
                 column: [

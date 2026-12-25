@@ -67,10 +67,16 @@ Task creation body selects the planning mode:
 
 > **Source fields (amended 2026-12-25, [spec 007](../features/007-planning-source-fields/spec.md)).**
 > Initiative, Story and Task reads carry the read-only `source` (`"jira"` or
-> null), `estimatedTimeOfArrival` (`YYYY-MM-DD` or null) and `externalLink`
+> null), `eta` (estimated time of arrival, `YYYY-MM-DD` or null) and `externalLink`
 > (`{ source, key, linkedAt, remoteUpdated?, localVersion?, syncedAt? }` or
 > null). Tasks also carry `description`, `priority` and `assignee`. Items
 > imported from Jira have the Jira key as `id`; sub-tasks are Tasks.
+>
+> **Epics (amended 2026-12-25, [spec 008](../features/008-initiative-epic-hierarchy/spec.md)).**
+> `GET /initiatives` and `/initiatives/{id}/board` carry `epics`, the
+> Initiative's Epics (zero or more). A Story's `epicId` is its Epic or, without
+> one, its Initiative; the `epicId` next to `initiative` is the default parent
+> for a new Story (the Initiative's id). `POST /stories` accepts either.
 >
 > **Create Story from template.** When the client sends `workflowDefinitionId`, it
 > must also send `templateInput` — the object produced by rendering the
@@ -228,7 +234,7 @@ That app also serves the planning routes `GET/POST /initiatives`,
 `/stories/{id}/tasks` with extended response models (`jiraKey`, `jiraUrl`;
 the bodies, including `assignee`, are the core ones). The core app's contract is unchanged. Links need only `JIRA_BASE_URL`; pull, push and sync also need the project key
 and credentials (FR-14, FR-20), otherwise they return `422` naming the missing
-settings. `{collection}` is `initiatives`, `epics` (stored on its initiative),
+settings. `{collection}` is `initiatives`, `epics`,
 `stories` or `tasks`.
 
 ```
@@ -237,7 +243,7 @@ GET    /jira-links?key=PROJ-1             items a key is attached to [{collectio
 PUT    /jira-links/{collection}/{itemId}  attach or replace { key }; 422 invalid key, 404 unknown item
 DELETE /jira-links/{collection}/{itemId}  detach (idempotent, 204)
 POST   /jira/pull                         { key?, dryRun?, prefer? } import one issue or the JQL scope -> SyncReport
-POST   /jira/push/{collection}/{itemId}   { dryRun?, prefer? } create or update the issue of an Initiative or Story -> SyncReport
+POST   /jira/push/{collection}/{itemId}   { dryRun?, prefer? } create or update the issue of an Epic or Story -> SyncReport
 POST   /jira/sync                         { direction?: pull|push|both, dryRun?, prefer?: local|remote, pushNew?, initiativeId? } -> SyncReport
 ```
 

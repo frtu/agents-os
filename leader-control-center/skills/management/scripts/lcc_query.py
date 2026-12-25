@@ -7,7 +7,7 @@ lcc_query — read any Leader Control Center concept from the shell; prints JSON
 Read-only: every call is an HTTP GET on the control-plane API (/api/v1). Concepts:
 
   Planning     initiatives | initiative ID | board ID
-               epics       | epic ID          (one Epic per Initiative today)
+               epics       | epic ID          (zero or more per Initiative)
                stories     | story ID         (from the boards; initiative=ID narrows)
                tasks STORY_ID
   Runtime      execution ID | timeline ID | decisions ID | decision-history ID
@@ -108,13 +108,13 @@ def _cards(board: dict) -> list[dict]:
     return rows
 
 
-def _epic_row(summary: dict) -> dict:
-    ini = summary["initiative"]
-    return {"id": summary["epicId"], "initiativeId": ini["id"], "initiativeTitle": ini["title"],
-            "status": ini.get("status"), "storyCount": summary.get("storyCount"),
-            "openHumanRequests": summary.get("openHumanRequests"),
-            "assignee": ini.get("assignee"),
-            "jiraKey": ini.get("jiraKey"), "jiraUrl": ini.get("jiraUrl")}
+def _epic_rows(summaries: list[dict]) -> list[dict]:
+    """Every epic, with its initiative (an initiative has zero or more epics)."""
+    return [{"id": e["id"], "title": e.get("title"), "initiativeId": s["initiative"]["id"],
+             "initiativeTitle": s["initiative"]["title"],
+             **{k: e.get(k) for k in ("status", "priority", "assignee", "source", "eta",
+                                      "jiraKey", "jiraUrl")}}
+            for s in summaries for e in s.get("epics") or []]
 
 
 def _one(items: list[dict], ident: str, what: str) -> dict:
@@ -127,15 +127,17 @@ def _one(items: list[dict], ident: str, what: str) -> dict:
 def c_initiative(fetch: Fetch, ident: str) -> dict:
     board = fetch(_q(f"/initiatives/{_seg(ident)}/board"))
     stories = _cards(board)
-    return {**board["initiative"], "epicId": board["epicId"], "storyCount": len(stories),
+    return {**board["initiative"], "epics": [e["id"] for e in board.get("epics") or []],
+            "storyCount": len(stories),
             "openHumanRequests": board.get("openHumanRequests"),
             "storiesByColumn": {c: len(v) for c, v in board.get("columns", {}).items()}}
 
 
 def c_epic(fetch: Fetch, ident: str) -> dict:
-    row = _one([_epic_row(s) for s in fetch(_q("/initiatives"))], ident, "epic")
-    stories = _cards(fetch(_q(f"/initiatives/{_seg(row['initiativeId'])}/board")))
-    return {**row, "stories": [{k: s.get(k) for k in ("id", "title", "status", "column",
+    row = _one(_epic_rows(fetch(_q("/initiatives"))), ident, "epic")
+    board = fetch(_q(f"/initiatives/{_seg(row['initiativeId'])}/board"))
+    stories = [s for s in _cards(board) if s.get("epicId") == ident]
+    return {**row, "storyCount": len(stories), "stories": [{k: s.get(k) for k in ("id", "title", "status", "column",
                                                       "priority", "assignee", "jiraKey")}
                                for s in stories]}
 
@@ -153,7 +155,7 @@ def _concepts() -> dict[str, tuple[bool, Callable[[Fetch, str | None, dict], Any
         "initiatives": (False, lambda f, i, o: f(_q("/initiatives"))),
         "initiative": (True, lambda f, i, o: c_initiative(f, i)),
         "board": (True, g("/initiatives/{id}/board")),
-        "epics": (False, lambda f, i, o: [_epic_row(s) for s in f(_q("/initiatives"))]),
+        "epics": (False, lambda f, i, o: _epic_rows(f(_q("/initiatives")))),
         "epic": (True, lambda f, i, o: c_epic(f, i)),
         "stories": (False, lambda f, i, o: [s for b in _boards(f, o.pop("initiative", None))
                                             for s in _cards(b)]),

@@ -3,7 +3,9 @@ serialize to camelCase so the JSON matches the frontend contract exactly
 (frontend/src/types/domain.ts). The domain layer has no FastAPI/HTTP imports."""
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated
+
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.domain.enums import (
@@ -68,7 +70,10 @@ class Assignee(Schema):
 
 
 # spec 007 FR-1: a calendar date, YYYY-MM-DD.
-ETA_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
+# The older name is still read, so documents saved before FR-13 keep their date.
+Eta = Annotated[str | None, Field(
+    description="Estimated time of arrival", pattern=r"^\d{4}-\d{2}-\d{2}$",
+    validation_alias=AliasChoices("eta", "estimated_time_of_arrival"))]
 
 
 class ExternalLink(Schema):
@@ -93,8 +98,25 @@ class Initiative(Resource):
     workflow_definition_id: str | None = None
     assignee: Assignee | None = None  # spec 006 FR-1
     source: str | None = None  # spec 007 FR-1: tracker it was imported from
-    estimated_time_of_arrival: str | None = Field(default=None, pattern=ETA_PATTERN)
+    eta: Eta = None
     external_link: ExternalLink | None = None  # spec 007 FR-4
+
+
+class Epic(Resource):
+    """spec 008 FR-4: groups Stories under one Initiative. The defaults let
+    epics saved before spec 008 (id, initiative_id, title) load (FR-11)."""
+
+    created_at: str = ""
+    updated_at: str = ""
+    initiative_id: str
+    title: str
+    description: str = ""
+    status: PlanningStatus = PlanningStatus.DRAFT
+    priority: int | None = None
+    assignee: Assignee | None = None
+    source: str | None = None
+    eta: Eta = None
+    external_link: ExternalLink | None = None
 
 
 class AcceptanceCriteria(Schema):
@@ -103,7 +125,7 @@ class AcceptanceCriteria(Schema):
 
 
 class Story(Resource):
-    epic_id: str
+    epic_id: str  # its Epic or, without one, its Initiative (spec 008 FR-2)
     title: str
     description: str
     priority: int
@@ -117,7 +139,7 @@ class Story(Resource):
     scheduled_for: str | None = None
     assignee: Assignee | None = None  # spec 006 FR-1
     source: str | None = None  # spec 007 FR-1: tracker it was imported from
-    estimated_time_of_arrival: str | None = Field(default=None, pattern=ETA_PATTERN)
+    eta: Eta = None
     external_link: ExternalLink | None = None  # spec 007 FR-4
 
 
@@ -144,7 +166,7 @@ class Task(Resource):
     priority: int | None = None
     assignee: Assignee | None = None
     source: str | None = None  # spec 007 FR-1: tracker it was imported from
-    estimated_time_of_arrival: str | None = Field(default=None, pattern=ETA_PATTERN)
+    eta: Eta = None
     external_link: ExternalLink | None = None  # spec 007 FR-4
 
 
@@ -399,7 +421,8 @@ class StoryCardView(Schema):
 
 class InitiativeBoardView(Schema):
     initiative: Initiative
-    epic_id: str
+    epic_id: str  # default parent for a new Story: the Initiative's id (spec 008 FR-5)
+    epics: list[Epic] = []
     columns: dict[BoardColumn, list[StoryCardView]]
     open_human_requests: int
 
@@ -408,6 +431,7 @@ class InitiativeSummary(Schema):
     """Lightweight board-list row: no columns, just counts for the header."""
 
     initiative: Initiative
-    epic_id: str
+    epic_id: str  # default parent for a new Story: the Initiative's id (spec 008 FR-5)
+    epics: list[Epic] = []
     story_count: int
     open_human_requests: int

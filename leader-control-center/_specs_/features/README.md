@@ -40,6 +40,7 @@ _specs_/features/
 | [005-jira-links](./005-jira-links/spec.md) | Implemented | Jira key per Initiative/Epic/Story/Task, link `{JIRA_BASE_URL}/browse/{KEY}`; two-way sync (pull, push, sync with conflicts, dry run); assignee on Initiatives and Stories. |
 | [006-planning-assignee](./006-planning-assignee/spec.md) | Implemented | Optional assignee `{displayName, accountId}` on Initiatives and Stories, in the core model and API. |
 | [007-planning-source-fields](./007-planning-source-fields/spec.md) | Implemented | Source, estimated time of arrival and tracker link stored on planning items; query columns on `aggregates` (PostgreSQL); Jira keys as ids; Jira sub-tasks as Tasks. |
+| [008-initiative-epic-hierarchy](./008-initiative-epic-hierarchy/spec.md) | Implemented | An Initiative holds zero or more Epics; a Story's parent is an Epic or its Initiative; Jira project → Initiative, Jira Epic → Epic; parent moves pulled. |
 
 ## Before this model (area specs only)
 

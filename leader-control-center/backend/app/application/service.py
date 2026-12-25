@@ -120,17 +120,15 @@ class ControlCenter:
         for initiative in sorted(self.store.initiatives.values(), key=lambda i: i.order):
             if initiative.status == PlanningStatus.DELETED:
                 continue
-            epic = self._epic_for_initiative(initiative.id)
-            if not epic:
-                continue
-            stories = [
-                s for s in self.store.stories.values()
-                if s.epic_id == epic.id and s.status not in _HIDDEN_STORY_STATUSES
+            stories = [  # spec 008 FR-3
+                s for s in self.store.stories_of(initiative.id)
+                if s.status not in _HIDDEN_STORY_STATUSES
             ]
             open_total = sum(self.store.open_requests_for_story(s.id) for s in stories)
             summaries.append(
                 InitiativeSummary(
-                    initiative=initiative, epic_id=epic.id,
+                    initiative=initiative, epic_id=initiative.id,
+                    epics=self.store.epics_of(initiative.id),
                     story_count=len(stories), open_human_requests=open_total,
                 )
             )
@@ -141,15 +139,12 @@ class ControlCenter:
         initiative = self.store.initiatives.get(initiative_id)
         if not initiative or initiative.status == PlanningStatus.DELETED:
             raise NotFoundError(f"Initiative not found: {initiative_id}")
-        epic = self._epic_for_initiative(initiative_id)
-        if not epic:
-            raise NotFoundError(f"Initiative has no epic: {initiative_id}")
         columns = empty_columns()
         open_total = 0
         stories = sorted(
             (
-                s for s in self.store.stories.values()
-                if s.epic_id == epic.id and s.status not in _HIDDEN_STORY_STATUSES
+                s for s in self.store.stories_of(initiative_id)
+                if s.status not in _HIDDEN_STORY_STATUSES
             ),
             key=lambda s: s.priority,
         )
@@ -166,7 +161,8 @@ class ControlCenter:
                 )
             )
         return InitiativeBoardView(
-            initiative=initiative, epic_id=epic.id, columns=columns,
+            initiative=initiative, epic_id=initiative.id,
+            epics=self.store.epics_of(initiative.id), columns=columns,
             open_human_requests=open_total,
         )
 
@@ -231,8 +227,10 @@ class ControlCenter:
         template_input: dict | None = None,
         assignee: Assignee | None = None,
     ) -> Story:
-        if epic_id not in self.store.epics:
-            raise NotFoundError(f"Epic not found: {epic_id}")
+        # spec 008 FR-2: the parent is an Epic or an Initiative.
+        parent = self.store.epics.get(epic_id) or self.store.initiatives.get(epic_id)
+        if not parent or parent.status == PlanningStatus.DELETED:
+            raise NotFoundError(f"Epic or Initiative not found: {epic_id}")
         if workflow_definition_id is not None:
             wd = self.store.workflow_definitions.get(workflow_definition_id)
             if not wd:
@@ -277,7 +275,7 @@ class ControlCenter:
     def draft_story(self, initiative_id: str, message: str) -> StoryDraft:
         """LLM-assisted prefill for the create-story form. Until an LLM provider
         is wired, this is a deterministic heuristic over the free-text message."""
-        if not self._epic_for_initiative(initiative_id):
+        if initiative_id not in self.store.initiatives:
             raise NotFoundError(f"Initiative not found: {initiative_id}")
         return _draft_from_message(message)
 
@@ -327,12 +325,6 @@ class ControlCenter:
                 f"Workflow definition is still referenced by: {', '.join(referencing)}"
             )
         self.store.delete_workflow_definition(wd_id)
-
-    def _epic_for_initiative(self, initiative_id: str):
-        return next(
-            (e for e in self.store.epics.values() if e.initiative_id == initiative_id),
-            None,
-        )
 
     def get_story_tasks(self, story_id: str) -> list[Task]:
         return self.engine._story_tasks(story_id)

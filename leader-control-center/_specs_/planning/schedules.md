@@ -34,7 +34,7 @@ reused; here those roles belong to Capability, Provider, and Notifications.
 | D3 | **Occurrences auto-start.** Approval happens once, at creation: the leader confirms a plain-language sentence and may trigger a test run. | Human supervision during the run still comes from Human Requests. A run that fails visibly is safer than one waiting unnoticed for a start approval. |
 | D4 | **Overlap policy is chosen per Schedule at creation**; default `Skip`. | A Story paused on a Human Request must not silently pile up duplicates. Teams that need every occurrence can pick `BufferOne` or `AllowParallel`. |
 | D5 | **The application decides overlap and catch-up**; adapters only deliver ticks. | One engine-independent implementation of the rules. Adapters stay thin and behave the same way. |
-| D6 | **A Schedule belongs to one Initiative**; its Stories land in that Initiative's Epic. | Fits the existing Story model unchanged; the board shows where recurring work lives. |
+| D6 | **A Schedule belongs to one Initiative**; its Stories land directly under that Initiative (amended by spec 008). | Fits the existing Story model unchanged; the board shows where recurring work lives. |
 | D7 | **Auto-archive per Schedule:** keep the last N Completed scheduled Stories on the board (default 5). | Prevents one-card-per-occurrence from flooding the board. History and artifacts are kept. |
 | D8 | **Schedule lives in the Planning context.** | It is intent about *when* work happens; it drives Runtime through the same commands a leader uses. No new bounded context. |
 | D9 | **Runtime-aware rules live in an application process manager** (`ScheduleService`), not in the Schedule aggregate. | Planning never references runtime IDs or depends on execution status ([bounded-contexts](../domain/bounded-contexts.md)). The service reads Runtime projections and reacts to Runtime events, and the aggregate stores Planning IDs only. |
@@ -59,7 +59,7 @@ reused; here those roles belong to Capability, Provider, and Notifications.
 ```
 Schedule {
   id
-  initiativeId                 # Stories land in this Initiative's Epic
+  initiativeId                 # Stories land directly under this Initiative
   name                         # "Weekly risk review"
   workflowDefinitionId         # required (D1)
   templateInput                # validated against the definition's input schema
@@ -162,7 +162,7 @@ read Runtime projections; the Schedule aggregate never does.
      BufferOne     → record Buffered; replace any earlier Buffered run
                      (the replaced run becomes Skipped). Stop.
      AllowParallel → continue.
-5. CreateStory(initiative epic, title from storyTitleTemplate,
+5. CreateStory(initiative, title from storyTitleTemplate,
                workflowDefinitionId, templateInput,
                origin = { scheduleId, scheduledFor })
    StartStory(story)

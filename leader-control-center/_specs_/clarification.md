@@ -19,7 +19,6 @@ owns it).
 | KD-6 | storage.md D5 · data-model `artifact.location` | Artifact `content` is stored inline in the JSON document; no `location`/`metadata`. | — |
 | KD-7 | storage.md D6 | `DELETE /workflow-definitions/{id}` and `DELETE /activity-definitions/{id}` hard-delete; referencing Stories/Schedules keep dangling ids. | — |
 | KD-8 | storage.md D7, D8 | Ids are `prefix_` + 8 hex (`infra/store.py::uid`); Human Requests and Runtime documents persist denormalized display names. | — |
-| KD-9 | storage.md D9 · data-model `epic` | `EpicRow` persists only `id, initiative_id, title`. | — |
 | KD-10 | [database/api-storage-mapping.md](./database/api-storage-mapping.md) | Field-level gaps vs data-model (capability/provider missing `portfolio_id`/`status`/`version`; `provider.supported_capabilities` inverted onto capability; `capability_version`, `provider_execution.result` missing; `schedule.catch_up_window` ISO duration vs seconds; notification without `user_id`; decision `user` without FK). | Ossie model `LEADER_CONTROL_CENTER.mvp` notes |
 
 ## Open questions

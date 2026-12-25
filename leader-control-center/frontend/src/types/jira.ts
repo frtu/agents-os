@@ -3,6 +3,7 @@
 // are present only when the backend runs with the Jira extension
 // (app.extensions.jira.main:app).
 import type {
+  Epic,
   Initiative,
   InitiativeBoardView,
   InitiativeSummary,
@@ -20,12 +21,15 @@ export interface JiraFields {
 // Assignee is core (spec 006, types/domain.ts); the extension adds the Jira link only.
 export interface JiraInitiative extends Initiative, JiraFields {}
 
+export interface JiraEpic extends Epic, JiraFields {}
+
 export interface JiraStory extends Story, JiraFields {}
 
 export interface JiraTask extends Task, JiraFields {}
 
-export interface JiraInitiativeSummary extends Omit<InitiativeSummary, "initiative"> {
+export interface JiraInitiativeSummary extends Omit<InitiativeSummary, "initiative" | "epics"> {
   initiative: JiraInitiative;
+  epics: JiraEpic[];
 }
 
 export interface JiraStoryCardView extends Omit<StoryCardView, "story"> {
@@ -33,8 +37,9 @@ export interface JiraStoryCardView extends Omit<StoryCardView, "story"> {
 }
 
 export interface JiraInitiativeBoardView
-  extends Omit<InitiativeBoardView, "initiative" | "columns"> {
+  extends Omit<InitiativeBoardView, "initiative" | "columns" | "epics"> {
   initiative: JiraInitiative;
+  epics: JiraEpic[];
   columns: Record<keyof InitiativeBoardView["columns"], JiraStoryCardView[]>;
 }
 

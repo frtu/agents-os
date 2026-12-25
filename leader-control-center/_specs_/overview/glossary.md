@@ -20,7 +20,7 @@ grouped by bounded context (see
 
 | Term | Definition |
 | ---- | ---------- |
-| **Initiative** | The primary business object presented to leaders; represents a business outcome (e.g. "Platform Modernization"). Backed internally by one or more Epics plus their runtime. |
+| **Initiative** | The primary business object presented to leaders; represents a business outcome (e.g. "Platform Modernization"). Holds zero or more Epics plus their runtime. |
 | **Attention Queue** | Aggregated, cross-Initiative list of items needing human attention. |
 
 ---
@@ -29,7 +29,7 @@ grouped by bounded context (see
 
 | Term | Definition |
 | ---- | ---------- |
-| **Epic** | Primary planning container grouping Stories toward one Initiative. Roughly one month of work. Implementation detail; leaders see the Initiative. |
+| **Epic** | Primary planning container grouping Stories toward one Initiative. Roughly one month of work. A Story without one belongs directly to its Initiative. |
 | **Story** | A business deliverable (e.g. "Write promotion document"). Owns Tasks, Dependencies, Acceptance Criteria. |
 | **Task** | A unit of planned work. Defines **what** to accomplish, never **how**. Created in exactly one Planning Mode. |
 | **Planning Mode** | How a Task expresses intent: **Structured** (explicit capability) or **Goal-Oriented** (a goal the AI planner decomposes). |

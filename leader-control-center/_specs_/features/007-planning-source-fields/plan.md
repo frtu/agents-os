@@ -18,12 +18,16 @@ P1, P5 and P11: unaffected.
 
 ## Components
 
-- **domain/models.py** — `ExternalLink`; `source`, `estimated_time_of_arrival`,
+- **domain/models.py** — `ExternalLink`; `source`, `eta`,
   `external_link` on Initiative, Story, Task; description, priority, assignee on Task.
 - **infra/store.py** — create commands accept an id and the source fields; `create_task`.
 - **migration/V3** — `GENERATED ALWAYS AS … STORED` columns computed from
   `data`. The full-snapshot save is unchanged and the columns cannot drift. They
   are read-only in SQL.
+- **migration/V4** — `parent_id`, generated the same way. Not a foreign key:
+  every save rewrites the whole table, and the parent's collection depends on
+  the row's own.
+- **migration/V5** — renames to `eta` in documents and column; sets epic sources.
 - **extensions/jira** — `links.py` reads and writes the link on the item;
   `repository.py` (`ext_jira`) is removed; `sync.py` imports sub-tasks.
 

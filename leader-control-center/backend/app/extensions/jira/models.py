@@ -6,6 +6,7 @@ from app.domain.enums import BoardColumn, StrEnum
 from app.domain.models import (  # noqa: F401  (Assignee/KEEP re-exported)
     KEEP,
     Assignee,
+    Epic,
     Initiative,
     InitiativeBoardView,
     InitiativeSummary,
@@ -64,6 +65,10 @@ class JiraInitiative(Initiative, JiraFields):  # assignee is core (spec 006)
     pass
 
 
+class JiraEpic(Epic, JiraFields):
+    pass
+
+
 class JiraStory(Story, JiraFields):
     pass
 
@@ -74,6 +79,7 @@ class JiraTask(Task, JiraFields):
 
 class JiraInitiativeSummary(InitiativeSummary):
     initiative: JiraInitiative
+    epics: list[JiraEpic] = []
 
 
 class JiraStoryCardView(StoryCardView):
@@ -82,6 +88,7 @@ class JiraStoryCardView(StoryCardView):
 
 class JiraInitiativeBoardView(InitiativeBoardView):
     initiative: JiraInitiative
+    epics: list[JiraEpic] = []
     columns: dict[BoardColumn, list[JiraStoryCardView]]
 
 

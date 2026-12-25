@@ -169,6 +169,10 @@ click. With no base URL configured, nothing changes.
 > links are stored on the planning item (no `ext_jira` table), imported items
 > use the Jira key as id, sub-tasks are imported as Tasks (pull only), and the
 > due date is pulled. Where the text below differs, spec 007 wins.
+>
+> **Amended 2026-12-25 by [spec 008](../008-initiative-epic-hierarchy/spec.md):**
+> a Jira project maps to an Initiative and a Jira Epic to an Epic; Epics and
+> Stories are pushed, Initiatives are not. Spec 008 wins over both.
 
 ## Amendment 2026-12-25 — bidirectional sync and assignee
 

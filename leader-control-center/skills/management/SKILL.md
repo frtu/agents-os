@@ -27,8 +27,8 @@ exit codes). Read it before an unusual query.
 
 ```bash
 Q="python3 <skills-dir>/management/scripts/lcc_query.py"
-$Q initiatives                        # Initiative → its epicId, story count, open requests
-$Q epics                              # one Epic per Initiative
+$Q initiatives                        # Initiative → its epics, story count, open requests
+$Q epics                              # every Epic with its Initiative (zero or more each)
 $Q epic EPIC_ID                       # the epic + its stories
 $Q stories column=Blocked             # every board; initiative=ID narrows
 $Q story STORY_ID                     # story + board column + execution + tasks

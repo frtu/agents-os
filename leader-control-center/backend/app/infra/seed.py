@@ -6,6 +6,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from app.domain.models import (
+    Epic,
     ActivityDefinition,
     AcceptanceCriteria,
     Capability,
@@ -15,7 +16,7 @@ from app.domain.models import (
     Task,
     WorkflowDefinition,
 )
-from app.infra.store import EpicRow, Store, now, uid
+from app.infra.store import Store, now, uid
 
 if TYPE_CHECKING:  # avoid import cycle; engine imports the store, not vice versa
     from app.workflow.simulation import SimulationEngine
@@ -252,7 +253,10 @@ def seed(store: Store, engine: "SimulationEngine") -> None:
             created_at=now(-86_400_000), updated_at=now(),
         )
         epic_id = f"epic_{spec['id']}"
-        store.epics[epic_id] = EpicRow(epic_id, spec["id"], spec["title"])
+        store.epics[epic_id] = Epic(
+            id=epic_id, initiative_id=spec["id"], title=spec["title"], status="Ready",
+            created_at=now(-86_400_000), updated_at=now(),
+        )
 
         for s in spec["stories"]:
             story = Story(

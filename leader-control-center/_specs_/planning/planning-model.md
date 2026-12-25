@@ -14,7 +14,7 @@ Initiative → Epic → Story → Task → Ready
 ## Hierarchy
 
 ### Initiative
-The business outcome the leader supervises. Backed by one or more Epics. Leaders
+The business outcome the leader supervises. Holds zero or more Epics (spec 008). Leaders
 plan, launch, and monitor at the Initiative level.
 
 ### Epic
@@ -128,8 +128,9 @@ execution never changes planning.
 
 ## Invariants
 
-1. A Task belongs to exactly one Story; a Story to exactly one Epic; an Epic to
-   exactly one Initiative.
+1. A Task belongs to exactly one Story; a Story to exactly one Epic or,
+   without one, directly to one Initiative (spec 008); an Epic to exactly one
+   Initiative.
 2. A Task has exactly one Planning Mode.
 3. A Structured Task references a Capability that exists in the Catalog.
 4. Dependencies reference Tasks within the same Story (MVP) and form a DAG.

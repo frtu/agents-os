@@ -15,6 +15,7 @@ import type {
   Decision,
   DecisionKind,
   HumanRequest,
+  Epic,
   Initiative,
   InitiativeBoardView,
   InitiativeSummary,
@@ -558,6 +559,16 @@ function columnFor(story: Story, exec: StoryExecution | undefined, openReqs: num
   return "Running";
 }
 
+// The mock keeps one demo epic per initiative; the API allows any number (spec 008).
+function epicsOf(initiative: Initiative): Epic[] {
+  return [...epics.values()]
+    .filter((e) => e.initiativeId === initiative.id)
+    .map((e) => ({
+      ...e, description: "", status: initiative.status, version: 1,
+      createdAt: initiative.createdAt, updatedAt: initiative.updatedAt,
+    }));
+}
+
 function buildSummaries(): InitiativeSummary[] {
   const summaries: InitiativeSummary[] = [];
   [...initiatives.values()]
@@ -573,6 +584,7 @@ function buildSummaries(): InitiativeSummary[] {
       summaries.push({
         initiative,
         epicId: epic.id,
+        epics: epicsOf(initiative),
         storyCount: storyList.length,
         openHumanRequests: openReqTotal,
       });
@@ -604,7 +616,7 @@ function buildBoard(initiativeId: string): InitiativeBoardView {
       const column = columnFor(story, exec, openReqs);
       cols[column].push({ story, column, execution: exec, openHumanRequests: openReqs });
     });
-  return { initiative, epicId: epic.id, columns: cols, openHumanRequests: openReqTotal };
+  return { initiative, epicId: epic.id, epics: epicsOf(initiative), columns: cols, openHumanRequests: openReqTotal };
 }
 
 // --------------------------------------------------------------------------

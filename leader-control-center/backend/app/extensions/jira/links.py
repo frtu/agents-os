@@ -7,9 +7,10 @@ import re
 from app.application.errors import InvariantError, NotFoundError
 from app.domain.enums import PlanningStatus
 from app.domain.events import MessageType
-from app.domain.models import ExternalLink, Initiative, Story, Task
+from app.domain.models import Epic, ExternalLink, Initiative, Story, Task
 from app.extensions.jira.config import JiraConfig
 from app.extensions.jira.models import (
+    JiraEpic,
     JiraInitiative,
     JiraLink,
     JiraLinkView,
@@ -23,12 +24,12 @@ from app.infra.store import Store, now
 KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]+-[0-9]+$")
 KEY_FORM = "a Jira issue key like PROJ-123 (uppercase project key, '-', issue number)"
 
-# Epics are 1:1 with their initiative: an epic link is stored on its initiative.
+# An Initiative is a Jira project, not an issue: link-only, never synced (spec 008).
 LINKABLE = ("initiatives", "epics", "stories", "tasks")
 SOURCE = "jira"
-SYNCED = ("initiatives", "stories", "tasks")
-PUSHED = ("initiatives", "stories")  # tasks are pull-only (spec 007 FR-6)
-_SINGULAR = {"initiatives": "Initiative", "stories": "Story", "tasks": "Task"}
+SYNCED = ("epics", "stories", "tasks")
+PUSHED = ("epics", "stories")  # tasks are pull-only (spec 007 FR-6)
+_SINGULAR = {"initiatives": "Initiative", "epics": "Epic", "stories": "Story", "tasks": "Task"}
 
 
 def link_id(collection: str, item_id: str) -> str:
@@ -43,7 +44,7 @@ class JiraLinks:
     @property
     def links(self) -> dict[str, JiraLink]:
         """Every Jira link, read from the planning items (spec 007 FR-4)."""
-        found = (self.get(c, i) for c in SYNCED for i in getattr(self.store, c))
+        found = (self.get(c, i) for c in LINKABLE for i in getattr(self.store, c))
         return {link.id: link for link in found if link}
 
     # -- status ---------------------------------------------------------------
@@ -58,15 +59,9 @@ class JiraLinks:
 
     # -- resolution -------------------------------------------------------------
     def resolve(self, collection: str, item_id: str) -> tuple[str, str, str]:
-        """(collection, item_id, title) of a live item; epics resolve to their
-        initiative (FR-6: NotFoundError names kind and id)."""
+        """(collection, item_id, title) of a live item (FR-6: NotFoundError names kind and id)."""
         if collection not in LINKABLE:
             raise InvariantError(f"Cannot link a {collection!r}: one of {', '.join(LINKABLE)}")
-        if collection == "epics":
-            epic = self.store.epics.get(item_id)
-            if not epic:
-                raise NotFoundError(f"Epic not found: {item_id}")
-            collection, item_id = "initiatives", epic.initiative_id
         item = getattr(self.store, collection).get(item_id)
         if item is None or getattr(item, "status", None) == PlanningStatus.DELETED:
             raise NotFoundError(f"{_SINGULAR[collection]} not found: {item_id}")
@@ -143,6 +138,9 @@ class JiraLinks:
     def initiative(self, item: Initiative) -> JiraInitiative:
         return JiraInitiative(**item.model_dump(), **self._jira("initiatives", item.id))
 
+    def epic(self, item: Epic) -> JiraEpic:
+        return JiraEpic(**item.model_dump(), **self._jira("epics", item.id))
+
     def story(self, item: Story) -> JiraStory:
         return JiraStory(**item.model_dump(), **self._jira("stories", item.id))
 
@@ -157,15 +155,11 @@ class JiraLinks:
 def patch_planning(store: Store, collection: str, item_id: str, **updates):
     """Apply fields pulled from Jira (FR-23), assignee included (core field,
     spec 006): bumps version like any edit, never touches status or acceptance
-    criteria; keeps the epic title in step."""
+    criteria."""
     items = getattr(store, collection)
     current = items[item_id]
     updated = current.model_copy(update={
         **updates, "version": current.version + 1, "updated_at": now()})
     items[item_id] = updated
-    if collection == "initiatives" and "title" in updates:
-        for epic in store.epics.values():
-            if epic.initiative_id == item_id:
-                epic.title = updates["title"]
     store.bus.emit(MessageType.STORY_UPDATED, item_id)
     return updated

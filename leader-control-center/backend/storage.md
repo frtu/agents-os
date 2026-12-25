@@ -107,10 +107,12 @@ above — that (per-entity tables, FKs, event log) is deferred.
   Fine at MVP scale; splitting into per-aggregate writes or the normalized schema
   is a later `infra/` change.
 - **Query columns (spec 007, PostgreSQL only).** Migration V3 adds `source`,
-  `title`, `content`, `assignee`, `priority` and `estimated_time_of_arrival` to
+  `title`, `content`, `assignee`, `priority` and `eta` (estimated time of arrival; renamed by V5) to
   `aggregates`, for `initiatives`, `epics`, `stories` and `tasks`. They are
   generated from `data`: read them in SQL, never write them. SQLite holds the
   same values in its JSON documents only.
+  Migration V4 adds `parent_id` the same way: task → story, story → epic
+  (or initiative, when it has no epic: spec 008), epic → initiative.
 - **Jira items (specs 005, 007).** Imported items are ordinary rows whose `id`
   is the Jira key and whose `source` is `jira`. The link and sync baseline are
   in the document (`external_link`); there is no separate table.

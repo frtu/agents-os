@@ -32,7 +32,7 @@ Status as of 2026-10-18.
 | `workflow_definition` | `workflow_definitions` · `$` | CRUD `/workflow-definitions` | **Hard delete**: stories/schedules keep a dangling id. |
 | `activity_definition` | `activity_definitions` · `$` | CRUD + `/render`, `/test` | Hard delete. |
 | `initiative` | `initiatives` · `$` | `/initiatives` (+ `reorder`, `delete`, `board`) | Extra `order`; extra status `Deleted` (soft delete, stories reparented to `init_misc`). |
-| `epic` | `epics` · `$` (thin `EpicRow`) | none | Only `id, initiative_id, title`; exactly one implicit epic per initiative. |
+| `epic` | `epics` · `$` | read inside `/initiatives` and `/board` | Zero or more per initiative; a story's `epic_id` may hold the initiative id instead (spec 008). |
 | `story` | `stories` · `$` | `/stories` (+ `draft`, `tasks`, `artifacts`, `start`) | Extra status `Deleted`; acceptance criteria embedded. |
 | `acceptance_criteria` | `stories` · `$.acceptance_criteria[*]` | via story | Story-level only (no `task_id`). |
 | `task` | `tasks` · `$` | `/stories/{id}/tasks`, `/tasks/{id}/ready|start` | No `capability_version`; dependencies embedded. |

@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 from app.domain.enums import NotificationStatus, PlanningStatus
 from app.domain.events import MessageType, RealtimeMessage
 from app.domain.models import (
+    Epic,
     AcceptanceCriteria,
     ActivityDefinition,
     Artifact,
@@ -50,15 +51,6 @@ def now(offset_ms: int = 0) -> str:
     """ISO-8601 UTC timestamp with a trailing Z, matching the frontend mock."""
     dt = datetime.now(timezone.utc) + timedelta(milliseconds=offset_ms)
     return dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
-class EpicRow:
-    __slots__ = ("id", "initiative_id", "title")
-
-    def __init__(self, id: str, initiative_id: str, title: str) -> None:
-        self.id = id
-        self.initiative_id = initiative_id
-        self.title = title
 
 
 class EventBus:
@@ -96,7 +88,7 @@ class Store:
 
     def __init__(self) -> None:
         self.initiatives: dict[str, Initiative] = {}
-        self.epics: dict[str, EpicRow] = {}
+        self.epics: dict[str, Epic] = {}
         self.stories: dict[str, Story] = {}
         self.tasks: dict[str, Task] = {}
         self.capabilities: dict[str, Capability] = {}
@@ -152,10 +144,22 @@ class Store:
         story = self.stories.get(story_id)
         if not story:
             return None
-        epic = self.epics.get(story.epic_id)
-        if not epic:
-            return None
-        return self.initiatives.get(epic.initiative_id)
+        return self.initiatives.get(self.initiative_id_of(story.epic_id))
+
+    def initiative_id_of(self, parent_id: str) -> str:
+        """A Story's parent is an Epic or, without one, the Initiative itself
+        (spec 008 FR-2): this resolves either to the Initiative's id."""
+        epic = self.epics.get(parent_id)
+        return epic.initiative_id if epic else parent_id
+
+    def stories_of(self, initiative_id: str) -> list[Story]:
+        """Stories of all its Epics plus those directly under it (spec 008 FR-3)."""
+        return [s for s in self.stories.values()
+                if self.initiative_id_of(s.epic_id) == initiative_id]
+
+    def epics_of(self, initiative_id: str) -> list[Epic]:
+        return [e for e in self.epics.values()
+                if e.initiative_id == initiative_id and e.status != PlanningStatus.DELETED]
 
     # -- initiative commands ----------------------------------------------
     def create_initiative(
@@ -163,9 +167,9 @@ class Store:
         workflow_definition_id: str | None = None,
         assignee: Assignee | None = None,
         id: str | None = None, source: str | None = None,
-        estimated_time_of_arrival: str | None = None,
+        eta: str | None = None,
     ) -> Initiative:
-        """Create an initiative plus its backing epic (a board needs an epic).
+        """Create an initiative, with no epic (spec 008 FR-1).
         `id`/`source`: set for imported items (spec 007 FR-3)."""
         init_id = id or uid("init")
         initiative = Initiative(
@@ -174,22 +178,35 @@ class Store:
             order=len(self.initiatives),
             workflow_definition_id=workflow_definition_id,
             assignee=assignee, source=source,
-            estimated_time_of_arrival=estimated_time_of_arrival,
+            eta=eta,
             created_at=now(), updated_at=now(),
         )
         self.initiatives[init_id] = initiative
-        epic_id = f"epic_{init_id}"
-        self.epics[epic_id] = EpicRow(epic_id, init_id, title)
         self.bus.emit(MessageType.STORY_UPDATED, init_id)
         return initiative
+
+    def create_epic(
+        self, initiative_id: str, title: str, description: str = "",
+        priority: int | None = None, assignee: Assignee | None = None,
+        id: str | None = None, source: str | None = None,
+        eta: str | None = None,
+    ) -> Epic:
+        """Add an epic to an initiative (spec 008 FR-4, FR-7)."""
+        epic = Epic(
+            id=id or uid("epic"), initiative_id=initiative_id, title=title,
+            description=description, priority=priority, assignee=assignee,
+            source=source, eta=eta, created_at=now(), updated_at=now(),
+        )
+        self.epics[epic.id] = epic
+        self.bus.emit(MessageType.STORY_UPDATED, initiative_id)
+        return epic
 
     def update_initiative(
         self, initiative_id: str, title: str, description: str,
         workflow_definition_id: str | None = None,
         assignee=KEEP,
     ) -> Initiative:
-        """Update an initiative's editable planning fields, keeping its backing
-        epic title in sync. Bumps version; leaves runtime aggregates untouched.
+        """Update an initiative's editable planning fields. Bumps version; leaves runtime aggregates untouched.
         `assignee`: KEEP = unchanged, None = cleared (spec 006 FR-3)."""
         existing = self.initiatives[initiative_id]
         updates = {
@@ -203,9 +220,6 @@ class Store:
             updates["assignee"] = assignee
         updated = existing.model_copy(update=updates)
         self.initiatives[initiative_id] = updated
-        for epic in self.epics.values():
-            if epic.initiative_id == initiative_id:
-                epic.title = title
         self.bus.emit(MessageType.STORY_UPDATED, initiative_id)
         return updated
 
@@ -222,25 +236,23 @@ class Store:
             created_at=now(), updated_at=now(),
         )
         self.initiatives[MISC_INITIATIVE_ID] = misc
-        epic_id = f"epic_{MISC_INITIATIVE_ID}"
-        self.epics[epic_id] = EpicRow(epic_id, MISC_INITIATIVE_ID, "Misc")
         return misc
 
     def soft_delete_initiative(self, initiative_id: str) -> None:
         """Mark an initiative DELETED and reparent its stories onto Misc so no
         planning work is lost. Runtime aggregates are left untouched."""
         initiative = self.initiatives[initiative_id]
-        epic_ids = {e.id for e in self.epics.values() if e.initiative_id == initiative_id}
-        orphans = [s for s in self.stories.values() if s.epic_id in epic_ids]
+        orphans = self.stories_of(initiative_id)
         if orphans:
             misc = self.ensure_misc_initiative()
-            misc_epic = next(
-                e.id for e in self.epics.values() if e.initiative_id == misc.id
-            )
             for story in orphans:
                 self.stories[story.id] = story.model_copy(
-                    update={"epic_id": misc_epic, "updated_at": now()}
+                    update={"epic_id": misc.id, "updated_at": now()}
                 )
+        for epic in self.epics_of(initiative_id):  # spec 008 FR-6
+            self.epics[epic.id] = epic.model_copy(
+                update={"status": PlanningStatus.DELETED, "updated_at": now()}
+            )
         self.initiatives[initiative_id] = initiative.model_copy(
             update={"status": PlanningStatus.DELETED, "updated_at": now()}
         )
@@ -266,7 +278,7 @@ class Store:
         scheduled_for: str | None = None,
         assignee: Assignee | None = None,
         id: str | None = None, source: str | None = None,
-        estimated_time_of_arrival: str | None = None,
+        eta: str | None = None,
     ) -> Story:
         """Create a Draft story on an epic (lands in the Todo column).
         `id`/`source`: set for imported items (spec 007 FR-3)."""
@@ -284,7 +296,7 @@ class Store:
             schedule_id=schedule_id,
             scheduled_for=scheduled_for,
             assignee=assignee, source=source,
-            estimated_time_of_arrival=estimated_time_of_arrival,
+            eta=eta,
             created_at=now(), updated_at=now(),
         )
         self.stories[story_id] = story
@@ -295,7 +307,7 @@ class Store:
         self, story_id: str, name: str, description: str = "",
         priority: int | None = None, assignee: Assignee | None = None,
         id: str | None = None, source: str | None = None,
-        estimated_time_of_arrival: str | None = None,
+        eta: str | None = None,
     ) -> Task:
         """Append a Draft goal-oriented task to a story (spec 007 FR-5)."""
         siblings = [t.order for t in self.tasks.values() if t.story_id == story_id]
@@ -304,7 +316,7 @@ class Store:
             planning_mode="GoalOriented", status="Draft", goal=name,
             order=max(siblings, default=-1) + 1, description=description,
             priority=priority, assignee=assignee, source=source,
-            estimated_time_of_arrival=estimated_time_of_arrival,
+            eta=eta,
             created_at=now(), updated_at=now(),
         )
         self.tasks[task.id] = task

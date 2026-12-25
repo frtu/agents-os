@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from app.domain.models import Initiative, Story, Task
+from app.domain.models import Epic, Initiative, Story, Task
 from app.extensions.jira.http import HttpJira
 from tests.test_jira import BASE, INITIATIVE, SYNC, actions, cc, client, jira  # noqa: F401
 
@@ -25,12 +25,12 @@ def test_pulled_items_use_jira_key_source_and_due_date_ac2(client, jira) -> None
     jira.add("PROJ-2", summary="Seeds", parent_key="PROJ-1", due_date="2027-01-05")
     pull(client)
     store = cc(client).store
-    ini, story = store.initiatives["PROJ-1"], store.stories["PROJ-2"]
-    assert (ini.source, ini.estimated_time_of_arrival) == ("jira", "2027-01-06")
-    assert (story.source, story.estimated_time_of_arrival) == ("jira", "2027-01-05")
-    card = next(c for cards in client.get(f"{BASE}/initiatives/PROJ-1/board").json()
+    epic, story = store.epics["PROJ-1"], store.stories["PROJ-2"]
+    assert (epic.source, epic.eta) == ("jira", "2027-01-06")
+    assert (story.source, story.eta) == ("jira", "2027-01-05")
+    card = next(c for cards in client.get(f"{BASE}/initiatives/PROJ/board").json()
                 ["columns"].values() for c in cards)["story"]
-    assert (card["id"], card["source"], card["estimatedTimeOfArrival"], card["jiraKey"]) == \
+    assert (card["id"], card["source"], card["eta"], card["jiraKey"]) == \
         ("PROJ-2", "jira", "2027-01-05", "PROJ-2")
 
 
@@ -50,10 +50,10 @@ def test_subtask_becomes_task_of_parent_story_ac3(client, jira) -> None:  # noqa
              is_subtask=True, parent_key="PROJ-2", assignee_id="a1", assignee_name="Alice")
     jira.add("PROJ-4", "Sub-task", summary="Lost", is_subtask=True)
     jira.add("PROJ-5", "Sub-task", summary="On epic", is_subtask=True, parent_key="PROJ-1")
-    assert pull(client, key="PROJ-3", dryRun=True)["counts"] == {"created-local": 3}
+    assert pull(client, key="PROJ-3", dryRun=True)["counts"] == {"created-local": 4}
     assert "PROJ-2" not in cc(client).store.stories
     r = pull(client, key="PROJ-3")
-    assert actions(r) == [("created-local", k) for k in ("PROJ-1", "PROJ-2", "PROJ-3")]
+    assert actions(r) == [("created-local", k) for k in ("PROJ", "PROJ-1", "PROJ-2", "PROJ-3")]
     [task] = client.get(f"{BASE}/stories/PROJ-2/tasks").json()
     assert (task["id"], task["name"], task["description"], task["priority"],
             task["assignee"]["displayName"], task["source"], task["jiraKey"]) == \
@@ -82,17 +82,17 @@ def test_tasks_are_pulled_never_pushed_ac4(client, jira) -> None:  # noqa: F811
 
 
 @pytest.mark.parametrize("model, attr", [(Initiative, "initiatives"), (Story, "stories"),
-                                         (Task, "tasks")])
+                                         (Task, "tasks"), (Epic, "epics")])
 def test_old_documents_load_ac6(client, model, attr) -> None:  # noqa: F811
     # spec 007 AC-6
     doc = json.loads(next(iter(getattr(cc(client).store, attr).values())).model_dump_json())
-    for name in ("source", "estimated_time_of_arrival", "external_link"):
+    for name in ("source", "eta", "external_link"):
         doc.pop(name)
     if model is Task:
         for name in ("description", "priority", "assignee"):
             doc.pop(name)
     item = model.model_validate(doc)
-    assert (item.source, item.estimated_time_of_arrival, item.external_link) == (None,) * 3
+    assert (item.source, item.eta, item.external_link) == (None,) * 3
 
 
 def test_parentless_issue_goes_to_project_initiative_ac7(client, jira) -> None:  # noqa: F811
@@ -103,10 +103,11 @@ def test_parentless_issue_goes_to_project_initiative_ac7(client, jira) -> None: 
     pull(client)
     assert store.initiative_for_story("PROJ-2").id == "PROJ"
     assert client.post(f"{BASE}/jira/push/initiatives/PROJ", json={}).status_code == 422
-    local = store.create_story("epic_PROJ", "Local story")
+    local = store.create_story("PROJ", "Local story")
     r = client.post(f"{BASE}/jira/sync", json={"pushNew": True}).json()
     created = {i["itemId"] for i in r["items"] if i["action"] == "created-remote"}
-    assert local.id in created and INITIATIVE in created and "PROJ" not in created
+    assert local.id in created and f"epic_{INITIATIVE}" in created
+    assert not created & {"PROJ", INITIATIVE}
 
 
 def test_detached_import_is_not_overwritten_ac8(client, jira) -> None:  # noqa: F811
@@ -118,3 +119,29 @@ def test_detached_import_is_not_overwritten_ac8(client, jira) -> None:  # noqa: 
     r = pull(client)
     assert actions(r) == [("skipped", "PROJ-2")]
     assert cc(client).store.stories["PROJ-2"].title == "Mine"
+
+
+def test_eta_name_description_and_old_documents_ac10(client) -> None:  # noqa: F811
+    # spec 007 AC-10
+    store = cc(client).store
+    store.create_initiative("Garden", "", id="PROJ-1", source="jira", eta="2027-01-06")
+    ini = next(i["initiative"] for i in client.get(f"{BASE}/initiatives").json()
+               if i["initiative"]["id"] == "PROJ-1")
+    assert ini["eta"] == "2027-01-06" and "estimatedTimeOfArrival" not in ini
+    old = json.loads(store.initiatives["PROJ-1"].model_dump_json())
+    old["estimated_time_of_arrival"] = old.pop("eta")
+    loaded = Initiative.model_validate_json(json.dumps(old))
+    assert loaded.eta == "2027-01-06"
+    assert "estimated_time_of_arrival" not in json.loads(loaded.model_dump_json())
+    for model in (Initiative, Story, Task):
+        assert model.model_json_schema(mode="serialization")["properties"]["eta"][
+            "description"] == "Estimated time of arrival"
+
+
+def test_epic_of_imported_project_has_source_ac11(client, jira) -> None:  # noqa: F811
+    # spec 007 AC-11, through spec 008: the epic carries its own source
+    jira.add("PROJ-1", "Epic", summary="Garden")
+    pull(client)
+    store = cc(client).store
+    assert store.epics["PROJ-1"].source == "jira"
+    assert store.epics[f"epic_{INITIATIVE}"].source is None

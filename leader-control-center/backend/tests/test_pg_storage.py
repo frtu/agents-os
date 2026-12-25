@@ -92,7 +92,8 @@ def test_migrations_idempotent_ac2(migrated: str) -> None:
         ).fetchall()
     versions = {r[0] for r in rows}
     assert versions == {"V1__aggregates.sql", "V2__schema_migrations.sql",
-                        "V3__planning_columns.sql"}
+                        "V3__planning_columns.sql", "V4__parent_id.sql",
+                        "V5__rename_eta.sql"}
     assert all(r[1] == 1 for r in rows)
 
 
@@ -287,9 +288,10 @@ def test_planning_columns_match_documents_spec007_ac1(migrated: str) -> None:
     store = Store()
     seed(store, SimulationEngine(store))
     who = Assignee(display_name="Alice", account_id="acc-1")
-    eta = {"source": "jira", "estimated_time_of_arrival": "2027-01-06"}
-    store.create_initiative("Garden", "Beds", id="PROJ-1", assignee=who, **eta)
-    store.create_story("epic_PROJ-1", "Seeds", "Tomatoes", 0, id="PROJ-2", assignee=who, **eta)
+    eta = {"source": "jira", "eta": "2027-01-06"}
+    store.create_initiative("Garden", "Beds", id="PROJ", assignee=who, **eta)
+    store.create_epic("PROJ", "Spring", "Sow", 1, who, id="PROJ-1", **eta)
+    store.create_story("PROJ-1", "Seeds", "Tomatoes", 0, id="PROJ-2", assignee=who, **eta)
     store.create_task("PROJ-2", "Dig", "Deep", 2, who, id="PROJ-3", **eta)
     db = PgDatabase(migrated)
     try:
@@ -297,14 +299,86 @@ def test_planning_columns_match_documents_spec007_ac1(migrated: str) -> None:
         db.save(store)  # the full rewrite keeps the columns
     finally:
         db.close()
-    cols = "source, title, content, assignee, priority, estimated_time_of_arrival"
+    cols = "source, title, content, assignee, priority, eta"
     with psycopg.connect(migrated) as conn:
         rows = {(r[0], r[1]): r[2:] for r in conn.execute(
             f"SELECT collection, id, {cols} FROM lcc.aggregates").fetchall()}
     day = date(2027, 1, 6)
-    assert rows[("initiatives", "PROJ-1")] == ("jira", "Garden", "Beds", "Alice", None, day)
+    assert rows[("initiatives", "PROJ")] == ("jira", "Garden", "Beds", "Alice", None, day)
+    assert rows[("epics", "PROJ-1")] == ("jira", "Spring", "Sow", "Alice", 1, day)  # AC-11
     assert rows[("stories", "PROJ-2")] == ("jira", "Seeds", "Tomatoes", "Alice", 0, day)
     assert rows[("tasks", "PROJ-3")] == ("jira", "Dig", "Deep", "Alice", 2, day)
     others = [v for (c, _), v in rows.items()
               if c not in ("initiatives", "epics", "stories", "tasks")]
     assert others and all(v == (None,) * 6 for v in others)
+
+
+def test_parent_id_links_the_hierarchy_spec007_ac9_spec008_ac8(migrated: str) -> None:
+    """spec 007 AC-9: task -> story -> epic -> initiative through parent_id."""
+    import psycopg
+
+    from app.infra.pg import PgDatabase
+    from app.infra.seed import seed
+    from app.infra.store import Store
+    from app.workflow.simulation import SimulationEngine
+
+    store = Store()
+    seed(store, SimulationEngine(store))
+    store.create_initiative("Garden", "", id="PROJ")
+    store.create_epic("PROJ", "Spring", id="PROJ-1")
+    store.create_story("PROJ-1", "Seeds", id="PROJ-2")
+    store.create_story("PROJ", "Loose", id="PROJ-4")  # no epic: spec 008 FR-2
+    store.create_task("PROJ-2", "Dig", id="PROJ-3")
+    db = PgDatabase(migrated)
+    try:
+        db.save(store)
+    finally:
+        db.close()
+    with psycopg.connect(migrated) as conn:
+        chain = conn.execute(
+            "SELECT s.id, e.id, i.id FROM lcc.aggregates t"
+            " JOIN lcc.aggregates s ON s.collection = 'stories' AND s.id = t.parent_id"
+            " JOIN lcc.aggregates e ON e.collection = 'epics' AND e.id = s.parent_id"
+            " JOIN lcc.aggregates i ON i.collection = 'initiatives' AND i.id = e.parent_id"
+            " WHERE t.collection = 'tasks' AND t.id = 'PROJ-3'").fetchall()
+        loose = conn.execute(
+            "SELECT parent_id FROM lcc.aggregates WHERE id = 'PROJ-4'").fetchone()[0]
+        having = {r[0] for r in conn.execute(
+            "SELECT DISTINCT collection FROM lcc.aggregates WHERE parent_id IS NOT NULL")}
+        missing = conn.execute(
+            "SELECT count(*) FROM lcc.aggregates WHERE parent_id IS NULL"
+            " AND collection IN ('epics', 'stories', 'tasks')").fetchone()[0]
+    assert chain == [("PROJ-2", "PROJ-1", "PROJ")]
+    assert loose == "PROJ"
+    assert having == {"epics", "stories", "tasks"} and missing == 0
+
+
+def test_v5_renames_eta_in_saved_rows_spec007_ac10(pg_url: str, tmp_path, monkeypatch) -> None:
+    """spec 007 AC-10, AC-11: V5 converts rows saved by the V4 layout."""
+    import shutil
+    from datetime import date
+
+    import psycopg
+
+    from migration import run as runner
+
+    monkeypatch.setenv("DATABASE_URL", pg_url)
+    for script in runner.pending_scripts():
+        if not script.name.startswith("V5"):
+            shutil.copy(script, tmp_path)
+    assert runner.main(tmp_path) == 0
+    with psycopg.connect(pg_url) as conn:
+        conn.execute("""INSERT INTO lcc.aggregates(collection, id, data) VALUES
+            ('initiatives', 'P', '{"id": "P", "source": "jira"}'),
+            ('epics', 'epic_P', '{"id": "epic_P", "initiative_id": "P"}'),
+            ('stories', 'P-1', '{"id": "P-1", "estimated_time_of_arrival": "2027-01-06"}')""")
+    assert runner.main() == 0
+    with psycopg.connect(pg_url) as conn:
+        assert conn.execute("SELECT eta, data FROM lcc.aggregates WHERE id = 'P-1'").fetchone() \
+            == (date(2027, 1, 6), {"id": "P-1", "eta": "2027-01-06"})
+        assert conn.execute("SELECT source FROM lcc.aggregates WHERE id = 'epic_P'"
+                            ).fetchone()[0] == "jira"
+        assert conn.execute(
+            "SELECT col_description('lcc.aggregates'::regclass, attnum) FROM pg_attribute"
+            " WHERE attrelid = 'lcc.aggregates'::regclass AND attname = 'eta'"
+        ).fetchone()[0] == "Estimated time of arrival"

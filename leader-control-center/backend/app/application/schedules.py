@@ -285,16 +285,15 @@ class ScheduleService:
                 self._pause(current, SchedulePauseReason.INVALID_TEMPLATE)
             return run
         try:
-            epic = self.cc._epic_for_initiative(schedule.initiative_id)
-            if epic is None:
-                raise NotFoundError(f"Initiative has no epic: {schedule.initiative_id}")
+            if schedule.initiative_id not in self.store.initiatives:
+                raise NotFoundError(f"Initiative not found: {schedule.initiative_id}")
             scheduled_for = schedule_spec.parse_instant(due)
             n = 1 + sum(
                 1 for r in self.store.schedule_runs.values()
                 if r.schedule_id == schedule.id and r.status == ScheduleRunStatus.STARTED
             )
             story = self.store.create_story(
-                epic.id,
+                schedule.initiative_id,  # directly under it (spec 008 FR-2)
                 self._title(schedule.story_title_template, schedule.name, schedule.spec, scheduled_for, n),
                 f"Created by schedule '{schedule.name}' for the occurrence at {due}.",
                 workflow_definition_id=schedule.workflow_definition_id,

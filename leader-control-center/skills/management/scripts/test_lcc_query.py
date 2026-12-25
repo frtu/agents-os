@@ -19,26 +19,28 @@ STORY = lambda i, epic, title, status="Ready": {"id": i, "epicId": epic,  # noqa
 
 ROUTES = {
     "/api/v1/initiatives": [
-        {"initiative": INI("ini_garden", "Garden club"), "epicId": "epic_garden",
+        {"initiative": INI("ini_garden", "Garden club"), "epicId": "ini_garden",
+         "epics": [{"id": "epic_garden", "title": "Spring", "status": "Ready"}],
          "storyCount": 2, "openHumanRequests": 1},
-        {"initiative": INI("ini_library", "Library"), "epicId": "epic_library",
+        {"initiative": INI("ini_library", "Library"), "epicId": "ini_library", "epics": [],
          "storyCount": 1, "openHumanRequests": 0},
     ],
     "/api/v1/initiatives/ini_garden/board": {
-        "initiative": INI("ini_garden", "Garden club"), "epicId": "epic_garden",
+        "initiative": INI("ini_garden", "Garden club"), "epicId": "ini_garden",
+         "epics": [{"id": "epic_garden", "title": "Spring", "status": "Ready"}],
         "openHumanRequests": 1,
         "columns": {
             "Todo": [{"story": STORY("st_seeds", "epic_garden", "Order seeds"),
                       "column": "Todo", "execution": None, "openHumanRequests": 0}],
-            "Blocked": [{"story": STORY("st_plan", "epic_garden", "Plan beds"),
+            "Blocked": [{"story": STORY("st_plan", "ini_garden", "Plan beds"),
                          "column": "Blocked", "openHumanRequests": 1,
                          "execution": {"id": "ex_1", "status": "Waiting"}}],
         },
     },
     "/api/v1/initiatives/ini_library/board": {
-        "initiative": INI("ini_library", "Library"), "epicId": "epic_library",
+        "initiative": INI("ini_library", "Library"), "epicId": "ini_library", "epics": [],
         "openHumanRequests": 0,
-        "columns": {"Completed": [{"story": STORY("st_shelf", "epic_library", "Sort shelf",
+        "columns": {"Completed": [{"story": STORY("st_shelf", "ini_library", "Sort shelf",
                                                   "Done"),
                                    "column": "Completed", "execution": None,
                                    "openHumanRequests": 0}]},
@@ -75,23 +77,25 @@ def call(*argv: str, fetch=None):
 
 
 class Planning(unittest.TestCase):
-    def test_epics_derived_from_initiatives(self):
+    def test_epics_listed_with_their_initiative(self):
         code, out, _ = call("epics")
         self.assertEqual(code, 0)
-        self.assertEqual(out["count"], 2)
-        self.assertEqual(out["data"][0], {"id": "epic_garden", "initiativeId": "ini_garden",
+        self.assertEqual(out["count"], 1)
+        self.assertEqual(out["data"][0], {"id": "epic_garden", "title": "Spring",
+                                          "initiativeId": "ini_garden",
                                           "initiativeTitle": "Garden club", "status": "Ready",
-                                          "storyCount": 2, "openHumanRequests": 1,
-                                          "assignee": None, "jiraKey": None, "jiraUrl": None})
+                                          "priority": None, "assignee": None, "source": None,
+                                          "eta": None, "jiraKey": None, "jiraUrl": None})
 
     def test_epic_lists_its_stories(self):
         code, out, _ = call("epic", "epic_garden")
         self.assertEqual(code, 0)
-        self.assertEqual([s["id"] for s in out["data"]["stories"]], ["st_seeds", "st_plan"])
+        self.assertEqual([s["id"] for s in out["data"]["stories"]], ["st_seeds"])  # st_plan is directly under the initiative
+        self.assertEqual(out["data"]["storyCount"], 1)
 
     def test_initiative_counts_columns(self):
         _, out, _ = call("initiative", "ini_garden")
-        self.assertEqual(out["data"]["epicId"], "epic_garden")
+        self.assertEqual(out["data"]["epics"], ["epic_garden"])
         self.assertEqual(out["data"]["storiesByColumn"], {"Todo": 1, "Blocked": 1})
 
     def test_stories_span_every_board(self):

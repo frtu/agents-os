@@ -205,12 +205,15 @@ def test_link_does_not_touch_planning_item_ac7(client) -> None:
 
 
 def test_initiative_epic_and_task_links_ac8(client) -> None:
-    # spec 005 AC-8: an epic link lands on its initiative; tasks link too
+    # spec 005 AC-8 (spec 008: an epic keeps its own link); tasks link too
     cc(client).configure_jira(JiraConfig(base_url="https://jira.example.com"))
     link(client, "PROJ-10", "epics", f"epic_{INITIATIVE}")
     ini = next(i for i in client.get(f"{BASE}/initiatives").json()
                if i["initiative"]["id"] == INITIATIVE)
-    assert ini["initiative"]["jiraUrl"] == "https://jira.example.com/browse/PROJ-10"
+    assert ini["epics"][0]["jiraUrl"] == "https://jira.example.com/browse/PROJ-10"
+    assert ini["initiative"]["jiraUrl"] is None
+    link(client, "PROJ-12", "initiatives", INITIATIVE)
+    assert cc(client).jira_links.get("initiatives", INITIATIVE).key == "PROJ-12"
     task = client.get(f"{BASE}/stories/{STORY}/tasks").json()[0]
     link(client, "PROJ-11", "tasks", task["id"])
     assert client.get(f"{BASE}/stories/{STORY}/tasks").json()[0]["jiraKey"] == "PROJ-11"
@@ -291,29 +294,29 @@ def test_pull_scope_imports_epic_and_story_ac14(client, jira) -> None:
     jira.add("PROJ-2", summary="Order seeds", description="Tomatoes", parent_key="PROJ-1",
              priority="High", assignee_id="acc-1", assignee_name="Alice")
     report = client.post(f"{BASE}/jira/pull", json={}).json()
-    assert actions(report) == [("created-local", "PROJ-1"), ("created-local", "PROJ-2")]
-    ini_id = report["items"][0]["itemId"]
-    story_id = report["items"][1]["itemId"]
+    assert actions(report) == [("created-local", k) for k in ("PROJ", "PROJ-1", "PROJ-2")]
+    epic_id = report["items"][1]["itemId"]
+    story_id = report["items"][2]["itemId"]
     s = cc(client).store.stories[story_id]
     assert (s.title, s.description, s.priority) == ("Order seeds", "Tomatoes", 0)
     assert s.assignee.display_name == "Alice" and s.assignee.account_id == "acc-1"
-    assert cc(client).store.initiative_for_story(story_id).id == ini_id
-    assert cc(client).jira_links.get("initiatives", ini_id).key == "PROJ-1"
+    assert s.epic_id == epic_id
+    assert cc(client).store.initiative_for_story(story_id).id == "PROJ"
+    assert cc(client).jira_links.get("epics", epic_id).key == "PROJ-1"
     assert jira.writes() == []
 
 
-def test_pull_single_key_imports_parent_misc_and_subtask_ac15(client, jira) -> None:
+def test_pull_single_key_imports_parent_and_subtask_ac15(client, jira) -> None:
     # spec 005 AC-15
     jira.add("PROJ-1", "Epic", summary="Library")
     jira.add("PROJ-2", summary="Sort shelf", parent_key="PROJ-1")
     jira.add("PROJ-3", summary="Loose story")
     jira.add("PROJ-4", "Sub-task", summary="Step", is_subtask=True, parent_key="PROJ-2")
     r = client.post(f"{BASE}/jira/pull", json={"key": "PROJ-2"}).json()
-    assert actions(r) == [("created-local", "PROJ-1"), ("created-local", "PROJ-2")]
+    assert actions(r) == [("created-local", k) for k in ("PROJ", "PROJ-1", "PROJ-2")]
     r = client.post(f"{BASE}/jira/pull", json={"key": "PROJ-3"}).json()
-    assert r["items"][0]["action"] == "created-local"
-    assert "Misc" in r["items"][0]["detail"]
-    assert cc(client).store.initiative_for_story(r["items"][0]["itemId"]).title == "Misc"
+    assert actions(r) == [("created-local", "PROJ-3")]
+    assert "directly under PROJ" in r["items"][0]["detail"]  # spec 008 FR-8 (was: Misc)
     r = client.post(f"{BASE}/jira/pull", json={"key": "PROJ-4"}).json()
     assert actions(r) == [("created-local", "PROJ-4")]  # a Task since spec 007 FR-5
 
@@ -322,13 +325,13 @@ def test_push_unlinked_story_creates_epic_then_story_ac16(client, jira) -> None:
     # spec 005 AC-16
     r = client.post(f"{BASE}/jira/push/stories/{STORY}", json={}).json()
     assert [(i["collection"], i["action"]) for i in r["items"]] == \
-        [("initiatives", "created-remote"), ("stories", "created-remote")]
+        [("epics", "created-remote"), ("stories", "created-remote")]
     epic_key, story_key = r["items"][0]["key"], r["items"][1]["key"]
     creates = [c for c in jira.calls if c[0] == "create"]
     assert [c[1] for c in creates] == ["epic", "story"]
     assert creates[1][2].parent_key == epic_key
     assert story(client)["jiraKey"] == story_key
-    assert cc(client).jira_links.get("initiatives", INITIATIVE).key == epic_key
+    assert cc(client).jira_links.get("epics", f"epic_{INITIATIVE}").key == epic_key
 
 
 def test_push_linked_story_updates_issue_ac17(client, jira) -> None:
@@ -367,7 +370,7 @@ def test_sync_pulls_remote_pushes_local_and_reports_unchanged_ac18(client, jira)
 def test_conflict_left_alone_unless_preferred_ac19(client, jira) -> None:
     # spec 005 AC-19
     jira.add("PROJ-2", summary="Order seeds")
-    sid = client.post(f"{BASE}/jira/pull", json={}).json()["items"][0]["itemId"]
+    sid = client.post(f"{BASE}/jira/pull", json={}).json()["items"][-1]["itemId"]
     jira.edit("PROJ-2", summary="Remote title")
     client.patch(f"{BASE}/stories/{sid}", json={"title": "Local title"})
     writes = len(jira.writes())
@@ -425,7 +428,7 @@ def test_assignee_on_create_edit_and_not_pushed_without_account_ac22(client, jir
     ini = client.post(f"{BASE}/initiatives", json={
         "title": "Library", "assignee": {"displayName": "Alice"}}).json()
     assert ini["assignee"] == {"displayName": "Alice", "accountId": None}
-    epic_id = f"epic_{ini['id']}"
+    epic_id = ini["id"]  # directly under it (spec 008 FR-2)
     s = client.post(f"{BASE}/stories", json={
         "epicId": epic_id, "title": "Sort shelf",
         "assignee": {"displayName": "Bob", "accountId": "acc-2"}}).json()
@@ -436,9 +439,9 @@ def test_assignee_on_create_edit_and_not_pushed_without_account_ac22(client, jir
     cleared = client.patch(f"{BASE}/initiatives/{ini['id']}",
                            json={"title": "Library", "assignee": None}).json()
     assert cleared["assignee"] is None
-    client.patch(f"{BASE}/initiatives/{ini['id']}",
-                 json={"title": "Library", "assignee": {"displayName": "Alice"}})
-    r = client.post(f"{BASE}/jira/push/initiatives/{ini['id']}", json={}).json()
+    client.patch(f"{BASE}/stories/{s['id']}",
+                 json={"title": "Sort shelves", "assignee": {"displayName": "Alice"}})
+    r = client.post(f"{BASE}/jira/push/stories/{s['id']}", json={}).json()
     assert r["items"][0]["action"] == "created-remote"
     assert "assignee not pushed" in r["items"][0]["detail"]
     assert jira.calls[-2][2].set_assignee is False  # create call kept Jira's assignee

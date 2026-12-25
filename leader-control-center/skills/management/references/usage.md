@@ -19,16 +19,16 @@ python3 <skills-dir>/management/scripts/lcc_query.py [--url URL] [--fields a,b] 
 ## Concepts
 
 Planning is **Portfolio → Initiative → Epic → Story → Task**. The API has no portfolio route
-and no epic route: there is one Epic per Initiative, and the runner derives epics from the
-initiative list and stories from the initiative boards.
+and no epic route: the runner reads the `epics` list of each Initiative (zero or more). A Story's
+`epicId` is its Epic or, without one, its Initiative (spec 008).
 
 | Concept | ID | API call(s) | Returns |
 | --- | --- | --- | --- |
-| `initiatives` | — | `GET /initiatives` | `[{initiative, epicId, storyCount, openHumanRequests}]` |
-| `initiative` | initiative id | `GET /initiatives/{id}/board` | the initiative + `epicId`, `storyCount`, `storiesByColumn` |
+| `initiatives` | — | `GET /initiatives` | `[{initiative, epicId, epics, storyCount, openHumanRequests}]` |
+| `initiative` | initiative id | `GET /initiatives/{id}/board` | the initiative + `epics` (ids), `storyCount`, `storiesByColumn` |
 | `board` | initiative id | `GET /initiatives/{id}/board` | raw board: `columns` → story cards |
-| `epics` | — | `GET /initiatives` | `[{id, initiativeId, initiativeTitle, status, storyCount, openHumanRequests}]` |
-| `epic` | epic id | initiatives + that board | the epic + `stories` (id, title, status, column, priority) |
+| `epics` | — | `GET /initiatives` | `[{id, title, initiativeId, initiativeTitle, status, priority, assignee, source, eta}]` |
+| `epic` | epic id | initiatives + that board | the epic + `storyCount`, `stories` (id, title, status, column, priority) |
 | `stories` | — (`initiative=ID` narrows) | every board | `[story + column, initiativeId, openHumanRequests, execution]` |
 | `story` | story id (`initiative=ID` speeds up) | boards + `GET /stories/{id}/tasks` | one story row + `tasks` |
 | `tasks` | story id | `GET /stories/{id}/tasks` | the story's tasks |
@@ -92,7 +92,7 @@ stdout is always JSON: `{"ok": true, "data": …, "count": N}` (`count` on lists
 
 ```bash
 Q="python3 <skills-dir>/management/scripts/lcc_query.py"
-$Q epics --fields id,initiativeTitle,storyCount
+$Q epics --fields id,title,initiativeTitle
 $Q stories column=Blocked --fields id,title,execution.status
 $Q stories initiative=ini_garden title=*seed*
 $Q story st_plan                      # story + column + execution + tasks

@@ -23,6 +23,7 @@ from app.domain.models import (
     Artifact,
     Capability,
     Decision,
+    Epic,
     HumanRequest,
     Initiative,
     Notification,
@@ -46,6 +47,7 @@ SCHEMA = "lcc"
 # Kept in lockstep with app/infra/db.py — same collections, same order.
 _MAPPED = (
     ("initiatives", "initiatives", Initiative),
+    ("epics", "epics", Epic),
     ("stories", "stories", Story),
     ("tasks", "tasks", Task),
     ("capabilities", "capabilities", Capability),
@@ -111,21 +113,6 @@ class PgDatabase:
         for attr, collection, _model in _MAPPED:
             for id_, model in getattr(store, attr).items():
                 rows.append((collection, id_, 0, model.model_dump_json()))
-        for id_, epic in store.epics.items():
-            rows.append(
-                (
-                    "epics",
-                    id_,
-                    0,
-                    json.dumps(
-                        {
-                            "id": epic.id,
-                            "initiative_id": epic.initiative_id,
-                            "title": epic.title,
-                        }
-                    ),
-                )
-            )
         # list-per-key collections: `ord` preserves in-list order.
         for artifacts in store.artifacts_by_story.values():
             for ord_, art in enumerate(artifacts):
@@ -146,8 +133,6 @@ class PgDatabase:
 
     # -- load --------------------------------------------------------------
     def load_into(self, store: "Store") -> None:
-        from app.infra.store import EpicRow
-
         with self._lock:
             rows = self._conn.execute(
                 "SELECT collection, id, ord, data FROM aggregates ORDER BY ord"
@@ -164,10 +149,6 @@ class PgDatabase:
             target = getattr(store, attr)
             for id_, data in buckets.get(collection, []):
                 target[id_] = model.model_validate_json(data)
-
-        for id_, data in buckets.get("epics", []):
-            d = json.loads(data)
-            store.epics[id_] = EpicRow(d["id"], d["initiative_id"], d["title"])
 
         for _id, data in buckets.get("artifacts", []):
             art = Artifact.model_validate_json(data)

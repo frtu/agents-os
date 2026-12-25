@@ -89,13 +89,13 @@ AI configuration. MVP assumes a single Portfolio.
 
 ### Initiative
 The primary business object presented to leaders; represents a business outcome.
-Groups planning, runtime, decisions, artifacts, and history. Backed internally
-by one or more Epics together with their runtime executions.
+Groups planning, runtime, decisions, artifacts, and history. Holds
+zero or more Epics ([spec 008](../features/008-initiative-epic-hierarchy/spec.md)).
 
 ### Epic
 Primary planning container grouping Stories that contribute to one Initiative.
-Achievable in roughly one month. Implementation detail — leaders interact with
-Initiatives, not Epics.
+Achievable in roughly one month. A Story without an Epic belongs directly to its
+Initiative.
 
 ### Story
 A business deliverable (e.g. "Write promotion document", "Create architecture
@@ -123,8 +123,8 @@ A reference from one planning item (by collection and id) to one issue in an
 external tracker (Jira). It is stored with the item, but attaching or
 detaching never versions the item. It also keeps the sync baseline (Jira's
 `updated`, the item's version at the last sync) used by
-[bidirectional sync](../features/005-jira-links/spec.md). A Jira Epic maps to an
-Initiative (and its Epic), a sub-task to a Task, any other issue to a Story.
+[bidirectional sync](../features/005-jira-links/spec.md). A Jira project maps to an
+Initiative, a Jira Epic to an Epic, a sub-task to a Task, any other issue to a Story.
 Imported items use the Jira key as id, with `source` set to `jira`
 ([spec 007](../features/007-planning-source-fields/spec.md)).
 
