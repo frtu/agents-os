@@ -58,6 +58,12 @@ propose the nearest supported rule. Bounds: `ends_at=`, `starts_at=` (aware ISO)
 
 ## Process
 
+0. **Sanity check (optional but recommended before operating):** run
+   `python3 <skills-dir>/scheduler-management/scripts/scheduler_sanity.py` (`--json` for
+   machine output) — one call for health, schedule inventory (incl. soft-deleted), recent
+   runs and next-run times; `--schedule ID` deep-dives one schedule, `--fail-on FAILED`
+   makes it exit 1 on failed runs. Details: `references/operating-steps.md`. Worked
+   example for scheduling bash scripts: `references/bash-schedule-recipe.md`.
 1. **Reach the service:** `health`. Exit `3`: it isn't running. Offer to start it from the
    scheduler project root with `./start.sh start` (also starts Temporal); run it only on a yes.
 2. **Find the schedule by id:** if the user names it loosely, `list status=all` (and
