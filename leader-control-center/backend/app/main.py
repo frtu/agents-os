@@ -19,6 +19,7 @@ from app.api.errors import register_error_handlers
 from app.api.routers import (
     activity_definitions,
     artifacts,
+    ops,
     attention,
     boards,
     catalog,
@@ -73,6 +74,13 @@ async def lifespan(app: FastAPI):
         settings.simulation_tick_seconds,
         ", ".join(settings.cors_origins) or "(none)",
     )
+    if not settings.is_loopback:
+        # spec 003 FR-7: exposing the API beyond this machine must be visible.
+        log.warning(
+            "Backend bound to %s (not loopback): the API has NO authentication — "
+            "anyone who can reach this port can drive it. Set HOST=127.0.0.1 to keep it local.",
+            settings.host,
+        )
     app.state.control_center = build_control_center()
     tick_task: asyncio.Task | None = None
     if settings.simulation_tick_seconds > 0:
@@ -117,6 +125,9 @@ def create_app() -> FastAPI:
     )
 
     register_error_handlers(app)
+
+    # spec 003 FR-5: operational probes, outside the business API path.
+    app.include_router(ops.router)
 
     for router in (
         boards.router,

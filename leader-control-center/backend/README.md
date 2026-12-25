@@ -101,6 +101,10 @@ uv run uvicorn app.main:app --reload --port 8010
 - API base: `http://localhost:8010/api/v1`
 - WebSocket stream: `ws://localhost:8010/api/v1/stream`
 - OpenAPI docs: `http://localhost:8010/api`
+- Probes ([spec 003](../_specs_/features/003-runtime-health-and-local-bind/spec.md)):
+  liveness `http://localhost:8010/health`, readiness `http://localhost:8010/ready`
+  (`503` + the failing check's cause when not ready); `./start.sh status` probes
+  liveness
 - Backend console (Gradio, read-only): `http://localhost:8010/ui` — sidebar
   menus Board / Definitions / Executions
   ([spec 002](../_specs_/features/002-backend-console/spec.md))
@@ -254,7 +258,7 @@ Precedence in `start.sh`: CLI flags > shell environment > `backend/.env` > defau
 
 | Variable | Default | Purpose |
 | -------- | ------- | ------- |
-| `HOST` | `0.0.0.0` | backend bind address (`start.sh -h`) |
+| `HOST` | `127.0.0.1` | backend bind address (`start.sh -h`); `0.0.0.0` exposes the unauthenticated API and logs a warning ([spec 003](../_specs_/features/003-runtime-health-and-local-bind/spec.md)) |
 | `PORT` | `8010` | backend port (`start.sh -p`); `start.sh` points the vite `/api` proxy at it |
 | `FRONTEND_PORT` | `5173` | vite dev server port (`start.sh -f`) |
 | `WITH_TEMPORAL` | `0` | `1` makes `start.sh` start and stop Temporal (see [Dependencies](#dependencies)) |

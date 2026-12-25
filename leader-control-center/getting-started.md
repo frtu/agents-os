@@ -101,7 +101,7 @@ setup is needed in dev. Open `http://localhost:5173`.
 
 | Variable                  | Default                                       | Purpose                                           |
 | ------------------------- | --------------------------------------------- | ------------------------------------------------- |
-| `HOST`                    | `0.0.0.0`                                     | bind address                                      |
+| `HOST`                    | `127.0.0.1`                                   | bind address (`0.0.0.0` exposes the unauthenticated API) |
 | `PORT`                    | `8010`                                        | bind port (vite proxy targets `:8010`)            |
 | `SIMULATION_TICK_SECONDS` | `2.5`                                         | seconds between simulation ticks; `0` disables it |
 | `SCHEDULER_TICK_SECONDS`  | `5`                                           | seconds between scheduler ticks (fire due Schedules); `0` disables it |

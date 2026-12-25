@@ -87,6 +87,11 @@ class Database:
         with self._lock:
             self._conn.close()
 
+    def ping(self) -> None:
+        """Trivial query for the readiness probe; raises on failure (spec 003 FR-3)."""
+        with self._lock:
+            self._conn.execute("SELECT 1").fetchone()
+
     # -- write-through -----------------------------------------------------
     def save(self, store: "Store") -> None:
         rows = list(self._rows(store))

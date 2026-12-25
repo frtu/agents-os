@@ -151,3 +151,29 @@ def test_already_healthy_stack_is_reused_and_left_running(sandbox: dict) -> None
     assert "already running; reusing it" in res.stderr
     run(sandbox, "stop")
     assert not any(c.endswith(" down") for c in docker_calls(sandbox))
+
+
+@pytest.mark.parametrize(("curl_exit", "expected"), [(0, "Health: ok"), (7, "Health: NOT answering")])
+def test_status_probes_liveness_ac7(sandbox: dict, curl_exit: int, expected: str) -> None:
+    # spec 003 AC-7: `status` reports the liveness probe; endpoints list both probes.
+    curl = sandbox["bin"] / "curl"
+    curl.write_text(f"#!/bin/sh\nexit {curl_exit}\n")
+    curl.chmod(0o755)
+    started = run(sandbox, "start", "--skip-sync", "--no-docker")
+    try:
+        assert started.returncode == 0, started.stderr
+        assert "/health" in started.stderr and "/ready" in started.stderr
+        status = run(sandbox, "status", "--no-docker")
+        assert status.returncode == 0
+        assert expected in status.stderr
+    finally:
+        run(sandbox, "stop", "--no-docker")
+
+
+def test_non_loopback_host_warns(sandbox: dict) -> None:
+    # spec 003 FR-7 (script side): exposing the API logs a no-auth warning.
+    res = run(sandbox, "start", "--skip-sync", "--no-docker", "-h", "0.0.0.0")
+    try:
+        assert "NO authentication" in res.stderr
+    finally:
+        run(sandbox, "stop", "--no-docker")

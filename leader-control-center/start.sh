@@ -28,7 +28,7 @@ If either one exits, the other is stopped too.
 
 Options:
     -p, --port PORT            Backend API port (default: 8010)
-    -h, --host HOST            Backend bind address (default: 0.0.0.0)
+    -h, --host HOST            Backend bind address (default: 127.0.0.1)
     -f, --frontend-port PORT   Frontend dev server port (default: 5173)
     --temporal                 Also start Temporal (default: on, or WITH_TEMPORAL)
     --no-temporal              Do not start Temporal

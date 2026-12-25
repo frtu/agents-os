@@ -60,6 +60,8 @@ Core domain (read the specs before changing any of it):
 4. [`_docs_/`](_docs_) — condensed design docs (01-domain, 03-runtime, 05-api,
    08-storage, 09-frontend, …) backing the specs.
 5. [`getting-started.md`](getting-started.md) — how to run the stack end to end.
+6. [`docs/dev-guide.md`](docs/dev-guide.md) — engineering tips, layer rules,
+   start-script and testing patterns, gotchas, docs-sync checklist.
 
 **Spec precedence when sources disagree:** `_specs_/constitution.md` wins, then
 `_specs_/domain/`, then root `README.md`, then the later feature spec, then
@@ -101,8 +103,9 @@ everything else.
 - **Docs sync.** Update `backend/README.md` (Configuration table) and
   `backend/.env.example` in the same change whenever an env var, CLI flag, or
   `start.sh` command changes; keep `AGENTS.md` run commands in step.
-- **Status lives in `_specs_/README.md` only.** Implementation status, when
-  tracked, is ticked there (`- [x]`) in the same change — never in `AGENTS.md`,
-  `README.md`, or code comments.
+- **Status lives in the spec-kit only.** Feature status goes in the
+  [`_specs_/features/README.md`](_specs_/features/README.md) index and task
+  ticks (`- [x]`) in each feature's `tasks.md`, updated in the same change —
+  never in `AGENTS.md`, `README.md`, or code comments.
 - **Camel on the wire.** The JSON contract (`backend` snake_case → camelCase)
   must stay in lockstep with `frontend/src/types/domain.ts`.

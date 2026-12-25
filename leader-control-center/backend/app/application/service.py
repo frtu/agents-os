@@ -92,6 +92,26 @@ class ControlCenter:
         self.schedules: "ScheduleService | None" = None
         self.activities = ActivityDefinitionService(store)
 
+    # -- operational probes (spec 003) ---------------------------------------
+    def readiness(self) -> list[tuple[str, bool, str]]:
+        """Dependency checks as (name, ok, detail). Each check catches its own
+        failure and reports the actual cause, so a broken dependency never
+        raises out of the probe (spec 003 FR-3, FR-4; P9)."""
+        checks: list[tuple[str, bool, str]] = []
+        db = self.store.db
+        if db is None:
+            checks.append(("storage", True, "in-memory (not durable)"))
+        else:
+            try:
+                db.ping()
+                checks.append(("storage", True, f"sqlite {db.path}"))
+            except Exception as exc:  # noqa: BLE001 - reported, not swallowed
+                checks.append(("storage", False, f"{type(exc).__name__}: {exc}"))
+        # The in-process simulation engine is reachable whenever this process
+        # is; a remote engine adapter adds a real connectivity check here.
+        checks.append(("engine", True, "in-process simulation"))
+        return checks
+
     # -- queries -----------------------------------------------------------
     def get_initiatives(self) -> list[InitiativeSummary]:
         """Lightweight board-list rows (no columns), sorted by initiative order."""

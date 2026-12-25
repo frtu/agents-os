@@ -45,7 +45,7 @@ lcc_load_env
 # shell env > .env > defaults; CLI flags win. The docker stack is on by
 # default here (--no-docker to skip it).
 PORT="${PORT:-8010}"
-HOST="${HOST:-0.0.0.0}"
+HOST="${HOST:-127.0.0.1}"  # spec 003 FR-6: loopback unless opted in
 # Docker dependency of this script: a docker compose stack. Override in .env
 # (DOCKER_COMPOSE=/abs/or/relative/docker-compose.yml or its folder); default
 # keeps the historic in-repo location. Relative paths resolve from this folder.
@@ -91,7 +91,8 @@ Commands:
 
 Options:
     -p, --port PORT       Backend API port (default: 8010)
-    -h, --host HOST       Backend bind address (default: 0.0.0.0)
+    -h, --host HOST       Backend bind address (default: 127.0.0.1; 0.0.0.0
+                          exposes the unauthenticated API to the network)
     --no-docker           Backend only (simulation engine, no Docker)
     --keep-docker         Leave the docker stack running when the backend stops
     --no-reload           Run uvicorn without --reload
@@ -272,11 +273,34 @@ docker_ps() {
 
 # ---- commands --------------------------------------------------------------- #
 
+# spec 003 FR-7: binding beyond loopback must be visible.
+warn_if_exposed() {
+    case "$HOST" in
+        127.0.0.1|localhost|::1) ;;
+        *) log "WARNING: binding to $HOST (not loopback) — the API has NO authentication; anyone who can reach port $PORT can drive it." ;;
+    esac
+}
+
+# spec 003 FR-8: does the running backend answer its liveness probe?
+probe_health() {
+    if ! command -v curl >/dev/null 2>&1; then
+        log "  Health: unknown (curl not found)"
+        return 0
+    fi
+    if curl -fsS --max-time 2 "http://127.0.0.1:$PORT/health" >/dev/null 2>&1; then
+        log "  Health: ok (http://localhost:$PORT/health)"
+    else
+        log "  Health: NOT answering on http://localhost:$PORT/health (starting, or check $LOG_FILE)"
+    fi
+}
+
 print_endpoints() {
     log "Interfaces:"
     log "  API (Swagger UI): http://localhost:$PORT/api"
     log "  REST + WS:        http://localhost:$PORT/api/v1"
     log "  OpenAPI JSON:     http://localhost:$PORT/openapi.json"
+    log "  Health (live):    http://localhost:$PORT/health"
+    log "  Ready:            http://localhost:$PORT/ready"
     if [[ "$WITH_DOCKER" == "1" && -n "$DOCKER_UI_PORT" ]]; then
         log "  Docker UI:        http://localhost:$DOCKER_UI_PORT — web console of $DOCKER_COMPOSE"
     fi
@@ -298,6 +322,7 @@ do_start() {
 
     docker_up
 
+    warn_if_exposed
     log "Starting backend on http://localhost:$PORT (API docs: http://localhost:$PORT/api)..."
     UVICORN_ARGS=(app.main:app --host "$HOST" --port "$PORT")
     [[ "$RELOAD" == true ]] && UVICORN_ARGS+=(--reload)
@@ -355,6 +380,7 @@ do_status() {
     local pid rc=0
     if pid="$(running_pid)"; then
         log "Backend running (pid $pid)"
+        probe_health
     else
         log "Backend not running"
         rc=1

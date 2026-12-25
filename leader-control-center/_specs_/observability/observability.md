@@ -78,3 +78,10 @@ Every decision is traceable to user, timestamp, execution, and reason.
 - Backend exposes liveness/readiness endpoints.
 - Workflow engine connectivity is a readiness dependency but its failure must not
   crash the API (Availability). See [../deployment/deployment.md](../deployment/deployment.md).
+
+> **Amended by [feature 003](../features/003-runtime-health-and-local-bind/spec.md)
+> (2026-12-25):** liveness is `GET /health` (never consults dependencies);
+> readiness is `GET /ready` — `200` when every dependency check (`storage`,
+> `engine`) passes, `503` otherwise, each check carrying the actual failure
+> cause (P9). Both live outside `/api/v1` and are not part of the frontend
+> contract.

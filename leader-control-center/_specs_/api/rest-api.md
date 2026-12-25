@@ -258,7 +258,18 @@ Problem+JSON style: `{ type, title, status, detail, instance }`.
 
 ### Status codes
 `200` ok · `201` created · `202` accepted (async execution) · `400` validation ·
-`401/403` auth · `404` not found · `409` conflict · `422` invariant violation.
+`401/403` auth · `404` not found · `409` conflict · `422` invariant violation ·
+`503` not ready (readiness probe; engine unavailable).
+
+### Operational probes
+
+Outside the business base path and the frontend contract
+([feature 003](../features/003-runtime-health-and-local-bind/spec.md)):
+
+| Method | Path | Returns |
+| ------ | ---- | ------- |
+| `GET` | `/health` | `200 {"status":"ok"}` — liveness, no dependency checks |
+| `GET` | `/ready` | `200 {"status":"ready","checks":[…]}` · `503 {"status":"not_ready","checks":[…]}` — each check `{name, status: ok\|fail, detail}` |
 
 ---
 

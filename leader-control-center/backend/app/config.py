@@ -12,7 +12,8 @@ def _origins() -> list[str]:
 
 @dataclass(frozen=True)
 class Settings:
-    host: str = field(default_factory=lambda: os.getenv("HOST", "0.0.0.0"))
+    # spec 003 FR-6: loopback by default; any other bind address is opt-in.
+    host: str = field(default_factory=lambda: os.getenv("HOST", "127.0.0.1"))
     port: int = field(default_factory=lambda: int(os.getenv("PORT", "8010")))
     sqlite_path: str = field(
         default_factory=lambda: os.getenv(
@@ -32,6 +33,10 @@ class Settings:
         default_factory=lambda: os.getenv("CONSOLE_UI_ENABLED", "true").lower() not in ("0", "false", "no")
     )
     console_api_base: str = field(default_factory=lambda: os.getenv("CONSOLE_API_BASE", ""))
+
+    @property
+    def is_loopback(self) -> bool:
+        return self.host in ("127.0.0.1", "localhost", "::1")
 
     def console_base_url(self) -> str:
         if self.console_api_base:

@@ -126,3 +126,23 @@ class ActivityDefinitionBody(Schema):
 
 class ActivityInputBody(Schema):
     input: dict = {}
+
+
+# -- operational probes (spec 003 FR-1–FR-3, FR-5) --------------------------
+# Not part of the frontend contract (types/domain.ts): only operators and
+# start.sh call them.
+
+
+class Liveness(Schema):
+    status: str = "ok"
+
+
+class DependencyCheck(Schema):
+    name: str
+    status: str  # "ok" | "fail"
+    detail: str
+
+
+class Readiness(Schema):
+    status: str  # "ready" | "not_ready"
+    checks: list[DependencyCheck]

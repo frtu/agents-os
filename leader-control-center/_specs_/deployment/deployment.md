@@ -31,7 +31,10 @@ available even when the workflow engine is degraded (Availability NFR).
 
 ## Environments
 
-- Local: docker-compose (API, Postgres, Temporal, workers).
+- Local: docker-compose (API, Postgres, Temporal, workers). The backend binds
+  to loopback (`127.0.0.1`) by default; binding to another address is opt-in
+  (`HOST`) and logs a no-authentication warning until auth lands
+  ([feature 003](../features/003-runtime-health-and-local-bind/spec.md) FR-6, FR-7).
 - Staging/Prod: containerized services; Temporal managed or self-hosted.
 
 ---

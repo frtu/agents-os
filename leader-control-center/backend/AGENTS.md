@@ -20,6 +20,7 @@ and project rules.
 - API contract: [`../_specs_/api/rest-api.md`](../_specs_/api/rest-api.md) ·
   realtime: [`../_specs_/api/realtime.md`](../_specs_/api/realtime.md)
 - Running the stack: [`../getting-started.md`](../getting-started.md)
+- Developer guide (patterns, gotchas, docs sync): [`../docs/dev-guide.md`](../docs/dev-guide.md)
 
 ## Setup / run / test
 
