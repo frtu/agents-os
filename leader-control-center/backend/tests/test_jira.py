@@ -17,7 +17,7 @@ from app.extensions.jira.http import HttpJira
 from app.extensions.jira.links import JiraLinks
 from app.extensions.jira.main import create_app
 from app.extensions.jira.models import JiraLink
-from app.extensions.jira.repository import PgSidecar, SqliteSidecar
+from app.infra.db import Database
 from app.extensions.jira.sync import IssueFields, JiraError, JiraIssue
 from app.infra.store import Store
 from tests.test_pg_storage import migrated, pg_url  # noqa: F401  (live fixtures)
@@ -225,35 +225,41 @@ def test_find_by_key_ac9(client) -> None:
     assert client.get(f"{BASE}/jira-links", params={"key": "PROJ-999"}).json() == []
 
 
-def _roundtrip(make_sidecar) -> None:
-    side = make_sidecar()
-    links = JiraLinks(Store(), JiraConfig(), side)
-    links.put_link(JiraLink(id="stories:s1", collection="stories", item_id="s1", key="PROJ-5",
-                            linked_at="2026-12-26T10:00:00.000Z", remote_updated="r1",
-                            local_version=3), old_key=None, by="test")
-    side.close()
-    side = make_sidecar()
+def _roundtrip(open_db) -> None:
+    from app.infra.seed import seed
+    from app.workflow.simulation import SimulationEngine
+
+    store = Store()
+    seed(store, SimulationEngine(store))
+    store.db = open_db()
+    link = JiraLink(id=f"stories:{STORY}", collection="stories", item_id=STORY, key="PROJ-5",
+                    linked_at="2026-12-26T10:00:00.000Z", remote_updated="r1", local_version=3)
+    # Same key as old_key: a baseline-only write, which must persist too.
+    JiraLinks(store, JiraConfig()).put_link(link, old_key="PROJ-5", by="test")
+    store.db.close()
+    db, restored = open_db(), Store()
     try:
-        restored = JiraLinks(Store(), JiraConfig(), side)
-        assert restored.get("stories", "s1").key == "PROJ-5"
-        assert restored.get("stories", "s1").local_version == 3
+        db.load_into(restored)
+        assert JiraLinks(restored, JiraConfig()).get("stories", STORY) == link
     finally:
-        side.close()
+        db.close()
 
 
 def test_links_survive_restart_sqlite_ac10(tmp_path) -> None:
-    # spec 005 AC-10 (SQLite): the extension's own ext_jira table, beside aggregates
+    # spec 005 AC-10, spec 007 AC-5 (SQLite): links live in aggregates, no other table
     path = str(tmp_path / "lcc.db")
-    _roundtrip(lambda: SqliteSidecar(path))
+    _roundtrip(lambda: Database(path))
     import sqlite3
     tables = {r[0] for r in sqlite3.connect(path).execute(
         "SELECT name FROM sqlite_master WHERE type = 'table'")}
-    assert tables == {"ext_jira"}  # nothing written into the core schema
+    assert tables == {"aggregates"}
 
 
 def test_links_survive_restart_postgres_ac10(migrated) -> None:  # noqa: F811
-    # spec 005 AC-10 (Postgres, live; skips without a reachable server)
-    _roundtrip(lambda: PgSidecar(migrated))
+    # spec 005 AC-10, spec 007 AC-5 (Postgres, live; skips without a reachable server)
+    from app.infra.pg import PgDatabase
+
+    _roundtrip(lambda: PgDatabase(migrated))
 
 
 def test_attach_and_detach_emit_one_event_each_ac11(client) -> None:
@@ -296,7 +302,7 @@ def test_pull_scope_imports_epic_and_story_ac14(client, jira) -> None:
     assert jira.writes() == []
 
 
-def test_pull_single_key_imports_parent_misc_and_skips_subtask_ac15(client, jira) -> None:
+def test_pull_single_key_imports_parent_misc_and_subtask_ac15(client, jira) -> None:
     # spec 005 AC-15
     jira.add("PROJ-1", "Epic", summary="Library")
     jira.add("PROJ-2", summary="Sort shelf", parent_key="PROJ-1")
@@ -309,7 +315,7 @@ def test_pull_single_key_imports_parent_misc_and_skips_subtask_ac15(client, jira
     assert "Misc" in r["items"][0]["detail"]
     assert cc(client).store.initiative_for_story(r["items"][0]["itemId"]).title == "Misc"
     r = client.post(f"{BASE}/jira/pull", json={"key": "PROJ-4"}).json()
-    assert actions(r) == [("skipped", "PROJ-4")]
+    assert actions(r) == [("created-local", "PROJ-4")]  # a Task since spec 007 FR-5
 
 
 def test_push_unlinked_story_creates_epic_then_story_ac16(client, jira) -> None:

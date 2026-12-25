@@ -165,6 +165,11 @@ click. With no base URL configured, nothing changes.
 - [x] AC-12 The `management` skill lists `jiraUrl` and filters by key
       (`jiraKey=PROJ-123`) (FR-12).
 
+> **Amended 2026-12-25 by [spec 007](../007-planning-source-fields/spec.md):**
+> links are stored on the planning item (no `ext_jira` table), imported items
+> use the Jira key as id, sub-tasks are imported as Tasks (pull only), and the
+> due date is pulled. Where the text below differs, spec 007 wins.
+
 ## Amendment 2026-12-25 — bidirectional sync and assignee
 
 Leaders asked to keep the Control Center and Jira in step both ways: import Jira
@@ -245,8 +250,8 @@ Acceptance criteria (offline, against a fake Jira):
       Story under that Initiative, with title, description, priority and
       assignee, and links both (FR-15, FR-21).
 - [x] AC-15 Pulling a single Story key whose Epic is not linked imports the
-      Epic first; a parentless Story lands in `Misc`; a sub-task is skipped
-      (FR-15).
+      Epic first; a parentless Story lands in `Misc`; ~~a sub-task is skipped~~
+      (spec 007 AC-3: imported as a Task) (FR-15).
 - [x] AC-16 Pushing an unlinked Story whose Initiative is unlinked creates the
       Epic, then the Story with that Epic as parent, and links both (FR-16).
 - [x] AC-17 Pushing a linked Story updates its issue's summary, description

@@ -275,7 +275,7 @@ Jira links and two-way sync (including the core assignee, spec 006) ship as an o
 `app/extensions/jira/`. It leaves the core untouched: it extends
 `ControlCenter` (`JiraControlCenter`) and the wire models (`JiraStory(Story)`,
 …), replaces the 9 planning routes whose response shape grows, and keeps its
-links in its own `ext_jira` table. Run the extended app instead of the core one:
+links on the planning items themselves (spec 007). Run the extended app instead of the core one:
 
 ```bash
 uv run uvicorn app.extensions.jira.main:app --host 127.0.0.1 --port 8010

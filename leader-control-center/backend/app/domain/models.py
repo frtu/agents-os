@@ -67,6 +67,22 @@ class Assignee(Schema):
     account_id: str | None = None
 
 
+# spec 007 FR-1: a calendar date, YYYY-MM-DD.
+ETA_PATTERN = r"^\d{4}-\d{2}-\d{2}$"
+
+
+class ExternalLink(Schema):
+    """spec 007 FR-4: the item's key in an external tracker plus the sync
+    baseline (the tracker's `updated` and the item's version at the last sync)."""
+
+    source: str
+    key: str
+    linked_at: str
+    remote_updated: str | None = None
+    local_version: int | None = None
+    synced_at: str | None = None
+
+
 class Initiative(Resource):
     portfolio_id: str
     title: str
@@ -76,6 +92,9 @@ class Initiative(Resource):
     # Optional blueprint governing stories created under this initiative.
     workflow_definition_id: str | None = None
     assignee: Assignee | None = None  # spec 006 FR-1
+    source: str | None = None  # spec 007 FR-1: tracker it was imported from
+    estimated_time_of_arrival: str | None = Field(default=None, pattern=ETA_PATTERN)
+    external_link: ExternalLink | None = None  # spec 007 FR-4
 
 
 class AcceptanceCriteria(Schema):
@@ -97,6 +116,9 @@ class Story(Resource):
     schedule_id: str | None = None
     scheduled_for: str | None = None
     assignee: Assignee | None = None  # spec 006 FR-1
+    source: str | None = None  # spec 007 FR-1: tracker it was imported from
+    estimated_time_of_arrival: str | None = Field(default=None, pattern=ETA_PATTERN)
+    external_link: ExternalLink | None = None  # spec 007 FR-4
 
 
 class StoryDraft(Schema):
@@ -118,6 +140,12 @@ class Task(Resource):
     capability_id: str | None = None
     goal: str | None = None
     success_criteria: list[str] | None = None
+    description: str = ""  # spec 007 FR-1
+    priority: int | None = None
+    assignee: Assignee | None = None
+    source: str | None = None  # spec 007 FR-1: tracker it was imported from
+    estimated_time_of_arrival: str | None = Field(default=None, pattern=ETA_PATTERN)
+    external_link: ExternalLink | None = None  # spec 007 FR-4
 
 
 # --- Catalog --------------------------------------------------------------

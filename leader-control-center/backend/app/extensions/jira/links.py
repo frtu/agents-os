@@ -1,6 +1,5 @@
-"""Jira links (spec 005 FR-1…FR-13). Sidecar state kept
-beside the core store: the core's planning objects are never modified by a
-link (FR-7). Reads are decorated into the extension's subclassed wire types."""
+"""Jira links (spec 005 FR-1…FR-13), stored on the planning item itself as
+`external_link` (spec 007 FR-4). Linking never versions the item (FR-7). Reads are decorated into the extension's subclassed wire types."""
 from __future__ import annotations
 
 import re
@@ -8,7 +7,7 @@ import re
 from app.application.errors import InvariantError, NotFoundError
 from app.domain.enums import PlanningStatus
 from app.domain.events import MessageType
-from app.domain.models import Initiative, Story, Task
+from app.domain.models import ExternalLink, Initiative, Story, Task
 from app.extensions.jira.config import JiraConfig
 from app.extensions.jira.models import (
     JiraInitiative,
@@ -26,7 +25,9 @@ KEY_FORM = "a Jira issue key like PROJ-123 (uppercase project key, '-', issue nu
 
 # Epics are 1:1 with their initiative: an epic link is stored on its initiative.
 LINKABLE = ("initiatives", "epics", "stories", "tasks")
-SYNCED = ("initiatives", "stories")
+SOURCE = "jira"
+SYNCED = ("initiatives", "stories", "tasks")
+PUSHED = ("initiatives", "stories")  # tasks are pull-only (spec 007 FR-6)
 _SINGULAR = {"initiatives": "Initiative", "stories": "Story", "tasks": "Task"}
 
 
@@ -35,14 +36,15 @@ def link_id(collection: str, item_id: str) -> str:
 
 
 class JiraLinks:
-    def __init__(self, store: Store, config: JiraConfig, sidecar) -> None:
+    def __init__(self, store: Store, config: JiraConfig) -> None:
         self.store = store
         self.config = config
-        self.sidecar = sidecar
-        self.links: dict[str, JiraLink] = {}
-        for collection, id_, data in sidecar.load():
-            if collection == "links":
-                self.links[id_] = JiraLink.model_validate_json(data)
+
+    @property
+    def links(self) -> dict[str, JiraLink]:
+        """Every Jira link, read from the planning items (spec 007 FR-4)."""
+        found = (self.get(c, i) for c in SYNCED for i in getattr(self.store, c))
+        return {link.id: link for link in found if link}
 
     # -- status ---------------------------------------------------------------
     def status(self) -> JiraStatus:
@@ -71,7 +73,17 @@ class JiraLinks:
         return collection, item_id, getattr(item, "title", None) or getattr(item, "name", None)
 
     def get(self, collection: str, item_id: str) -> JiraLink | None:
-        return self.links.get(link_id(collection, item_id))
+        item = getattr(self.store, collection, {}).get(item_id)
+        ext = item.external_link if item else None
+        if ext is None or ext.source != SOURCE:
+            return None
+        return JiraLink(id=link_id(collection, item_id), collection=collection,
+                        item_id=item_id, **ext.model_dump(exclude={"source"}))
+
+    def _set(self, collection: str, item_id: str, ext: ExternalLink | None) -> None:
+        # No version bump and no updated_at change (FR-7).
+        items = getattr(self.store, collection)
+        items[item_id] = items[item_id].model_copy(update={"external_link": ext})
 
     # -- link commands (FR-3, FR-4, FR-5, FR-7, FR-11) ------------------------------
     def attach(self, collection: str, item_id: str, key: str) -> JiraLinkView:
@@ -89,16 +101,18 @@ class JiraLinks:
 
     def detach(self, collection: str, item_id: str) -> None:
         collection, item_id, _ = self.resolve(collection, item_id)
-        existing = self.links.pop(link_id(collection, item_id), None)
+        existing = self.get(collection, item_id)
         if existing:
-            self.sidecar.delete("links", existing.id)
+            self._set(collection, item_id, None)
             self._emit(collection, item_id, existing.key, None, "api")
 
     def put_link(self, link: JiraLink, old_key: str | None, by: str) -> None:
-        self.links[link.id] = link
-        self.sidecar.put("links", link.id, link.model_dump_json())
+        self._set(link.collection, link.item_id, ExternalLink(
+            source=SOURCE, **link.model_dump(exclude={"id", "collection", "item_id"})))
         if old_key != link.key:
-            self._emit(link.collection, link.item_id, old_key, link.key, by)
+            self._emit(link.collection, link.item_id, old_key, link.key, by)  # also persists
+        elif self.store.db is not None:
+            self.store.db.save(self.store)  # baseline only: persist without an event
 
     def _emit(self, collection, item_id, old_key, new_key, by) -> None:
         # FR-11: on the core bus, as a StoryUpdated for the item (clients refresh);

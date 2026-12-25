@@ -114,17 +114,19 @@ Execution decisions are deferred to runtime. Every Task is created in exactly on
 Both modes normalize into the same execution model.
 
 ### Assignee (amended 2026-12-25, spec 006)
-Initiatives and Stories may carry an **assignee**: a display name, plus an
+Initiatives, Stories and Tasks (spec 007) may carry an **assignee**: a display name, plus an
 external tracker's account id (for example Jira's) when known. It is part of the
 planning item, edited like its other fields. No email is kept.
 
-### External Link (amended 2026-12-25, spec 005)
+### External Link (amended 2026-12-25, specs 005, 007)
 A reference from one planning item (by collection and id) to one issue in an
-external tracker (Jira). It lives beside planning, not inside it: attaching or
+external tracker (Jira). It is stored with the item, but attaching or
 detaching never versions the item. It also keeps the sync baseline (Jira's
 `updated`, the item's version at the last sync) used by
 [bidirectional sync](../features/005-jira-links/spec.md). A Jira Epic maps to an
-Initiative (and its Epic), any other non-sub-task issue to a Story.
+Initiative (and its Epic), a sub-task to a Task, any other issue to a Story.
+Imported items use the Jira key as id, with `source` set to `jira`
+([spec 007](../features/007-planning-source-fields/spec.md)).
 
 ### Dependency
 A prerequisite relationship between Tasks. Informational in MVP; enables

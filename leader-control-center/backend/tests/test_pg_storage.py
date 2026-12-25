@@ -91,7 +91,8 @@ def test_migrations_idempotent_ac2(migrated: str) -> None:
             "SELECT version, count(*) FROM schema_migrations GROUP BY version"
         ).fetchall()
     versions = {r[0] for r in rows}
-    assert versions == {"V1__aggregates.sql", "V2__schema_migrations.sql"}
+    assert versions == {"V1__aggregates.sql", "V2__schema_migrations.sql",
+                        "V3__planning_columns.sql"}
     assert all(r[1] == 1 for r in rows)
 
 
@@ -269,3 +270,41 @@ def test_shell_database_url_does_not_leak_into_offline_suite_ac4() -> None:
 
     assert "DATABASE_URL" not in os.environ
     assert Settings().database_url == ""
+
+
+def test_planning_columns_match_documents_spec007_ac1(migrated: str) -> None:
+    """spec 007 AC-1: query columns mirror planning documents, empty elsewhere."""
+    from datetime import date
+
+    import psycopg
+
+    from app.domain.models import Assignee
+    from app.infra.pg import PgDatabase
+    from app.infra.seed import seed
+    from app.infra.store import Store
+    from app.workflow.simulation import SimulationEngine
+
+    store = Store()
+    seed(store, SimulationEngine(store))
+    who = Assignee(display_name="Alice", account_id="acc-1")
+    eta = {"source": "jira", "estimated_time_of_arrival": "2027-01-06"}
+    store.create_initiative("Garden", "Beds", id="PROJ-1", assignee=who, **eta)
+    store.create_story("epic_PROJ-1", "Seeds", "Tomatoes", 0, id="PROJ-2", assignee=who, **eta)
+    store.create_task("PROJ-2", "Dig", "Deep", 2, who, id="PROJ-3", **eta)
+    db = PgDatabase(migrated)
+    try:
+        db.save(store)
+        db.save(store)  # the full rewrite keeps the columns
+    finally:
+        db.close()
+    cols = "source, title, content, assignee, priority, estimated_time_of_arrival"
+    with psycopg.connect(migrated) as conn:
+        rows = {(r[0], r[1]): r[2:] for r in conn.execute(
+            f"SELECT collection, id, {cols} FROM lcc.aggregates").fetchall()}
+    day = date(2027, 1, 6)
+    assert rows[("initiatives", "PROJ-1")] == ("jira", "Garden", "Beds", "Alice", None, day)
+    assert rows[("stories", "PROJ-2")] == ("jira", "Seeds", "Tomatoes", "Alice", 0, day)
+    assert rows[("tasks", "PROJ-3")] == ("jira", "Dig", "Deep", "Alice", 2, day)
+    others = [v for (c, _), v in rows.items()
+              if c not in ("initiatives", "epics", "stories", "tasks")]
+    assert others and all(v == (None,) * 6 for v in others)

@@ -69,6 +69,8 @@ run by a small Python runner. Everything above the `infra/` seam is unchanged.
   aggregate persistence shape: a single `aggregates(collection, id, ord, data)`
   table inside the `lcc` schema (JSON documents), the same rows the SQLite
   implementation writes today.
+  *(amended 2026-12-25 by [spec 007](../007-planning-source-fields/spec.md)
+  FR-2: plus read-only query columns computed from `data`.)*
 - **FR-5:** `PgDatabase` MUST provide the same seam as the SQLite `Database`
   (`has_data`, `load_into`, `save`, `close`) so `build_control_center` composes
   either backend without application/domain changes.

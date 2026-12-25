@@ -64,6 +64,13 @@ Task creation body selects the planning mode:
 > `PATCH`, an omitted `assignee` is unchanged and `null` unassigns. With the
 > Jira extension ([spec 005](../features/005-jira-links/spec.md)), Initiative,
 > Story and Task reads also carry the read-only `jiraKey` and `jiraUrl`.
+
+> **Source fields (amended 2026-12-25, [spec 007](../features/007-planning-source-fields/spec.md)).**
+> Initiative, Story and Task reads carry the read-only `source` (`"jira"` or
+> null), `estimatedTimeOfArrival` (`YYYY-MM-DD` or null) and `externalLink`
+> (`{ source, key, linkedAt, remoteUpdated?, localVersion?, syncedAt? }` or
+> null). Tasks also carry `description`, `priority` and `assignee`. Items
+> imported from Jira have the Jira key as `id`; sub-tasks are Tasks.
 >
 > **Create Story from template.** When the client sends `workflowDefinitionId`, it
 > must also send `templateInput` — the object produced by rendering the

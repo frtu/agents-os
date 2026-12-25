@@ -162,15 +162,19 @@ class Store:
         self, title: str, description: str,
         workflow_definition_id: str | None = None,
         assignee: Assignee | None = None,
+        id: str | None = None, source: str | None = None,
+        estimated_time_of_arrival: str | None = None,
     ) -> Initiative:
-        """Create an initiative plus its backing epic (a board needs an epic)."""
-        init_id = uid("init")
+        """Create an initiative plus its backing epic (a board needs an epic).
+        `id`/`source`: set for imported items (spec 007 FR-3)."""
+        init_id = id or uid("init")
         initiative = Initiative(
             id=init_id, portfolio_id="portfolio_default",
             title=title, description=description, status="Draft",
             order=len(self.initiatives),
             workflow_definition_id=workflow_definition_id,
-            assignee=assignee,
+            assignee=assignee, source=source,
+            estimated_time_of_arrival=estimated_time_of_arrival,
             created_at=now(), updated_at=now(),
         )
         self.initiatives[init_id] = initiative
@@ -261,9 +265,12 @@ class Store:
         schedule_id: str | None = None,
         scheduled_for: str | None = None,
         assignee: Assignee | None = None,
+        id: str | None = None, source: str | None = None,
+        estimated_time_of_arrival: str | None = None,
     ) -> Story:
-        """Create a Draft story on an epic (lands in the Todo column)."""
-        story_id = uid("story")
+        """Create a Draft story on an epic (lands in the Todo column).
+        `id`/`source`: set for imported items (spec 007 FR-3)."""
+        story_id = id or uid("story")
         story = Story(
             id=story_id, epic_id=epic_id, title=title, description=description,
             priority=priority, status="Draft",
@@ -276,12 +283,33 @@ class Store:
             template_input=template_input,
             schedule_id=schedule_id,
             scheduled_for=scheduled_for,
-            assignee=assignee,
+            assignee=assignee, source=source,
+            estimated_time_of_arrival=estimated_time_of_arrival,
             created_at=now(), updated_at=now(),
         )
         self.stories[story_id] = story
         self.bus.emit(MessageType.STORY_UPDATED, story_id)
         return story
+
+    def create_task(
+        self, story_id: str, name: str, description: str = "",
+        priority: int | None = None, assignee: Assignee | None = None,
+        id: str | None = None, source: str | None = None,
+        estimated_time_of_arrival: str | None = None,
+    ) -> Task:
+        """Append a Draft goal-oriented task to a story (spec 007 FR-5)."""
+        siblings = [t.order for t in self.tasks.values() if t.story_id == story_id]
+        task = Task(
+            id=id or uid("task"), story_id=story_id, name=name,
+            planning_mode="GoalOriented", status="Draft", goal=name,
+            order=max(siblings, default=-1) + 1, description=description,
+            priority=priority, assignee=assignee, source=source,
+            estimated_time_of_arrival=estimated_time_of_arrival,
+            created_at=now(), updated_at=now(),
+        )
+        self.tasks[task.id] = task
+        self.bus.emit(MessageType.STORY_UPDATED, story_id)
+        return task
 
     def update_story(
         self, story_id: str, title: str, description: str,

@@ -27,7 +27,9 @@ Jira extension.
 
 ## Non-Goals
 
-- Assignees on Tasks (they are planned by capability or goal, not by person).
+- ~~Assignees on Tasks (they are planned by capability or goal, not by person).~~
+  (removed 2026-12-25: [spec 007](../007-planning-source-fields/spec.md) FR-1,
+  Tasks imported from Jira keep theirs)
 - A people directory, user lookup or permissions (no auth yet).
 - Notifications on assignment.
 

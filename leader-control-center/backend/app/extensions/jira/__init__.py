@@ -10,8 +10,8 @@ top of the core without modifying it.
 1. replaces the core planning routes whose wire shape grows (same path +
    method) with the extension's subclassed models, and mounts the /jira routes;
 2. wraps the core lifespan: once the core ControlCenter is built, it is
-   extended into a `JiraControlCenter` (same store, engine and services) backed
-   by the extension's own `ext_jira` table, and swapped into app.state;
+   extended into a `JiraControlCenter` (same store, engine and services) and
+   swapped into app.state; links live on the planning items (spec 007 FR-4);
 3. maps an unreachable Jira to 502 (P9).
 """
 from __future__ import annotations
@@ -52,11 +52,10 @@ def install(app: FastAPI) -> FastAPI:
     @asynccontextmanager
     async def lifespan(a: FastAPI):
         async with core_lifespan(a) as state:
-            sidecar = start(a)
+            start(a)
             try:
                 yield state
             finally:
-                sidecar.close()
                 port = a.state.control_center.jira_sync.port
                 if hasattr(port, "close"):
                     port.close()
@@ -109,13 +108,11 @@ def _mount_before_catch_alls(app: FastAPI, router) -> None:
     app.router.routes[first_mount:first_mount] = added
 
 
-def start(app: FastAPI):
+def start(app: FastAPI) -> None:
     """Extend the running core ControlCenter (FR-1, FR-2, FR-14). An invalid
     JIRA_BASE_URL / JIRA_DEPLOYMENT raises JiraConfigError, failing startup."""
-    from app.config import settings
     from app.extensions.jira.config import JiraConfig
     from app.extensions.jira.control_center import JiraControlCenter
-    from app.extensions.jira.repository import open_sidecar
 
     config = JiraConfig.from_env()
     port = None
@@ -123,12 +120,10 @@ def start(app: FastAPI):
         from app.extensions.jira.http import HttpJira
 
         port = HttpJira(config)
-    sidecar = open_sidecar(settings)
     app.state.control_center = JiraControlCenter.extend(
-        app.state.control_center, config, sidecar, port)
+        app.state.control_center, config, port)
     if config.base_url:
         log.info("Jira extension: links on %s (%s); sync %s", config.host, config.deployment,
                  "enabled" if port else "off, missing " + ", ".join(config.missing_for_sync()))
     else:
         log.info("Jira extension loaded; JIRA_BASE_URL unset, links and sync off")
-    return sidecar

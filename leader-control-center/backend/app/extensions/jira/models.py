@@ -39,7 +39,7 @@ class SyncAction(StrEnum):
     ERROR = "error"
 
 
-# --- sidecar record (table ext_jira) -------------------------------------------------
+# --- link record: a view of the item's `external_link` (spec 007 FR-4) ---------------
 class JiraLink(Schema):
     """One planning item (collection + id) <-> one Jira key, plus the sync
     baseline (FR-17): Jira's `updated` and the item's version at the last sync."""

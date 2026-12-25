@@ -106,13 +106,14 @@ above — that (per-entity tables, FKs, event log) is deferred.
   lock, since the simulation tick and request handlers can both trigger a save).
   Fine at MVP scale; splitting into per-aggregate writes or the normalized schema
   is a later `infra/` change.
-- **Jira extension (spec 005, amended 2026-12-25).** When the extension runs,
-  it keeps its own table `ext_jira(collection, id, data)` next to `aggregates`
-  (the same SQLite file, or `lcc.ext_jira` jsonb on Postgres). The extension
-  creates the table itself and writes rows per change. Collection `links`,
-  keyed `{collection}:{itemId}` (for example `stories:story_1a2b3c4d`). The
-  assignee is a core field (spec 006), stored inside the planning document. The core snapshot, schema and migrations are not
-  involved, and planning documents are never rewritten by a link.
+- **Query columns (spec 007, PostgreSQL only).** Migration V3 adds `source`,
+  `title`, `content`, `assignee`, `priority` and `estimated_time_of_arrival` to
+  `aggregates`, for `initiatives`, `epics`, `stories` and `tasks`. They are
+  generated from `data`: read them in SQL, never write them. SQLite holds the
+  same values in its JSON documents only.
+- **Jira items (specs 005, 007).** Imported items are ordinary rows whose `id`
+  is the Jira key and whose `source` is `jira`. The link and sync baseline are
+  in the document (`external_link`); there is no separate table.
 - **Location & config.** File at `SQLITE_PATH` (default
   `../data/leader-control-center.db`); the `data/` directory is created on
   startup. Tests set `SQLITE_PATH=:memory:` for a fresh seed per app.

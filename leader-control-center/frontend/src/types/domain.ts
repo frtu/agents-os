@@ -28,7 +28,24 @@ export interface Assignee {
   accountId?: string | null;
 }
 
-export interface Initiative extends Resource {
+// spec 007: tracker key plus the sync baseline, kept on the planning item.
+export interface ExternalLink {
+  source: string;
+  key: string;
+  linkedAt: string;
+  remoteUpdated?: string | null;
+  localVersion?: number | null;
+  syncedAt?: string | null;
+}
+
+// spec 007 FR-1: set on items imported from an external tracker.
+export interface SourceFields {
+  source?: string | null; // e.g. "jira"
+  estimatedTimeOfArrival?: string | null; // YYYY-MM-DD
+  externalLink?: ExternalLink | null;
+}
+
+export interface Initiative extends Resource, SourceFields {
   portfolioId: string;
   title: string;
   description: string;
@@ -46,7 +63,7 @@ export interface Epic extends Resource {
   status: PlanningStatus;
 }
 
-export interface Story extends Resource {
+export interface Story extends Resource, SourceFields {
   epicId: string;
   title: string;
   description: string;
@@ -98,7 +115,7 @@ export interface UpdateStoryInput {
   acceptanceCriteria?: string[];
 }
 
-export interface Task extends Resource {
+export interface Task extends Resource, SourceFields {
   storyId: string;
   name: string;
   planningMode: PlanningMode;
@@ -110,6 +127,9 @@ export interface Task extends Resource {
   // Goal-Oriented
   goal?: string;
   successCriteria?: string[];
+  description?: string; // spec 007
+  priority?: number | null;
+  assignee?: Assignee | null;
 }
 
 // ---------------------------------------------------------------------------

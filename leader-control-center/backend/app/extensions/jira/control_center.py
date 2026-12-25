@@ -28,9 +28,9 @@ class JiraControlCenter(ControlCenter):
         self.jira_sync = sync
 
     @classmethod
-    def extend(cls, core: ControlCenter, config: JiraConfig, sidecar,
+    def extend(cls, core: ControlCenter, config: JiraConfig,
                port: JiraPort | None) -> "JiraControlCenter":
-        links = JiraLinks(core.store, config, sidecar)
+        links = JiraLinks(core.store, config)
         ext = cls(core.store, core.engine, links,
                   JiraSyncService(core.store, links, config, port))
         # Share the core's wired services (schedules needs the scheduler port).
