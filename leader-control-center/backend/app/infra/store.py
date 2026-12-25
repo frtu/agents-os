@@ -19,6 +19,7 @@ from app.domain.models import (
     AcceptanceCriteria,
     ActivityDefinition,
     Artifact,
+    Assignee,
     Capability,
     Decision,
     HumanRequest,
@@ -33,6 +34,7 @@ from app.domain.models import (
     TimelineEvent,
     WorkflowDefinition,
 )
+from app.domain.models import KEEP
 
 _counter = itertools.count(1)
 
@@ -159,6 +161,7 @@ class Store:
     def create_initiative(
         self, title: str, description: str,
         workflow_definition_id: str | None = None,
+        assignee: Assignee | None = None,
     ) -> Initiative:
         """Create an initiative plus its backing epic (a board needs an epic)."""
         init_id = uid("init")
@@ -167,6 +170,7 @@ class Store:
             title=title, description=description, status="Draft",
             order=len(self.initiatives),
             workflow_definition_id=workflow_definition_id,
+            assignee=assignee,
             created_at=now(), updated_at=now(),
         )
         self.initiatives[init_id] = initiative
@@ -178,17 +182,22 @@ class Store:
     def update_initiative(
         self, initiative_id: str, title: str, description: str,
         workflow_definition_id: str | None = None,
+        assignee=KEEP,
     ) -> Initiative:
         """Update an initiative's editable planning fields, keeping its backing
-        epic title in sync. Bumps version; leaves runtime aggregates untouched."""
+        epic title in sync. Bumps version; leaves runtime aggregates untouched.
+        `assignee`: KEEP = unchanged, None = cleared (spec 006 FR-3)."""
         existing = self.initiatives[initiative_id]
-        updated = existing.model_copy(update={
+        updates = {
             "title": title,
             "description": description,
             "workflow_definition_id": workflow_definition_id,
             "version": existing.version + 1,
             "updated_at": now(),
-        })
+        }
+        if assignee is not KEEP:
+            updates["assignee"] = assignee
+        updated = existing.model_copy(update=updates)
         self.initiatives[initiative_id] = updated
         for epic in self.epics.values():
             if epic.initiative_id == initiative_id:
@@ -251,6 +260,7 @@ class Store:
         template_input: dict | None = None,
         schedule_id: str | None = None,
         scheduled_for: str | None = None,
+        assignee: Assignee | None = None,
     ) -> Story:
         """Create a Draft story on an epic (lands in the Todo column)."""
         story_id = uid("story")
@@ -266,6 +276,7 @@ class Store:
             template_input=template_input,
             schedule_id=schedule_id,
             scheduled_for=scheduled_for,
+            assignee=assignee,
             created_at=now(), updated_at=now(),
         )
         self.stories[story_id] = story
@@ -275,11 +286,13 @@ class Store:
     def update_story(
         self, story_id: str, title: str, description: str,
         priority: int, acceptance_criteria: list[str] | None = None,
+        assignee=KEEP,
     ) -> Story:
         """Update a story's editable planning fields. Acceptance criteria are
-        replaced wholesale (re-issued fresh ids). Bumps version."""
+        replaced wholesale (re-issued fresh ids). Bumps version.
+        `assignee`: KEEP = unchanged, None = cleared (spec 006 FR-3)."""
         existing = self.stories[story_id]
-        updated = existing.model_copy(update={
+        updates = {
             "title": title,
             "description": description,
             "priority": priority,
@@ -290,7 +303,10 @@ class Store:
             ],
             "version": existing.version + 1,
             "updated_at": now(),
-        })
+        }
+        if assignee is not KEEP:
+            updates["assignee"] = assignee
+        updated = existing.model_copy(update=updates)
         self.stories[story_id] = updated
         self.bus.emit(MessageType.STORY_UPDATED, story_id)
         return updated

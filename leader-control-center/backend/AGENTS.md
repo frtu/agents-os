@@ -33,6 +33,7 @@ uv sync --extra dev && uv run pytest             # tests
 ./start.sh --no-docker                           # backend only; --help for all options
 ../start.sh                                      # whole stack (+ frontend)
 ../postgresql_bootstrap.sh                       # switch to PostgreSQL (.env + role/db + migrations)
+uv run uvicorn app.extensions.jira.main:app --port 8010  # core + Jira extension (spec 005)
 ```
 
 Local config: copy `.env.example` to `.env` (gitignored), read by `./start.sh` and `../start.sh`.
@@ -74,6 +75,14 @@ app/
   workflow/      port.py (engine contract) + simulation.py (MVP adapter)
 tests/           one module per feature/area spec + test_constitution.py (layer checks)
 ```
+
+## Extensions
+
+Optional features live in `app/extensions/<name>/` and never modify the core:
+subclass (`ControlCenter`, wire models, bodies), wrap the app from
+`app.main.create_app()` in an `install(app)`, keep data in the extension's own
+table, and ship an entry point `app.extensions.<name>.main:app`. The core never
+imports an extension. Example: `extensions/jira` (spec 005).
 
 ## Conventions
 

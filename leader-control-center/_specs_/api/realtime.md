@@ -49,6 +49,11 @@ ScheduleRunRecorded
 ActivityDefinitionUpdated
 ```
 
+> **Jira extension (spec 005 FR-11, amended 2026-12-25).** A Jira link change is
+> published as `StoryUpdated` for the item, with payload
+> `{extension: "jira", collection, itemId, oldKey, newKey, by}`; there is no new
+> message type.
+
 Each message carries the aggregate id, a `sequence`, and a minimal payload the
 client uses to update its cache.
 

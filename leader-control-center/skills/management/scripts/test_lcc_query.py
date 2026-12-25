@@ -50,6 +50,8 @@ ROUTES = {
     "/api/v1/schedules?initiative_id=ini_garden": [{"id": "sch_garden"}],
     "/api/v1/schedules?initiative_id=ini_garden&include_archived=true": [{"id": "sch_old"}],
     "/health": {"status": "ok"},
+    "/api/v1/jira/status": {"linksEnabled": True, "syncEnabled": False, "missing": ["JIRA_API_TOKEN"]},
+    "/api/v1/jira-links?key=PROJ-7": [{"collection": "stories", "itemId": "st_plan", "key": "PROJ-7"}],
 }
 
 
@@ -79,7 +81,8 @@ class Planning(unittest.TestCase):
         self.assertEqual(out["count"], 2)
         self.assertEqual(out["data"][0], {"id": "epic_garden", "initiativeId": "ini_garden",
                                           "initiativeTitle": "Garden club", "status": "Ready",
-                                          "storyCount": 2, "openHumanRequests": 1})
+                                          "storyCount": 2, "openHumanRequests": 1,
+                                          "assignee": None, "jiraKey": None, "jiraUrl": None})
 
     def test_epic_lists_its_stories(self):
         code, out, _ = call("epic", "epic_garden")
@@ -158,6 +161,26 @@ class Routes(unittest.TestCase):
     def test_ids_are_url_encoded(self):
         _, _, fetch = call("tasks", "a/b c")
         self.assertEqual(fetch.calls, ["/api/v1/stories/a%2Fb%20c/tasks"])
+
+
+class Jira(unittest.TestCase):
+    def test_jira_status_and_find_by_key(self):
+        _, out, _ = call("jira")
+        self.assertEqual(out["data"]["missing"], ["JIRA_API_TOKEN"])
+        _, out, fetch = call("jira-links", "PROJ-7")
+        self.assertEqual(fetch.calls, ["/api/v1/jira-links?key=PROJ-7"])
+        self.assertEqual(out["data"][0]["itemId"], "st_plan")
+
+    def test_jira_key_filter_on_stories(self):
+        routes = json.loads(json.dumps(ROUTES))
+        card = routes["/api/v1/initiatives/ini_garden/board"]["columns"]["Blocked"][0]
+        card["story"].update(jiraKey="PROJ-7", jiraUrl="https://jira.example.com/browse/PROJ-7")
+
+        def fetch(path):
+            return json.loads(json.dumps(routes[path]))
+        _, out, _ = call("stories", "jiraKey=PROJ-7", "--fields", "id,jiraUrl", fetch=fetch)
+        self.assertEqual(out["data"], [{"id": "st_plan",
+                                        "jiraUrl": "https://jira.example.com/browse/PROJ-7"}])
 
 
 class Errors(unittest.TestCase):

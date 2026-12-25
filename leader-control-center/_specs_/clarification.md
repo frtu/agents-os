@@ -26,7 +26,4 @@ owns it).
 
 | # | Spec | Question | Status |
 | - | ---- | -------- | ------ |
-| OQ-1 | [005-jira-links](./features/005-jira-links/spec.md) Q-1 | One Jira key per planning item, or several? (spec assumes one) | Open |
-| OQ-2 | [005-jira-links](./features/005-jira-links/spec.md) Q-2 · FR-13 | May the same Jira key be attached to several items? (spec assumes yes) | Open |
-| OQ-3 | [005-jira-links](./features/005-jira-links/spec.md) Q-3 | Does the console show and edit the link in this feature, or only the API and the `management` skill first? | Open |
-| OQ-4 | [005-jira-links](./features/005-jira-links/spec.md) Q-4 | Who may attach keys once auth exists? | Open |
+| OQ-4 | [005-jira-links](./features/005-jira-links/spec.md) Q-4 | Who may attach keys and run Jira sync once auth exists? | Open |

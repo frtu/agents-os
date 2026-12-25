@@ -34,6 +34,7 @@ from typing import TYPE_CHECKING
 
 from app.application.activities import ActivityDefinitionService
 from app.application.errors import ConflictError, InvariantError, NotFoundError
+from app.domain.models import KEEP, Assignee
 from app.infra.store import Store
 if TYPE_CHECKING:
     from app.application.schedules import ScheduleService
@@ -172,6 +173,7 @@ class ControlCenter:
     def create_initiative(
         self, title: str, description: str,
         workflow_definition_id: str | None = None,
+        assignee: Assignee | None = None,
     ) -> Initiative:
         if (
             workflow_definition_id is not None
@@ -180,11 +182,14 @@ class ControlCenter:
             raise NotFoundError(
                 f"Workflow definition not found: {workflow_definition_id}"
             )
-        return self.store.create_initiative(title, description, workflow_definition_id)
+        return self.store.create_initiative(
+            title, description, workflow_definition_id, assignee
+        )
 
     def update_initiative(
         self, initiative_id: str, title: str, description: str,
         workflow_definition_id: str | None = None,
+        assignee=KEEP,
     ) -> Initiative:
         from app.infra.store import MISC_INITIATIVE_ID
 
@@ -201,7 +206,7 @@ class ControlCenter:
                 f"Workflow definition not found: {workflow_definition_id}"
             )
         return self.store.update_initiative(
-            initiative_id, title, description, workflow_definition_id
+            initiative_id, title, description, workflow_definition_id, assignee
         )
 
     def delete_initiative(self, initiative_id: str) -> list[InitiativeSummary]:
@@ -224,6 +229,7 @@ class ControlCenter:
         priority: int = 1, acceptance_criteria: list[str] | None = None,
         workflow_definition_id: str | None = None,
         template_input: dict | None = None,
+        assignee: Assignee | None = None,
     ) -> Story:
         if epic_id not in self.store.epics:
             raise NotFoundError(f"Epic not found: {epic_id}")
@@ -236,18 +242,19 @@ class ControlCenter:
             self._validate_template_input(wd, template_input or {})
         return self.store.create_story(
             epic_id, title, description, priority, acceptance_criteria,
-            workflow_definition_id, template_input,
+            workflow_definition_id, template_input, assignee=assignee,
         )
 
     def update_story(
         self, story_id: str, title: str, description: str = "",
         priority: int = 1, acceptance_criteria: list[str] | None = None,
+        assignee=KEEP,
     ) -> Story:
         story = self.store.stories.get(story_id)
         if not story or story.status == PlanningStatus.DELETED:
             raise NotFoundError(f"Story not found: {story_id}")
         return self.store.update_story(
-            story_id, title, description, priority, acceptance_criteria
+            story_id, title, description, priority, acceptance_criteria, assignee
         )
 
     def delete_story(self, story_id: str) -> None:

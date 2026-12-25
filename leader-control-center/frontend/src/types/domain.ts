@@ -22,6 +22,12 @@ export type PlanningStatus = "Draft" | "Ready" | "Archived" | "Deleted";
 export type TaskPlanningStatus = "Draft" | "Ready" | "Cancelled";
 export type PlanningMode = "Structured" | "GoalOriented";
 
+// spec 006 FR-1: owner of a planning item; accountId = external tracker account id.
+export interface Assignee {
+  displayName: string;
+  accountId?: string | null;
+}
+
 export interface Initiative extends Resource {
   portfolioId: string;
   title: string;
@@ -30,6 +36,7 @@ export interface Initiative extends Resource {
   order: number;
   // Optional blueprint governing stories created under this initiative.
   workflowDefinitionId?: string;
+  assignee?: Assignee | null; // spec 006
 }
 
 export interface Epic extends Resource {
@@ -52,6 +59,7 @@ export interface Story extends Resource {
   // Set when the story was created by a Schedule occurrence.
   scheduleId?: string;
   scheduledFor?: string;
+  assignee?: Assignee | null; // spec 006
 }
 
 export interface AcceptanceCriteria {

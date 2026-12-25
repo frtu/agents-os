@@ -37,6 +37,7 @@ $Q attention                          # open Human Requests, all initiatives
 $Q execution EXEC_ID                  # also: timeline, decisions, decision-history
 $Q schedules initiative=ID            # also: schedule ID, schedule-runs ID
 $Q workflows | activities | capabilities | providers | notifications | health | ready
+$Q jira-links PROJ-7                  # which item is linked to a Jira key; `jira` = sync status
 $Q get /any/read/route                # escape hatch, GET under /api/v1
 ```
 
@@ -55,6 +56,8 @@ $Q get /any/read/route                # escape hatch, GET under /api/v1
 | recurring, scheduled story | `schedules`, `schedule ID`, `schedule-runs ID` |
 | workflow template, blueprint | `workflows`, `workflow ID` |
 | capability, provider, model | `capabilities`, `providers` |
+| Jira ticket, PROJ-123, "link to Jira" | `jira-links KEY`; filter rows on `jiraKey=`; `jira` for status |
+| owner, assigned to, who works on | filter `assignee.displayName=*name*` on `stories` / `epics` |
 
 Portfolio has no API route: there is a single default portfolio (`portfolioId` on each initiative).
 
@@ -87,7 +90,9 @@ Portfolio has no API route: there is a single default portfolio (`portfolioId` o
 ## Rules
 
 - Read-only. This skill never starts, approves, retries, creates or edits anything. When the user
-  wants a change, say which console action or API command does it; don't call it.
+  wants a change, say which console action or API command does it; don't call it. That includes
+  Jira: attaching keys and pull / push / sync are API commands (`/jira-links/…`, `/jira/pull`,
+  `/jira/push/…`, `/jira/sync`, with `dryRun` first), not this skill.
 - Planning (initiatives, epics, stories, tasks) states intent; runtime (executions, timeline,
   decisions) is what ran. Say which one an answer comes from when it matters ("planned: Ready,
   running: Waiting for approval").

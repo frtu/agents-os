@@ -7,6 +7,7 @@ from app.api.schemas import (
     CreateInitiativeBody,
     ReorderInitiativesBody,
     UpdateInitiativeBody,
+    sent,
 )
 from app.application.service import ControlCenter
 from app.domain.models import Initiative, InitiativeBoardView, InitiativeSummary
@@ -23,7 +24,9 @@ async def list_initiatives(cc: ControlCenter = Depends(get_control_center)):
 async def create_initiative(
     body: CreateInitiativeBody, cc: ControlCenter = Depends(get_control_center)
 ):
-    return cc.create_initiative(body.title, body.description, body.workflow_definition_id)
+    return cc.create_initiative(
+        body.title, body.description, body.workflow_definition_id, body.assignee
+    )
 
 
 @router.patch("/initiatives/{initiative_id}", response_model=Initiative)
@@ -33,7 +36,8 @@ async def update_initiative(
     cc: ControlCenter = Depends(get_control_center),
 ):
     return cc.update_initiative(
-        initiative_id, body.title, body.description, body.workflow_definition_id
+        initiative_id, body.title, body.description, body.workflow_definition_id,
+        sent(body, "assignee"),
     )
 
 

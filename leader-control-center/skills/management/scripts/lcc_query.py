@@ -15,6 +15,7 @@ Read-only: every call is an HTTP GET on the control-plane API (/api/v1). Concept
   Attention    attention | notifications
   Schedules    schedules | schedule ID | schedule-runs ID   (schedules: initiative=ID, archived=true)
   Catalog      capabilities | providers | workflows | workflow ID | activities | activity ID
+  Jira         jira (link/sync status) | jira-links KEY (items linked to a Jira key)
   Service      health | ready
   Escape hatch get PATH          (any GET under /api/v1, e.g. get /initiatives/i-1/board)
 
@@ -111,7 +112,9 @@ def _epic_row(summary: dict) -> dict:
     ini = summary["initiative"]
     return {"id": summary["epicId"], "initiativeId": ini["id"], "initiativeTitle": ini["title"],
             "status": ini.get("status"), "storyCount": summary.get("storyCount"),
-            "openHumanRequests": summary.get("openHumanRequests")}
+            "openHumanRequests": summary.get("openHumanRequests"),
+            "assignee": ini.get("assignee"),
+            "jiraKey": ini.get("jiraKey"), "jiraUrl": ini.get("jiraUrl")}
 
 
 def _one(items: list[dict], ident: str, what: str) -> dict:
@@ -133,7 +136,8 @@ def c_epic(fetch: Fetch, ident: str) -> dict:
     row = _one([_epic_row(s) for s in fetch(_q("/initiatives"))], ident, "epic")
     stories = _cards(fetch(_q(f"/initiatives/{_seg(row['initiativeId'])}/board")))
     return {**row, "stories": [{k: s.get(k) for k in ("id", "title", "status", "column",
-                                                      "priority")} for s in stories]}
+                                                      "priority", "assignee", "jiraKey")}
+                               for s in stories]}
 
 
 def c_story(fetch: Fetch, ident: str, initiative: str | None) -> dict:
@@ -175,6 +179,8 @@ def _concepts() -> dict[str, tuple[bool, Callable[[Fetch, str | None, dict], Any
         "workflow": (True, g("/workflow-definitions/{id}")),
         "activities": (False, lambda f, i, o: f(_q("/activity-definitions"))),
         "activity": (True, g("/activity-definitions/{id}")),
+        "jira": (False, lambda f, i, o: f(_q("/jira/status"))),
+        "jira-links": (True, lambda f, i, o: f(_q("/jira-links", key=i))),
         "health": (False, lambda f, i, o: f("/health")),
         "ready": (False, lambda f, i, o: f("/ready")),
         "get": (True, lambda f, i, o: f(i if i.startswith(API) else API + "/" + i.lstrip("/"))),

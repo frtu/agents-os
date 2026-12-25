@@ -45,6 +45,8 @@ initiative list and stories from the initiative boards.
 | `workflows` / `workflow` | — / id | `GET /workflow-definitions[/{id}]` | workflow definitions |
 | `activities` / `activity` | — / id | `GET /activity-definitions[/{id}]` | activity definitions |
 | `capabilities`, `providers` | — | `GET /capabilities`, `GET /providers` | the catalog |
+| `jira` | — | `GET /jira/status` | Jira links/sync enabled, host, project, missing settings (never credentials) |
+| `jira-links` | Jira key | `GET /jira-links?key=KEY` | the items linked to that key `[{collection, itemId, title, key, url}]` |
 | `health`, `ready` | — | `GET /health`, `GET /ready` | liveness / readiness (outside `/api/v1`) |
 | `get` | path | `GET /api/v1{path}` | escape hatch for any other read route |
 
@@ -54,6 +56,11 @@ Aliases: `human-requests` → `attention`, `executions` → `execution`, `decisi
 
 The wire format is camelCase (`epicId`, `storyId`, `openHumanRequests`): use those names in
 filters and `--fields`.
+
+Initiatives, epics, stories and tasks carry `jiraKey` and `jiraUrl` (spec 005; null when
+unlinked, and `jiraUrl` is also null when `JIRA_BASE_URL` is unset). Initiatives, epics and
+stories also carry `assignee` (`{displayName, accountId}`): filter on `jiraKey=PROJ-7` or
+`assignee.displayName=*alice*`.
 
 ## Filters
 
@@ -93,6 +100,9 @@ $Q attention --fields storyTitle,type,prompt,priority
 $Q timeline ex_1 --limit 5
 $Q schedules initiative=ini_garden archived=true
 $Q get /initiatives/ini_garden/board
+$Q stories jiraKey=PROJ-7 --fields id,title,jiraUrl
+$Q jira-links PROJ-7                  # which item is PROJ-7?
+$Q jira                               # is Jira sync configured?
 ```
 
 ## Tests

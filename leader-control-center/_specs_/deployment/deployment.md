@@ -44,6 +44,12 @@ available even when the workflow engine is degraded (Availability NFR).
 - Secrets (provider credentials, DB, Temporal) via environment/secret manager;
   never in code or the event log.
 - Provider config and the Capability Catalog are data, not deployment artifacts.
+- **Jira (amended 2026-12-25, [spec 005](../features/005-jira-links/spec.md)).**
+  Optional `JIRA_BASE_URL` (https) turns on links. Sync also needs
+  `JIRA_DEPLOYMENT` (`cloud` | `server`), `JIRA_PROJECT_KEY`, and credentials
+  (`JIRA_EMAIL` + `JIRA_API_TOKEN` on cloud, a personal access token in
+  `JIRA_API_TOKEN` on server). Tokens live in the environment only and are never
+  logged or returned. An invalid base URL stops startup.
 
 ---
 

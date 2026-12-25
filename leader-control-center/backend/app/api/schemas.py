@@ -4,7 +4,7 @@ tolerated, matching the frontend which omits bodies for approve/continue/etc."""
 from __future__ import annotations
 
 from app.domain.enums import ActivityKind, OverlapPolicy, WebhookMethod
-from app.domain.models import Schema, ScheduleSpec
+from app.domain.models import KEEP, Assignee, Schema, ScheduleSpec
 
 
 class RejectBody(Schema):
@@ -28,12 +28,14 @@ class CreateInitiativeBody(Schema):
     title: str
     description: str = ""
     workflow_definition_id: str | None = None
+    assignee: Assignee | None = None  # spec 006 FR-2
 
 
 class UpdateInitiativeBody(Schema):
     title: str
     description: str = ""
     workflow_definition_id: str | None = None
+    assignee: Assignee | None = None  # spec 006 FR-3: omitted = unchanged, null = cleared
 
 
 class ReorderInitiativesBody(Schema):
@@ -48,6 +50,7 @@ class CreateStoryBody(Schema):
     acceptance_criteria: list[str] = []
     workflow_definition_id: str | None = None
     template_input: dict | None = None
+    assignee: Assignee | None = None  # spec 006 FR-2
 
 
 class UpdateStoryBody(Schema):
@@ -55,6 +58,12 @@ class UpdateStoryBody(Schema):
     description: str = ""
     priority: int = 1
     acceptance_criteria: list[str] = []
+    assignee: Assignee | None = None  # spec 006 FR-3: omitted = unchanged, null = cleared
+
+
+def sent(body: Schema, name: str):
+    """The field's value when the client sent it, else KEEP (PATCH semantics)."""
+    return getattr(body, name) if name in body.model_fields_set else KEEP
 
 
 class DraftStoryBody(Schema):

@@ -3,7 +3,7 @@ serialize to camelCase so the JSON matches the frontend contract exactly
 (frontend/src/types/domain.ts). The domain layer has no FastAPI/HTTP imports."""
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.domain.enums import (
@@ -34,6 +34,17 @@ from app.domain.enums import (
 )
 
 
+class _Keep:
+    """Sentinel: an optional field the client did not send (PATCH semantics,
+    spec 006 FR-3: omitted = unchanged, null = cleared)."""
+
+    def __repr__(self) -> str:  # pragma: no cover
+        return "KEEP"
+
+
+KEEP = _Keep()
+
+
 class Schema(BaseModel):
     """Base model: snake_case in Python, camelCase on the wire."""
 
@@ -48,6 +59,14 @@ class Resource(Schema):
 
 
 # --- Planning -------------------------------------------------------------
+class Assignee(Schema):
+    """spec 006 FR-1: who owns a planning item. `account_id` is an external
+    tracker's account id (e.g. Jira) when known; no email is kept."""
+
+    display_name: str = Field(min_length=1)
+    account_id: str | None = None
+
+
 class Initiative(Resource):
     portfolio_id: str
     title: str
@@ -56,6 +75,7 @@ class Initiative(Resource):
     order: int = 0
     # Optional blueprint governing stories created under this initiative.
     workflow_definition_id: str | None = None
+    assignee: Assignee | None = None  # spec 006 FR-1
 
 
 class AcceptanceCriteria(Schema):
@@ -76,6 +96,7 @@ class Story(Resource):
     # Set when the story was created by a Schedule occurrence (planning ids only).
     schedule_id: str | None = None
     scheduled_for: str | None = None
+    assignee: Assignee | None = None  # spec 006 FR-1
 
 
 class StoryDraft(Schema):

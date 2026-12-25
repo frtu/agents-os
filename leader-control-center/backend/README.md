@@ -262,9 +262,29 @@ The API exposes **business commands**, not CRUD. All paths are prefixed with
 | Schedules | `GET /schedules` · `GET /schedules/{id}` · `GET /schedules/{id}/runs` | time-triggered Stories (see [`_specs_/planning/schedules.md`](../_specs_/planning/schedules.md)) |
 | | `POST /schedules/preview` · `POST /schedules` · `PATCH /schedules/{id}` | preview sentence + next occurrences, create, update |
 | | `POST /schedules/{id}/pause` · `/resume` · `/trigger` · `/archive` | lifecycle commands; `trigger` = Run now |
+| Jira extension ([spec 005](../_specs_/features/005-jira-links/spec.md)) | `GET /jira/status` · `GET /jira-links?key=` | only with `app.extensions.jira.main:app` (see [Jira extension](#jira-extension-spec-005)): config summary (no secrets); items linked to a key |
+| | `PUT/DELETE /jira-links/{collection}/{itemId}` | attach / detach a Jira key (initiatives, epics, stories, tasks) |
+| | `POST /jira/pull` · `POST /jira/push/{collection}/{itemId}` · `POST /jira/sync` | import from Jira, push one item, two-way sync; `dryRun`, `prefer=local\|remote`, `pushNew` |
 | Notifications | `GET /notifications` | open notifications |
 | | `POST /notifications/{id}/open` · `/ack` · `/close` | lifecycle: UNREAD→READ→ACKED→CLOSED |
 | Realtime | `WS /stream` | broadcast bus (client invalidates queries on messages) |
+
+## Jira extension (spec 005)
+
+Jira links and two-way sync (including the core assignee, spec 006) ship as an optional extension in
+`app/extensions/jira/`. It leaves the core untouched: it extends
+`ControlCenter` (`JiraControlCenter`) and the wire models (`JiraStory(Story)`,
+…), replaces the 9 planning routes whose response shape grows, and keeps its
+links in its own `ext_jira` table. Run the extended app instead of the core one:
+
+```bash
+uv run uvicorn app.extensions.jira.main:app --host 127.0.0.1 --port 8010
+```
+
+`./start.sh` keeps running the core app (`app.main:app`). Settings are the
+`JIRA_*` rows in [Configuration](#configuration). Contract:
+[`rest-api.md` → Jira links & sync](../_specs_/api/rest-api.md#jira-links--sync-spec-005).
+Try a sync with `{"dryRun": true}` first.
 
 ## Conventions
 
@@ -308,5 +328,13 @@ Precedence in `start.sh`: CLI flags > shell environment > `backend/.env` > defau
 | `SIMULATION_TICK_SECONDS` | `2.5` | seconds between simulation ticks; `0` disables |
 | `SCHEDULER_TICK_SECONDS` | `5` | seconds between scheduler ticks (fire due Schedule occurrences, settle runs); `0` disables firing |
 | `CONSOLE_UI_ENABLED` | `true` | mount the Gradio console at `/ui` (spec 002) |
+| `JIRA_BASE_URL` | *(unset)* | Jira extension only. Jira base URL (https; context path allowed). Turns on links (`{base}/browse/{KEY}`); invalid → startup fails ([spec 005](../_specs_/features/005-jira-links/spec.md)) |
+| `JIRA_DEPLOYMENT` | `cloud` | `cloud` (search `/search/jql`, Basic email:token, assignee by accountId) or `server` (Data Center: `/search`, Bearer PAT, assignee by name) |
+| `JIRA_PROJECT_KEY` | *(unset)* | project new issues are created in; default sync scope `project = KEY` |
+| `JIRA_JQL` | *(unset)* | sync scope override (JQL) |
+| `JIRA_EMAIL` · `JIRA_API_TOKEN` | *(unset)* | credentials: cloud = account email + API token; server = PAT in `JIRA_API_TOKEN`. Never logged or returned |
+| `JIRA_EPIC_ISSUE_TYPE` · `JIRA_STORY_ISSUE_TYPE` | `Epic` · `Story` | issue types for Initiatives / Stories |
+| `JIRA_EPIC_LINK_FIELD` · `JIRA_EPIC_NAME_FIELD` | *(unset)* | server only: Epic Link / Epic Name custom field ids (e.g. `customfield_10014`) when the instance uses them |
+| `JIRA_TIMEOUT_SECONDS` | `15` | per-request timeout to Jira |
 | `CONSOLE_API_BASE` | `http://127.0.0.1:$PORT` | base URL the console reads `/api/v1` from |
 | `CORS_ORIGINS` | `http://localhost:$FRONTEND_PORT,http://127.0.0.1:$FRONTEND_PORT` | allowed origins; `start.sh` derives it from `FRONTEND_PORT` when unset |

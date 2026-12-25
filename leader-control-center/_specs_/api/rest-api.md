@@ -31,10 +31,10 @@ Base path: `/api/v1`
 ## Planning
 
 ```
-POST   /initiatives                 create Initiative { title, description, workflowDefinitionId? }
+POST   /initiatives                 create Initiative { title, description, workflowDefinitionId?, assignee? }
 POST   /initiatives/reorder         reorder initiatives { initiativeIds: [...] }
 POST   /initiatives/{id}/epics      create Epic
-POST   /stories                     create Story { epicId, title, description?, priority?, acceptanceCriteria?, workflowDefinitionId?, templateInput? }
+POST   /stories                     create Story { epicId, title, description?, priority?, acceptanceCriteria?, workflowDefinitionId?, templateInput?, assignee? }
 POST   /stories/draft               draft Story fields from natural language (LLM-assisted prefill)
 POST   /tasks                       create Task (Structured or Goal-Oriented)
 PATCH  /stories/{id}                update Story
@@ -57,6 +57,13 @@ Task creation body selects the planning mode:
 
 > **Create Initiative.** `workflowDefinitionId` is optional; when present it links
 > the Initiative to a Workflow Definition blueprint (the UI picks it by name).
+>
+> **Assignee (amended 2026-12-25, [spec 006](../features/006-planning-assignee/spec.md)).**
+> Create and update of Initiatives and Stories accept
+> `assignee: { displayName, accountId? } | null`, and every read returns it. On
+> `PATCH`, an omitted `assignee` is unchanged and `null` unassigns. With the
+> Jira extension ([spec 005](../features/005-jira-links/spec.md)), Initiative,
+> Story and Task reads also carry the read-only `jiraKey` and `jiraUrl`.
 >
 > **Create Story from template.** When the client sends `workflowDefinitionId`, it
 > must also send `templateInput` — the object produced by rendering the
@@ -201,6 +208,37 @@ GET    /attention                   Attention Queue (cross-initiative)
 > step; until an LLM provider is wired it is served by a deterministic heuristic
 > stub. Pressing Create submits `POST /stories`, which creates the Story with
 > planning status `Draft` (landing it in the Todo column) and returns it.
+
+---
+
+## Jira links & sync (spec 005)
+
+Amended 2026-12-25 by [005-jira-links](../features/005-jira-links/spec.md).
+Served only by the **Jira extension** app (`app.extensions.jira.main:app`).
+That app also serves the planning routes `GET/POST /initiatives`,
+`PATCH /initiatives/{id}`, `/initiatives/reorder`, `/initiatives/{id}/delete`,
+`/initiatives/{id}/board`, `POST /stories`, `PATCH /stories/{id}` and
+`/stories/{id}/tasks` with extended response models (`jiraKey`, `jiraUrl`;
+the bodies, including `assignee`, are the core ones). The core app's contract is unchanged. Links need only `JIRA_BASE_URL`; pull, push and sync also need the project key
+and credentials (FR-14, FR-20), otherwise they return `422` naming the missing
+settings. `{collection}` is `initiatives`, `epics` (stored on its initiative),
+`stories` or `tasks`.
+
+```
+GET    /jira/status                       links/sync enabled, host, deployment, projectKey, missing settings (never credentials)
+GET    /jira-links?key=PROJ-1             items a key is attached to [{collection, itemId, title, key, url}]
+PUT    /jira-links/{collection}/{itemId}  attach or replace { key }; 422 invalid key, 404 unknown item
+DELETE /jira-links/{collection}/{itemId}  detach (idempotent, 204)
+POST   /jira/pull                         { key?, dryRun?, prefer? } import one issue or the JQL scope -> SyncReport
+POST   /jira/push/{collection}/{itemId}   { dryRun?, prefer? } create or update the issue of an Initiative or Story -> SyncReport
+POST   /jira/sync                         { direction?: pull|push|both, dryRun?, prefer?: local|remote, pushNew?, initiativeId? } -> SyncReport
+```
+
+`SyncReport = { direction, dryRun, items: [{collection, itemId, key, title, action, detail}], counts }`,
+with `action` one of `created-local`, `updated-local`, `created-remote`,
+`updated-remote`, `unchanged`, `conflict`, `skipped` or `error`. A Jira failure
+on one item is an `error` line carrying Jira's message. A run that cannot reach
+Jira at all is `502` (P9).
 
 ---
 

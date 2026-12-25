@@ -37,7 +37,8 @@ _specs_/features/
 | [002-backend-console](./002-backend-console/spec.md) | Draft | Read-only Gradio console at `/ui`: Board, Definitions, Executions. |
 | [003-runtime-health-and-local-bind](./003-runtime-health-and-local-bind/spec.md) | Implemented | `/health` + `/ready` probes; loopback bind by default; `start.sh status` probes liveness. |
 | [004-postgres-storage](./004-postgres-storage/spec.md) | Approved | PostgreSQL store behind the same seam when `DATABASE_URL` is set; versioned migrations applied by `start.sh`. |
-| [005-jira-links](./005-jira-links/spec.md) | In Review | Attach a Jira issue key to an Initiative, Epic, Story or Task; link derived as `{JIRA_BASE_URL}/browse/{KEY}` when configured. |
+| [005-jira-links](./005-jira-links/spec.md) | Implemented | Jira key per Initiative/Epic/Story/Task, link `{JIRA_BASE_URL}/browse/{KEY}`; two-way sync (pull, push, sync with conflicts, dry run); assignee on Initiatives and Stories. |
+| [006-planning-assignee](./006-planning-assignee/spec.md) | Implemented | Optional assignee `{displayName, accountId}` on Initiatives and Stories, in the core model and API. |
 
 ## Before this model (area specs only)
 

@@ -1,0 +1,142 @@
+"""Jira extension models (spec 005). Wire types extend the core models by
+subclassing, so core responses stay unchanged when the extension is not loaded."""
+from __future__ import annotations
+
+from app.domain.enums import BoardColumn, StrEnum
+from app.domain.models import (  # noqa: F401  (Assignee/KEEP re-exported)
+    KEEP,
+    Assignee,
+    Initiative,
+    InitiativeBoardView,
+    InitiativeSummary,
+    Schema,
+    Story,
+    StoryCardView,
+    Task,
+)
+
+
+# --- enums ------------------------------------------------------------------------
+class SyncDirection(StrEnum):
+    PULL = "pull"
+    PUSH = "push"
+    BOTH = "both"
+
+
+class SyncPreference(StrEnum):
+    LOCAL = "local"
+    REMOTE = "remote"
+
+
+class SyncAction(StrEnum):
+    CREATED_LOCAL = "created-local"
+    UPDATED_LOCAL = "updated-local"
+    CREATED_REMOTE = "created-remote"
+    UPDATED_REMOTE = "updated-remote"
+    UNCHANGED = "unchanged"
+    CONFLICT = "conflict"
+    SKIPPED = "skipped"
+    ERROR = "error"
+
+
+# --- sidecar record (table ext_jira) -------------------------------------------------
+class JiraLink(Schema):
+    """One planning item (collection + id) <-> one Jira key, plus the sync
+    baseline (FR-17): Jira's `updated` and the item's version at the last sync."""
+
+    id: str  # "{collection}:{item_id}"
+    collection: str
+    item_id: str
+    key: str
+    linked_at: str
+    remote_updated: str | None = None
+    local_version: int | None = None
+    synced_at: str | None = None
+
+
+# --- extended read models (subclasses of the core wire types) -------------------------
+class JiraFields(Schema):
+    jira_key: str | None = None
+    jira_url: str | None = None
+
+
+class JiraInitiative(Initiative, JiraFields):  # assignee is core (spec 006)
+    pass
+
+
+class JiraStory(Story, JiraFields):
+    pass
+
+
+class JiraTask(Task, JiraFields):
+    pass
+
+
+class JiraInitiativeSummary(InitiativeSummary):
+    initiative: JiraInitiative
+
+
+class JiraStoryCardView(StoryCardView):
+    story: JiraStory
+
+
+class JiraInitiativeBoardView(InitiativeBoardView):
+    initiative: JiraInitiative
+    columns: dict[BoardColumn, list[JiraStoryCardView]]
+
+
+# --- extension endpoints -----------------------------------------------------------------
+class JiraLinkBody(Schema):
+    key: str
+
+
+class JiraPullBody(Schema):
+    key: str | None = None
+    dry_run: bool = False
+    prefer: SyncPreference | None = None
+
+
+class JiraPushBody(Schema):
+    dry_run: bool = False
+    prefer: SyncPreference | None = None
+
+
+class JiraSyncBody(Schema):
+    direction: SyncDirection = SyncDirection.BOTH
+    dry_run: bool = False
+    prefer: SyncPreference | None = None
+    push_new: bool = False
+    initiative_id: str | None = None
+
+
+class JiraLinkView(Schema):
+    collection: str
+    item_id: str
+    title: str | None = None
+    key: str
+    url: str | None = None
+
+
+class JiraStatus(Schema):
+    links_enabled: bool
+    sync_enabled: bool
+    host: str | None = None
+    deployment: str
+    project_key: str | None = None
+    missing: list[str] = []
+
+
+class SyncItem(Schema):
+    collection: str
+    item_id: str | None = None
+    key: str | None = None
+    title: str | None = None
+    action: SyncAction
+    detail: str | None = None
+
+
+class SyncReport(Schema):
+    direction: SyncDirection
+    dry_run: bool
+    items: list[SyncItem] = []
+    counts: dict[str, int] = {}

@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, status
 
 from app.api.deps import get_control_center
-from app.api.schemas import CreateStoryBody, DraftStoryBody, UpdateStoryBody
+from app.api.schemas import CreateStoryBody, DraftStoryBody, UpdateStoryBody, sent
 from app.application.service import ControlCenter
 from app.domain.models import Artifact, Story, StoryDraft, StoryExecution, Task
 
@@ -15,7 +15,7 @@ async def create_story(body: CreateStoryBody, cc: ControlCenter = Depends(get_co
     return cc.create_story(
         body.epic_id, body.title, body.description,
         body.priority, body.acceptance_criteria,
-        body.workflow_definition_id, body.template_input,
+        body.workflow_definition_id, body.template_input, body.assignee,
     )
 
 
@@ -26,7 +26,7 @@ async def update_story(
 ):
     return cc.update_story(
         story_id, body.title, body.description,
-        body.priority, body.acceptance_criteria,
+        body.priority, body.acceptance_criteria, sent(body, "assignee"),
     )
 
 
