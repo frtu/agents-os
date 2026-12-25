@@ -1,155 +1,374 @@
 #!/usr/bin/env bash
-# Start the backend API together with Temporal (no frontend).
-# Whole stack: ../start.sh. See README.md (Run, Dependencies) for details.
+# Start / stop the backend API (with an optional docker compose stack) locally
+# with uv. Whole stack: ../start.sh. See README.md (Run, Dependencies).
+#
+# Modular lifecycle (start|stop|restart|status|logs) modeled on the
+# bootstrap-python start.sh: background start with a pid file and a
+# timestamped log, graceful SIGTERM stop, `status` for probes, `logs` to
+# follow. No arguments = foreground (Ctrl+C stops everything), which is what
+# ../start.sh and the docs use.
+#
+# Docker dependency: DOCKER_COMPOSE in .env points at the docker compose
+# folder/file of the stack the app depends on (folder with docker-compose.yml,
+# or the -f file path itself); `start` brings it up, `stop`/Ctrl+C tears it
+# down unless --keep-docker. `restart` restarts only the app; pass --all to
+# also bounce the compose stack.
+#
+# Usage: ./start.sh [COMMAND] [OPTIONS]
+#   Commands: start (background) | stop | restart | status | logs | fg
+#   No command = fg — the historic behavior ../start.sh relies on.
+#   Options:  -p/--port, -h/--host, --no-docker, --keep-docker,
+#             --no-reload, --skip-sync, --all, --help
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../scripts/start-lib.sh
 source "$SCRIPT_DIR/../scripts/start-lib.sh"
-TEMPORAL_COMPOSE="$LCC_ROOT/_infra_/docker-temporal/docker-compose.yml"
+
+RUN_DIR="$SCRIPT_DIR/.run"
+PID_FILE="$RUN_DIR/backend.pid"
+LOG_FILE="$RUN_DIR/backend.log"
+STOP_TIMEOUT="${STOP_TIMEOUT:-10}"
+
+# Everything below (uv sync, uvicorn) needs the backend folder — the old
+# script did `cd "$SCRIPT_DIR"` before running uv; keep that, however the
+# script was invoked.
+cd "$SCRIPT_DIR"
 
 lcc_load_env
 
-# shell env > .env > defaults; CLI flags win. Temporal is on by default here,
-# regardless of WITH_TEMPORAL in .env (that one drives ../start.sh).
+# shell env > .env > defaults; CLI flags win. The docker stack is on by
+# default here (--no-docker to skip it).
 PORT="${PORT:-8010}"
 HOST="${HOST:-0.0.0.0}"
-TEMPORAL_GRPC_PORT="${TEMPORAL_GRPC_PORT:-7233}"
-WITH_TEMPORAL=1
-KEEP_TEMPORAL=0
+# Docker dependency of this script: a docker compose stack. Override in .env
+# (DOCKER_COMPOSE=/abs/or/relative/docker-compose.yml or its folder); default
+# keeps the historic in-repo location. Relative paths resolve from this folder.
+DOCKER_COMPOSE="${DOCKER_COMPOSE:-$LCC_ROOT/_infra_/docker-temporal/docker-compose.yml}"
+case "$DOCKER_COMPOSE" in
+    /*) ;;  # absolute — as is
+    *)  DOCKER_COMPOSE="$SCRIPT_DIR/${DOCKER_COMPOSE#./}" ;;
+esac
+if [[ -d "$DOCKER_COMPOSE" ]]; then
+    DOCKER_COMPOSE="$DOCKER_COMPOSE/docker-compose.yml"
+fi
+# Host ports the stack publishes (space- or comma-separated); checked for
+# conflicts before `up`. Empty = no check.
+DOCKER_PORTS="${DOCKER_PORTS:-}"
+# Optional command run (from backend/) once the stack is healthy; never fatal.
+DOCKER_READY_CMD="${DOCKER_READY_CMD:-}"
+
+WITH_DOCKER=1
+KEEP_DOCKER=0
 SKIP_SYNC=false
 RELOAD=true
+ALL=false
+COMMAND="fg"  # no command = foreground; ../start.sh composes on this
+FOREGROUND=true
 HEALTH_TIMEOUT_S=180
 
 usage() {
     cat <<EOF
-Usage: $0 [OPTIONS]
+Usage: $0 [COMMAND] [OPTIONS]
 
-Starts Temporal (docker compose, ../_infra_/docker-temporal), then the backend
-API. Ctrl+C stops the backend and the Temporal containers this script started.
+Commands:
+    start       Start in the background: pid in .run/backend.pid, log in
+                .run/backend.log; starts the docker stack first
+    fg          Foreground (default when no command is given; Ctrl+C stops
+                the backend and the docker stack it started)
+    stop        Stop the background process (SIGTERM, then SIGKILL after
+                \$STOP_TIMEOUT) and, if this script started it, the docker stack
+    restart     stop + start (app only; add --all to also bounce the stack)
+    status      Show whether the backend is running (and the docker stack)
+    logs        Follow .run/backend.log
 
 Options:
     -p, --port PORT       Backend API port (default: 8010)
     -h, --host HOST       Backend bind address (default: 0.0.0.0)
-    --no-temporal         Backend only (simulation engine, no Docker)
-    --keep-temporal       Leave Temporal running when the backend stops
+    --no-docker           Backend only (simulation engine, no Docker)
+    --keep-docker         Leave the docker stack running when the backend stops
     --no-reload           Run uvicorn without --reload
     --skip-sync           Skip 'uv sync'
+    --all                 restart/stop: also stop/start the docker stack
     --help                Show this help message
 
 Environment variables (or backend/.env):
-    PORT, HOST, TEMPORAL_GRPC_PORT (default 7233), CORS_ORIGINS, SQLITE_PATH,
-    SIMULATION_TICK_SECONDS, SCHEDULER_TICK_SECONDS  (see .env.example)
+    PORT, HOST, DOCKER_COMPOSE (docker compose file/folder), DOCKER_PORTS
+    (host ports to check), DOCKER_READY_CMD (run once healthy), CORS_ORIGINS,
+    SQLITE_PATH, SIMULATION_TICK_SECONDS, SCHEDULER_TICK_SECONDS
+    (see .env.example)
 
 Examples:
-    $0                    # Temporal + backend :8010
+    $0                    # docker stack + backend :8010, foreground (Ctrl+C)
+    $0 start              # same, in the background (.run/backend.pid)
     $0 -p 8100            # backend on :8100
-    $0 --keep-temporal    # keep Temporal up after Ctrl+C
-    $0 --no-temporal      # backend only
+    $0 status             # is it running?
+    $0 stop               # stop background backend (+ docker stack it started)
+    $0 restart --all      # bounce app + docker stack
 EOF
     exit 0
 }
 
 while [[ $# -gt 0 ]]; do
     case $1 in
+        start) COMMAND="start"; FOREGROUND=false; shift ;;
+        fg) COMMAND="fg"; FOREGROUND=true; shift ;;
+        stop) COMMAND="stop"; shift ;;
+        restart) COMMAND="restart"; shift ;;
+        status) COMMAND="status"; shift ;;
+        logs) COMMAND="logs"; shift ;;
         -p|--port) lcc_need_value "$@"; PORT="$2"; shift 2 ;;
         -h|--host) lcc_need_value "$@"; HOST="$2"; shift 2 ;;
-        --no-temporal) WITH_TEMPORAL=0; shift ;;
-        --keep-temporal) KEEP_TEMPORAL=1; shift ;;
+        --no-docker) WITH_DOCKER=0; shift ;;
+        --keep-docker) KEEP_DOCKER=1; shift ;;
         --no-reload) RELOAD=false; shift ;;
         --skip-sync) SKIP_SYNC=true; shift ;;
+        --all) ALL=true; shift ;;
         --help) usage ;;
         *) echo "Unknown option: $1 (see --help)" >&2; exit 1 ;;
     esac
 done
 
-export PORT HOST TEMPORAL_GRPC_PORT
+export PORT HOST
 # Allow the vite dev server on its default port unless configured otherwise.
 FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 export CORS_ORIGINS="${CORS_ORIGINS:-http://localhost:$FRONTEND_PORT,http://127.0.0.1:$FRONTEND_PORT}"
 
-BACKEND_PID=""
-HEALTH_PID=""
-STARTED_TEMPORAL=0
+# Timestamped progress logging to stderr (bootstrap-python practice).
+log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] start.sh: $*" >&2; }
 
-# Fail early, with the reason, when Docker cannot run the Temporal stack.
+# ---- backend process (pid file + log) -------------------------------------- #
+
+running_pid() {
+    [[ -f "$PID_FILE" ]] || return 1
+    local pid
+    pid="$(cat "$PID_FILE")"
+    if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+        echo "$pid"
+        return 0
+    fi
+    rm -f "$PID_FILE"  # stale
+    return 1
+}
+
+# ---- docker compose stack (only when WITH_DOCKER=1) ------------------------ #
+
+# Fail early, with the reason, when Docker cannot run the stack.
 check_docker() {
     if ! command -v docker >/dev/null 2>&1; then
-        echo "Error: docker not found; Temporal needs Docker. Install it or use --no-temporal." >&2
+        echo "Error: docker not found; the docker stack needs Docker. Install it or use --no-docker." >&2
         exit 1
     fi
     if ! docker info >/dev/null 2>&1; then
-        echo "Error: the Docker daemon is not running. Start Docker Desktop, or use --no-temporal." >&2
+        echo "Error: the Docker daemon is not running. Start Docker Desktop, or use --no-docker." >&2
+        exit 1
+    fi
+    if [[ ! -f "$DOCKER_COMPOSE" ]]; then
+        echo "Error: docker compose file not found: $DOCKER_COMPOSE (set DOCKER_COMPOSE in .env, or use --no-docker)." >&2
         exit 1
     fi
 }
 
-temporal_health() {
-    docker inspect -f '{{.State.Health.Status}}' temporal 2>/dev/null || echo "absent"
+docker_stack() {
+    docker compose -f "$DOCKER_COMPOSE" "$@"
 }
 
-# Wait for the temporal container to be healthy, then refresh the local API
-# snapshot (_api_/temporal, gitignored). Background; never fatal.
-await_temporal() {
+# Stack health from its running containers: "absent" (none running),
+# "healthy" (all running and healthy, or without a healthcheck), else
+# "starting". One-shot init containers that exited are not listed by `ps`.
+docker_health() {
+    local states state health n=0 ready=0
+    states="$(docker_stack ps --format '{{.State}} {{.Health}}' 2>/dev/null || true)"
+    while read -r state health; do
+        [[ -z "$state" ]] && continue
+        n=$((n + 1))
+        if [[ "$state" == "running" && ( -z "$health" || "$health" == "healthy" ) ]]; then
+            ready=$((ready + 1))
+        fi
+    done <<<"$states"
+    if [[ $n -eq 0 ]]; then
+        echo "absent"
+    elif [[ $ready -eq $n ]]; then
+        echo "healthy"
+    else
+        echo "starting"
+    fi
+}
+
+# Wait for the stack to be healthy, then run DOCKER_READY_CMD if set.
+# Background; never fatal.
+await_docker() {
     local i status
     for ((i = 0; i < HEALTH_TIMEOUT_S / 2; i++)); do
-        status="$(temporal_health)"
+        status="$(docker_health)"
         if [[ "$status" == "healthy" ]]; then
-            echo "Temporal ready: gRPC localhost:$TEMPORAL_GRPC_PORT · UI http://localhost:8080"
-            "$SCRIPT_DIR/scripts/temporal-api.sh" refresh >/dev/null \
-                || echo "Warning: Temporal API snapshot refresh failed (scripts/temporal-api.sh refresh)." >&2
+            log "Docker stack ready ($DOCKER_COMPOSE)"
+            if [[ -n "$DOCKER_READY_CMD" ]]; then
+                (cd "$SCRIPT_DIR" && eval "$DOCKER_READY_CMD") >/dev/null \
+                    || log "Warning: DOCKER_READY_CMD failed: $DOCKER_READY_CMD"
+            fi
             return 0
         fi
         sleep 2
     done
-    echo "Warning: Temporal not healthy after ${HEALTH_TIMEOUT_S}s (last status: $(temporal_health))." >&2
-    echo "  Inspect with:  docker compose -f $TEMPORAL_COMPOSE logs temporal" >&2
+    log "Warning: docker stack not healthy after ${HEALTH_TIMEOUT_S}s (last status: $(docker_health))."
+    log "  Inspect with:  docker compose -f $DOCKER_COMPOSE logs"
 }
 
+docker_up() {
+    [[ "$WITH_DOCKER" == "1" ]] || return 0
+    check_docker
+    if [[ "$(docker_health)" == "healthy" ]]; then
+        log "Docker stack already running; reusing it."
+        return 0
+    fi
+    local p
+    for p in ${DOCKER_PORTS//,/ }; do
+        lcc_check_port "$p" "Docker stack"
+    done
+    log "Starting docker stack (docker compose -f $DOCKER_COMPOSE up -d)..."
+    docker_stack up -d
+    STARTED_DOCKER=1
+    await_docker &
+    HEALTH_PID=$!
+    disown "$HEALTH_PID" # no job notice when cleanup stops it
+}
+
+docker_down() {
+    # Only stop the containers this run started; a stack that was already
+    # running (e.g. from ../start.sh) is left alone.
+    if [[ "${STARTED_DOCKER:-0}" == "1" && "$KEEP_DOCKER" == "0" ]]; then
+        log "Stopping docker stack..."
+        docker_stack down || true
+    elif [[ "$WITH_DOCKER" == "1" ]]; then
+        log "Docker stack left running. Stop it with:"
+        log "  docker compose -f $DOCKER_COMPOSE down"
+    fi
+}
+
+docker_ps() {
+    if [[ "$WITH_DOCKER" == "1" ]]; then
+        log "Docker compose stack: $DOCKER_COMPOSE"
+        docker_stack ps || true
+    else
+        log "Docker stack: disabled (--no-docker)"
+    fi
+}
+
+# ---- commands --------------------------------------------------------------- #
+
+print_endpoints() {
+    log "Interfaces:"
+    log "  API (Swagger UI): http://localhost:$PORT/api"
+    log "  REST + WS:        http://localhost:$PORT/api/v1"
+}
+
+do_start() {
+    local pid cmd
+    if pid="$(running_pid)"; then
+        log "Already running (pid $pid) — nothing to do ('./start.sh restart' to bounce)"
+        return 0
+    fi
+    [[ "$SKIP_SYNC" == false ]] && uv sync --quiet
+
+    docker_up
+
+    log "Starting backend on http://localhost:$PORT (API docs: http://localhost:$PORT/api)..."
+    UVICORN_ARGS=(app.main:app --host "$HOST" --port "$PORT")
+    [[ "$RELOAD" == true ]] && UVICORN_ARGS+=(--reload)
+
+    if [[ "$FOREGROUND" == true ]]; then
+        # Historic behavior (what plain `./start.sh` always did): uvicorn in
+        # this shell; Ctrl+C/SIGTERM runs cleanup, which kills the whole
+        # process tree (uv → uvicorn → reload children) then tears the docker
+        # stack down if this run started it.
+        trap cleanup SIGINT SIGTERM EXIT
+        print_endpoints
+        log "Press Ctrl+C to stop."
+        exec uv run uvicorn "${UVICORN_ARGS[@]}"
+    fi
+
+    cmd="uv run uvicorn ${UVICORN_ARGS[*]}"
+    mkdir -p "$RUN_DIR"
+    log "Launching in background: $cmd (log: $LOG_FILE, pid file: $PID_FILE)"
+    nohup uv run uvicorn "${UVICORN_ARGS[@]}" >>"$LOG_FILE" 2>&1 &
+    echo $! >"$PID_FILE"
+    sleep 1
+    if kill -0 "$!" 2>/dev/null; then
+        log "Started (pid $!) — './start.sh logs' to follow, './start.sh stop' to stop"
+    else
+        log "WARNING: process (pid $!) exited immediately — check $LOG_FILE"
+        rm -f "$PID_FILE"
+        return 1
+    fi
+    print_endpoints
+}
+
+do_stop() {
+    local pid
+    if pid="$(running_pid)"; then
+        log "Stopping backend (pid $pid, SIGTERM, timeout ${STOP_TIMEOUT}s)"
+        lcc_kill_tree "$pid" "$STOP_TIMEOUT"
+        rm -f "$PID_FILE"
+        log "Stopped (pid $pid)"
+    else
+        log "Backend not running (no valid pid file) — skipping app stop"
+    fi
+    if [[ "$ALL" == true ]]; then
+        log "--all: also stopping the docker stack"
+        STARTED_DOCKER=1
+    fi
+    docker_down
+}
+
+do_status() {
+    local pid rc=0
+    if pid="$(running_pid)"; then
+        log "Backend running (pid $pid)"
+    else
+        log "Backend not running"
+        rc=1
+    fi
+    docker_ps
+    return $rc
+}
+
+# Foreground cleanup — with `exec uvicorn` the script IS the server process,
+# so the trap fires only on signals delivered to this pid; docker teardown
+# reads STARTED_DOCKER / KEEP_DOCKER.
 cleanup() {
     trap - SIGINT SIGTERM EXIT
-    echo ""
-    echo "Stopping backend..."
-    lcc_kill_tree "$BACKEND_PID"
-    lcc_kill_tree "$HEALTH_PID"
-    # Only stop the containers this run started; a Temporal that was already
-    # running (e.g. from ../start.sh) is left alone.
-    if [[ "$STARTED_TEMPORAL" == "1" && "$KEEP_TEMPORAL" == "0" ]]; then
-        echo "Stopping Temporal..."
-        docker compose -f "$TEMPORAL_COMPOSE" down || true
-    elif [[ "$WITH_TEMPORAL" == "1" ]]; then
-        echo "Temporal left running. Stop it with:"
-        echo "  docker compose -f $TEMPORAL_COMPOSE down"
-    fi
+    log "Stopping backend..."
+    lcc_kill_tree "${HEALTH_PID:-}" 2>/dev/null || true
+    docker_down
 }
 
-lcc_check_port "$PORT" "Backend"
-trap cleanup SIGINT SIGTERM EXIT
-
-if [[ "$WITH_TEMPORAL" == "1" ]]; then
-    check_docker
-    if [[ "$(temporal_health)" == "healthy" ]]; then
-        echo "Temporal already running; reusing it."
-    else
-        lcc_check_port "$TEMPORAL_GRPC_PORT" "Temporal gRPC"
-        echo "Starting Temporal (docker compose)..."
-        docker compose -f "$TEMPORAL_COMPOSE" up -d
-        STARTED_TEMPORAL=1
-    fi
-    await_temporal &
-    HEALTH_PID=$!
-    disown "$HEALTH_PID"  # no job notice when cleanup stops it
-fi
-
-cd "$SCRIPT_DIR"
-[[ "$SKIP_SYNC" == false ]] && uv sync --quiet
-
-echo "Starting backend on http://localhost:$PORT (API docs: http://localhost:$PORT/api)..."
-UVICORN_ARGS=(app.main:app --host "$HOST" --port "$PORT")
-[[ "$RELOAD" == true ]] && UVICORN_ARGS+=(--reload)
-uv run uvicorn "${UVICORN_ARGS[@]}" &
-BACKEND_PID=$!
-
-echo "Press Ctrl+C to stop."
-wait "$BACKEND_PID"
+case "$COMMAND" in
+    start|fg)
+        lcc_check_port "$PORT" "Backend"
+        do_start
+        ;;
+    stop) do_stop ;;
+    restart)
+        if [[ "$ALL" == true ]]; then
+            log "Restarting everything: stop (backend + docker stack) then start"
+            do_stop; do_start
+        else
+            log "Restarting backend only (docker stack untouched — use --all to also bounce it)"
+            # Temporarily disable docker so do_stop/do_start leave the stack alone.
+            local_save_with=$WITH_DOCKER
+            WITH_DOCKER=0
+            do_stop
+            do_start
+            WITH_DOCKER=$local_save_with
+        fi
+        ;;
+    status) do_status ;;
+    logs)
+        log "Following $LOG_FILE (Ctrl-C to stop)"
+        mkdir -p "$RUN_DIR"
+        touch "$LOG_FILE"
+        tail -f "$LOG_FILE"
+        ;;
+esac

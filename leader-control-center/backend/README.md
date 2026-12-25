@@ -57,20 +57,34 @@ and if either exits the other is stopped too:
 The three scripts share their helpers (`.env` loading, port checks, process
 cleanup) through `../scripts/start-lib.sh`.
 
-Backend + Temporal (no frontend), from `backend/`:
+Backend + its docker stack (no frontend), from `backend/`:
 
 ```bash
-./start.sh                                    # Temporal (docker compose) + backend :8010
+./start.sh                                    # docker compose stack + backend :8010, foreground
 ./start.sh -p 8100                            # custom backend port
-./start.sh --keep-temporal                    # leave Temporal up after Ctrl+C
-./start.sh --no-temporal                      # backend only, no Docker
+./start.sh --keep-docker                      # leave the docker stack up after Ctrl+C
+./start.sh --no-docker                        # backend only, no Docker
 ./start.sh --help                             # all options
 ```
 
-It loads `backend/.env`, refuses busy ports, and reuses a Temporal that is
+The same script is a full lifecycle manager (modeled on the bootstrap-python
+`start.sh`); plain `./start.sh` (= `fg`) keeps the historic foreground flow
+that `../start.sh` composes on:
+
+```bash
+./start.sh start       # background: pid in .run/backend.pid, log in .run/backend.log
+./start.sh status      # running? (+ docker compose ps)
+./start.sh logs        # follow .run/backend.log
+./start.sh restart     # stop + start the backend only (docker stack untouched)
+./start.sh restart --all  # also bounce the docker compose stack
+./start.sh stop        # graceful SIGTERM stop (+ docker stack this run started)
+```
+
+It loads `backend/.env` (creating it from `.env.example` on first run), refuses
+busy ports (backend and `DOCKER_PORTS`), and reuses a docker stack that is
 already healthy, in which case it leaves it running on exit. Ctrl+C otherwise
-stops the backend and the Temporal containers it started. Once Temporal is
-healthy it refreshes the local `_api_/temporal` snapshot.
+stops the backend and the containers it started. Once the stack is healthy it
+runs `DOCKER_READY_CMD`, if set.
 
 Backend only, by hand:
 
@@ -240,6 +254,9 @@ Precedence in `start.sh`: CLI flags > shell environment > `backend/.env` > defau
 | `FRONTEND_PORT` | `5173` | vite dev server port (`start.sh -f`) |
 | `WITH_TEMPORAL` | `0` | `1` makes `start.sh` start and stop Temporal (see [Dependencies](#dependencies)) |
 | `SQLITE_PATH` | `../data/leader-control-center.db` | SQLite file path (project-root `data/`); dir is created on startup |
+| `DOCKER_COMPOSE` | `../_infra_/docker-temporal/docker-compose.yml` | docker compose file or folder (relative → from `backend/`) that `start.sh` starts/stops with the app |
+| `DOCKER_PORTS` | *(empty)* | host ports the docker stack publishes (space/comma-separated), checked for conflicts before `up` |
+| `DOCKER_READY_CMD` | *(empty)* | command run from `backend/` once the docker stack is healthy; failures only warn |
 | `SIMULATION_TICK_SECONDS` | `2.5` | seconds between simulation ticks; `0` disables |
 | `SCHEDULER_TICK_SECONDS` | `5` | seconds between scheduler ticks (fire due Schedule occurrences, settle runs); `0` disables firing |
 | `CONSOLE_UI_ENABLED` | `true` | mount the Gradio console at `/ui` (spec 002) |

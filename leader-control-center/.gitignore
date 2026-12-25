@@ -1,2 +1,5 @@
 # Local runtime state — the backend's SQLite database (see backend/storage.md).
 data/
+
+# backend/start.sh runtime state (pid + log for the background lifecycle).
+backend/.run/

@@ -3,15 +3,31 @@
 
 LCC_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# Load local, uncommitted config from backend/.env (cp backend/.env.example
-# backend/.env). It holds the shared ports for both apps. Variables already set
-# in the environment win over the file.
+# Load local, uncommitted config from backend/.env (created from
+# backend/.env.example on first run). It holds the shared ports for both apps.
+# Variables already set in the environment win over the file. Parsing is
+# eval-based so values may be quoted (KEY="a b") and carry inline comments
+# (KEY=value # note); a leading `export ` is accepted.
 lcc_load_env() {
-    local env_file="$LCC_ROOT/backend/.env" key value
-    [[ -f "$env_file" ]] || return 0
-    while IFS='=' read -r key value || [[ -n "$key" ]]; do
-        [[ -z "$key" || "$key" == \#* ]] && continue
-        [[ -z "${!key+x}" ]] && export "$key=$value"
+    local env_file="$LCC_ROOT/backend/.env" line count=0 key
+    if [[ ! -f "$env_file" ]]; then
+        if [[ -f "$LCC_ROOT/backend/.env.example" ]]; then
+            echo "backend/.env not found — creating it from backend/.env.example"
+            cp "$LCC_ROOT/backend/.env.example" "$env_file"
+        else
+            echo "backend/.env not found and no .env.example to copy — continuing without it"
+            return 0
+        fi
+    fi
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        # Skip blanks and whole-line comments; accept an optional `export `.
+        [[ "$line" =~ ^[[:space:]]*(export[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*)= ]] || continue
+        key="${BASH_REMATCH[2]}"
+        if [[ -n "${!key+x}" ]]; then
+            continue  # shell env wins
+        fi
+        eval "export ${line#export }"
+        count=$((count + 1))
     done < "$env_file"
     return 0
 }

@@ -57,14 +57,14 @@ while [[ $# -gt 0 ]]; do
         -f|--frontend-port) lcc_need_value "$@"; FRONTEND_PORT="$2"; shift 2 ;;
         --temporal) WITH_TEMPORAL=1; shift ;;
         --no-temporal) WITH_TEMPORAL=0; shift ;;
-        --keep-temporal) BACKEND_ARGS+=(--keep-temporal); shift ;;
+        --keep-temporal) BACKEND_ARGS+=(--keep-docker); shift ;;
         --skip-sync) BACKEND_ARGS+=(--skip-sync); FRONTEND_ARGS+=(--skip-sync); shift ;;
         --help) usage ;;
         *) echo "Unknown option: $1 (see --help)" >&2; exit 1 ;;
     esac
 done
 
-[[ "$WITH_TEMPORAL" == "1" ]] || BACKEND_ARGS+=(--no-temporal)
+[[ "$WITH_TEMPORAL" == "1" ]] || BACKEND_ARGS+=(--no-docker)
 BACKEND_ARGS+=(--port "$PORT")
 FRONTEND_ARGS+=(--port "$FRONTEND_PORT" --backend-port "$PORT")
 

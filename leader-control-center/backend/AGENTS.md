@@ -27,8 +27,9 @@ and project rules.
 uv sync                                          # install deps
 uv run uvicorn app.main:app --reload --port 8010 # API at /api/v1, docs at /api
 uv sync --extra dev && uv run pytest             # tests
-./start.sh                                       # Temporal + backend (Ctrl+C stops both)
-./start.sh --no-temporal                         # backend only; --help for all options
+./start.sh                                       # docker stack + backend, foreground (Ctrl+C)
+./start.sh start|stop|restart|status|logs        # background lifecycle (pid/log in .run/)
+./start.sh --no-docker                           # backend only; --help for all options
 ../start.sh                                      # whole stack (+ frontend)
 ```
 
