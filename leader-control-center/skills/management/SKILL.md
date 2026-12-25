@@ -1,0 +1,95 @@
+---
+name: management
+description: >
+  Read the Leader Control Center's planning and runtime data through its REST API: initiatives,
+  epics, stories, tasks, boards, story executions, timelines, human requests (the Attention
+  Queue), decisions, artifacts, notifications, schedules, workflow and activity definitions,
+  capabilities and providers. Read-only. Use when the user says "list the epics", "show the
+  stories of <initiative>", "which stories are blocked?", "what's waiting for me?", "what's in
+  the attention queue", "show the tasks of story X", "what happened in execution X", "is the
+  control center up?". Not for changing anything (start, approve, retry, create, edit): those
+  go through the console or the API's commands. Not for editing the Control Center's code.
+allowed-tools: Bash(python3 *management/scripts/lcc_query.py*)
+metadata:
+  version: "0.1.0"
+---
+
+# Control Center queries
+
+One read-only runner reads any concept from the Leader Control Center API and prints JSON:
+
+```bash
+python3 <skills-dir>/management/scripts/lcc_query.py [--fields a,b] [--limit N] <concept> [ID] [key=VALUE …]
+```
+
+`--help` lists the concepts; `references/usage.md` has the full table (routes, filters, output,
+exit codes). Read it before an unusual query.
+
+```bash
+Q="python3 <skills-dir>/management/scripts/lcc_query.py"
+$Q initiatives                        # Initiative → its epicId, story count, open requests
+$Q epics                              # one Epic per Initiative
+$Q epic EPIC_ID                       # the epic + its stories
+$Q stories column=Blocked             # every board; initiative=ID narrows
+$Q story STORY_ID                     # story + board column + execution + tasks
+$Q tasks STORY_ID
+$Q attention                          # open Human Requests, all initiatives
+$Q execution EXEC_ID                  # also: timeline, decisions, decision-history
+$Q schedules initiative=ID            # also: schedule ID, schedule-runs ID
+$Q workflows | activities | capabilities | providers | notifications | health | ready
+$Q get /any/read/route                # escape hatch, GET under /api/v1
+```
+
+## The concepts the user names
+
+| The user says… | Concept |
+| --- | --- |
+| initiative, project, board | `initiatives`, `initiative ID`, `board ID` |
+| epic | `epics`, `epic ID` |
+| story, card, item on the board | `stories [filters]`, `story ID` |
+| task, step of a story | `tasks STORY_ID` (or `story ID`) |
+| run, execution, progress of a story | `execution ID` (the id is in the story's `execution`) |
+| what happened, history, log of a run | `timeline EXEC_ID`, `decision-history EXEC_ID` |
+| waiting for me, needs approval, pending decisions | `attention` (all) or `decisions EXEC_ID` |
+| output, document produced | `artifacts STORY_ID`, `artifact ID` |
+| recurring, scheduled story | `schedules`, `schedule ID`, `schedule-runs ID` |
+| workflow template, blueprint | `workflows`, `workflow ID` |
+| capability, provider, model | `capabilities`, `providers` |
+
+Portfolio has no API route: there is a single default portfolio (`portfolioId` on each initiative).
+
+## Process
+
+1. **Reach the service:** `health`. Exit `3`: it isn't running. Offer to start the backend
+   from `leader-control-center/backend/` with `./start.sh start --no-docker` (the whole stack:
+   `./start.sh` in `leader-control-center/`); run it only on a yes. Another host or port: `--url` or `LCC_API_URL`.
+2. **Resolve names to ids.** Users name things by title ("the promotion initiative", "the diagrams
+   story"). List the parent concept with `--fields id,title` (for stories: `stories
+   title=*word*`) and match. One match: use it. Several: ask which one, listing the candidates.
+   None: say so and show the closest titles.
+3. **Ask only for what is missing.** If the question needs a scope you can't infer (which
+   initiative? which story?), ask one question naming the candidates. Never guess an id.
+4. **Query narrowly:** filter (`column=Blocked`, `execution.status=Failed`, `type=Approval`) and
+   trim with `--fields`, rather than dumping a whole board.
+5. **Answer in plain words**, not raw JSON: counts, titles and states, with ids in backticks for
+   follow-ups. Group stories by board column when listing a board. Times are ISO from the API:
+   say which zone they are in.
+6. **Outcome** (exit code · `error`):
+
+   | Exit · error | Follow-up |
+   | --- | --- |
+   | 1 · `not_found` | Wrong id: back to step 2 |
+   | 1 · `refused` | Report `message` |
+   | 2 · `bad_arguments` | Your call is wrong: check `--help` / `references/usage.md`, fix, retry |
+   | 3 · `service_unreachable` | Step 1 |
+   | 4 · `server_error` | Report `message` (it carries the API's `detail`); `ready` shows which dependency is down |
+
+## Rules
+
+- Read-only. This skill never starts, approves, retries, creates or edits anything. When the user
+  wants a change, say which console action or API command does it; don't call it.
+- Planning (initiatives, epics, stories, tasks) states intent; runtime (executions, timeline,
+  decisions) is what ran. Say which one an answer comes from when it matters ("planned: Ready,
+  running: Waiting for approval").
+- Field names on the wire are camelCase (`epicId`, `openHumanRequests`): use them in filters
+  and `--fields`.

@@ -74,6 +74,10 @@ everything else.
 - [`frontend/`](frontend) — React supervision console. See
   [`frontend/AGENTS.md`](frontend/AGENTS.md).
 - `_specs_/`, `_docs_/` — specifications and design docs (source of truth).
+- [`skills/`](skills) — agent skills shipped with the project:
+  [`management`](skills/management/SKILL.md) reads any concept (initiatives, epics,
+  stories, tasks, executions, attention queue, schedules, catalog) through the REST
+  API, read-only.
 
 ## How to start writing code
 
