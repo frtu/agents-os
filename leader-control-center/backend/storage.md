@@ -1,8 +1,14 @@
-# Backend Storage Spec — SQLite (MVP)
+# Backend Storage Spec — SQLite (MVP) + PostgreSQL (spec 004)
 
 Backend-local **overlay** on the canonical storage specs. It does not restate the
 schema; it declares the persistence technology for this backend and records the
 exact deltas from the Postgres-oriented data model.
+
+> **Amended by [spec 004-postgres-storage](../_specs_/features/004-postgres-storage/spec.md)
+> (2026-12-25):** PostgreSQL is now the preferred datastore. Setting
+> `DATABASE_URL` replaces SQLite; the default without it remains the SQLite
+> file below. Everything else on this page (aggregate JSON persistence,
+> write-through on the bus) is unchanged for both backends.
 
 Canonical sources (read first, they remain authoritative for entities, fields,
 relationships, and invariants):

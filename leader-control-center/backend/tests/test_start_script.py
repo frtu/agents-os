@@ -44,7 +44,16 @@ def sandbox(tmp_path: Path) -> dict:
         "exit 0\n"
     )
     uv = bin_dir / "uv"
-    uv.write_text('#!/bin/sh\n[ "$1" = run ] && exec sleep 60\nexit 0\n')
+    uv_calls = tmp_path / "uv-calls.log"
+    # `uv run python -m migration.run` records and exits MIGRATE_RC; any other
+    # `uv run` stands in for the long-running server.
+    uv.write_text(
+        "#!/bin/sh\n"
+        f'echo "$*" >> "{uv_calls}"\n'
+        'case "$*" in *migration.run*) exit "${MIGRATE_RC:-0}" ;; esac\n'
+        '[ "$1" = run ] && exec sleep 60\n'
+        "exit 0\n"
+    )
     for shim in (docker, uv):
         shim.chmod(0o755)
 
@@ -58,8 +67,10 @@ def sandbox(tmp_path: Path) -> dict:
         "DOCKER_UI_PORT": "",
         "PORT": str(_free_port()),
         "STOP_TIMEOUT": "2",
+        "DATABASE_URL": "",  # never inherit a real DSN; tests opt in
     }
-    return {"env": env, "stack": stack, "calls": calls, "run_dir": run_dir, "bin": bin_dir}
+    return {"env": env, "stack": stack, "calls": calls, "run_dir": run_dir, "bin": bin_dir,
+            "uv_calls": uv_calls}
 
 
 def run(sandbox: dict, *args: str, **env: str) -> subprocess.CompletedProcess:
@@ -177,3 +188,61 @@ def test_non_loopback_host_warns(sandbox: dict) -> None:
         assert "NO authentication" in res.stderr
     finally:
         run(sandbox, "stop", "--no-docker")
+
+
+
+def _uv_calls(sandbox: dict) -> list[str]:
+    path: Path = sandbox["uv_calls"]
+    return path.read_text().splitlines() if path.exists() else []
+
+
+def test_migrations_run_before_backend_when_database_url_set_ac8(sandbox: dict) -> None:
+    # spec 004 AC-8: migrator first, then the server.
+    res = run(sandbox, "start", "--skip-sync", "--no-docker",
+              DATABASE_URL="postgresql://lcc:lcc@localhost:5432/lcc")
+    try:
+        assert res.returncode == 0, res.stderr
+        calls = _uv_calls(sandbox)
+        mig = next(i for i, c in enumerate(calls) if "migration.run" in c)
+        srv = next(i for i, c in enumerate(calls) if "uvicorn" in c)
+        assert mig < srv
+    finally:
+        run(sandbox, "stop", "--no-docker")
+
+
+def test_failed_migration_does_not_start_backend_ac8(sandbox: dict) -> None:
+    # spec 004 AC-8: a failing migration leaves no backend running.
+    res = run(sandbox, "start", "--skip-sync", "--no-docker",
+              DATABASE_URL="postgresql://lcc:lcc@localhost:5432/lcc", MIGRATE_RC="1")
+    assert res.returncode != 0
+    assert "migrations failed" in res.stderr
+    assert not (sandbox["run_dir"] / "backend.pid").exists()
+    assert not any("uvicorn" in c for c in _uv_calls(sandbox))
+
+
+def test_no_migrations_without_database_url_ac8(sandbox: dict) -> None:
+    # spec 004 AC-8: SQLite mode never runs the migrator.
+    res = run(sandbox, "start", "--skip-sync", "--no-docker")
+    try:
+        assert res.returncode == 0, res.stderr
+        assert not any("migration.run" in c for c in _uv_calls(sandbox))
+    finally:
+        run(sandbox, "stop", "--no-docker")
+
+
+
+def test_start_when_already_running_is_a_noop(sandbox: dict) -> None:
+    # A second `start` while our backend holds the port reports "Already
+    # running" (exit 0) instead of failing the busy-port check.
+    assert run(sandbox, "start", "--skip-sync", "--no-docker").returncode == 0
+    port = int(sandbox["env"]["PORT"])
+    with socket.socket() as listener:  # stands in for uvicorn on the port
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", port))
+        listener.listen()
+        try:
+            again = run(sandbox, "start", "--skip-sync", "--no-docker")
+            assert again.returncode == 0, again.stderr
+            assert "Already running" in again.stderr
+        finally:
+            run(sandbox, "stop", "--no-docker")

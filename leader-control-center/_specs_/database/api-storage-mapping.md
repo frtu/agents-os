@@ -7,6 +7,12 @@ realization ([`backend/storage.md`](../../backend/storage.md),
 Apache Ossie model [`ossie/leader-control-center.ossie.yaml`](./ossie/leader-control-center.ossie.yaml)
 (vendor extension `LEADER_CONTROL_CENTER` → `mvp`, `api`).
 
+> **spec 004-postgres-storage:** the same aggregate model now also runs on
+> PostgreSQL (`backend/app/infra/pg.py`, `aggregates(collection, id, ord, data
+> JSONB)` in the dedicated `lcc` schema, migrations in `backend/migration/`).
+> Selected per process by `DATABASE_URL`; the SQLite mapping below applies
+> unchanged to either backend.
+
 Physical MVP: one table `aggregates(collection, id, ord, data JSON)`, full-snapshot
 rewrite on every bus event. "Path" is the JSON path inside `data`.
 

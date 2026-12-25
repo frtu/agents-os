@@ -35,9 +35,9 @@ LOG_FILE="$RUN_DIR/backend.log"
 DOCKER_MARK="$RUN_DIR/docker.started"
 STOP_TIMEOUT="${STOP_TIMEOUT:-10}"
 
-# Everything below (uv sync, uvicorn) needs the backend folder — the old
-# script did `cd "$SCRIPT_DIR"` before running uv; keep that, however the
-# script was invoked.
+# Everything below (uv sync, uvicorn, migrations) needs the backend folder —
+# the old script did `cd "$SCRIPT_DIR"` before running uv; keep that, however
+# the script was invoked.
 cd "$SCRIPT_DIR"
 
 lcc_load_env
@@ -103,7 +103,8 @@ Options:
 Environment variables (or backend/.env):
     PORT, HOST, DOCKER_COMPOSE (docker compose file/folder), DOCKER_PORTS
     (host ports to check), DOCKER_READY_CMD (run once healthy), DOCKER_UI_PORT
-    (stack web UI, printed after start), STOP_TIMEOUT, CORS_ORIGINS,
+    (stack web UI, printed after start), STOP_TIMEOUT, DATABASE_URL (PostgreSQL
+    store, spec 004 — pending migrations are applied on start), CORS_ORIGINS,
     SQLITE_PATH, SIMULATION_TICK_SECONDS, SCHEDULER_TICK_SECONDS
     (see .env.example)
 
@@ -271,6 +272,17 @@ docker_ps() {
     fi
 }
 
+# ---- migrations (spec 004 FR-3) -------------------------------------------- #
+
+# When DATABASE_URL is set, apply pending Postgres migrations before the app
+# starts — fail fast with the runner's error instead of a half-booted API.
+run_migrations() {
+    [[ -n "${DATABASE_URL:-}" ]] || return 0
+    log "DATABASE_URL set — applying pending PostgreSQL migrations (migration/run.py)"
+    uv run python -m migration.run \
+        || { log "ERROR: PostgreSQL migrations failed — not starting the backend."; exit 1; }
+}
+
 # ---- commands --------------------------------------------------------------- #
 
 # spec 003 FR-7: binding beyond loopback must be visible.
@@ -321,6 +333,7 @@ do_start() {
     fi
 
     docker_up
+    run_migrations
 
     warn_if_exposed
     log "Starting backend on http://localhost:$PORT (API docs: http://localhost:$PORT/api)..."
@@ -402,7 +415,9 @@ cleanup() {
 
 case "$COMMAND" in
     start|fg)
-        lcc_check_port "$PORT" "Backend"
+        # Our own running backend holds the port: let do_start report it as
+        # "Already running" instead of failing the busy-port check.
+        running_pid >/dev/null || lcc_check_port "$PORT" "Backend"
         do_start
         ;;
     stop) do_stop ;;

@@ -87,6 +87,10 @@ class Database:
         with self._lock:
             self._conn.close()
 
+    def describe(self) -> str:
+        """Label for the readiness probe."""
+        return f"sqlite {self.path}"
+
     def ping(self) -> None:
         """Trivial query for the readiness probe; raises on failure (spec 003 FR-3)."""
         with self._lock:

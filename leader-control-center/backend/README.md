@@ -23,7 +23,33 @@ technology and its deltas from the canonical Postgres data model are defined in
 - [`temporalio`](https://github.com/temporalio/sdk-python) Python SDK for the Temporal adapter (see [`dependencies.md`](dependencies.md))
 - **SQLite** file at `../data/leader-control-center.db` (see [`storage.md`](storage.md)):
   aggregates persist as JSON documents, written through on the event bus; state
-  survives restarts and seeds only on first run
+  survives restarts and seeds only on first run. Set `DATABASE_URL` to use
+  **PostgreSQL** instead — see [PostgreSQL store (spec 004)](#postgresql-store-spec-004).
+
+## PostgreSQL store (spec 004)
+
+When `DATABASE_URL` is set (e.g. `postgresql://lcc:lcc@localhost:5432/lcc`), the
+backend persists to Postgres with a dedicated role, database, and schema (`lcc`),
+isolated from Temporal's own persistence. One-time setup (idempotent; needs the
+`temporal-postgresql` container running — from the workspace stack
+`../../docker/temporal` or the in-repo `../_infra_/docker-temporal`):
+
+```bash
+backend/migration/000_bootstrap.sh                 # create role lcc + db lcc
+cd backend && DATABASE_URL=postgresql://lcc:lcc@localhost:5432/lcc \
+  uv run python -m migration.run                   # apply V*__*.sql migrations
+```
+
+Migrations are numbered `V*__*.sql` files in [`migration/`](migration) — add one
+to change the schema; the runner applies pending ones in version order (`V2`
+before `V10`), each in its own transaction, tracked in `lcc.schema_migrations`.
+It stops at the first failing script (earlier ones stay applied, later ones are
+not attempted) and changes the role's `search_path` for the `lcc` database
+only. `./start.sh` runs it before the backend whenever `DATABASE_URL` is set and
+refuses to start the backend if it fails. Connecting to an unmigrated database
+fails with an error naming the command above. Live tests:
+`LCC_PG_TEST=1 uv run --extra dev pytest tests/test_pg_storage.py`. The runtime model is unchanged:
+the same `aggregates(collection, id, ord, data jsonb)` rows SQLite writes.
 
 ## Dependencies
 
@@ -81,7 +107,8 @@ that `../start.sh` composes on:
 ```
 
 It loads `backend/.env` (creating it from `.env.example` on first run), refuses
-busy ports (backend and `DOCKER_PORTS`), and reuses a docker stack that is
+busy ports (backend and `DOCKER_PORTS`), applies pending PostgreSQL migrations
+when `DATABASE_URL` is set (fail-fast), and reuses a docker stack that is
 already healthy, in which case it leaves it running on exit. Ctrl+C otherwise
 stops the backend and the containers it started; a background `start` leaves
 a `.run/docker.started` marker so a later `stop` tears down the stack it
@@ -263,6 +290,7 @@ Precedence in `start.sh`: CLI flags > shell environment > `backend/.env` > defau
 | `FRONTEND_PORT` | `5173` | vite dev server port (`start.sh -f`) |
 | `WITH_TEMPORAL` | `0` | `1` makes `start.sh` start and stop Temporal (see [Dependencies](#dependencies)) |
 | `SQLITE_PATH` | `../data/leader-control-center.db` | SQLite file path (project-root `data/`); dir is created on startup |
+| `DATABASE_URL` | *(unset)* | Postgres DSN (spec 004); when set it replaces SQLite as the store (e.g. `postgresql://lcc:lcc@localhost:5432/lcc`) — see [Postgres](#postgresql-store-spec-004) |
 | `DOCKER_COMPOSE` | `../_infra_/docker-temporal/docker-compose.yml` | docker compose file or folder (relative → from `backend/`) that `start.sh` starts/stops with the app |
 | `DOCKER_PORTS` | *(empty)* | host ports the docker stack publishes (space/comma-separated), checked for conflicts before `up` |
 | `DOCKER_READY_CMD` | *(empty)* | command run from `backend/` once the docker stack is healthy; failures only warn |

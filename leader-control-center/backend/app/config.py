@@ -20,6 +20,9 @@ class Settings:
             "SQLITE_PATH", "../data/leader-control-center.db"
         )
     )
+    # spec 004 FR-1: when set, the backend persists to PostgreSQL instead of
+    # SQLite (dsn, e.g. postgresql://lcc:lcc@localhost:5432/lcc).
+    database_url: str = field(default_factory=lambda: os.getenv("DATABASE_URL", ""))
     simulation_tick_seconds: float = field(
         default_factory=lambda: float(os.getenv("SIMULATION_TICK_SECONDS", "2.5"))
     )

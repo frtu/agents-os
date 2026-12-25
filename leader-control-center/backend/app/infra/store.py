@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Callable
 
 if TYPE_CHECKING:
     from app.infra.db import Database
+    from app.infra.pg import PgDatabase
 
 from app.domain.enums import NotificationStatus, PlanningStatus
 from app.domain.events import MessageType, RealtimeMessage
@@ -111,7 +112,9 @@ class Store:
         self.notifications: list[Notification] = []
         self.bus = EventBus()
         self.seeded = False
-        self.db: "Database | None" = None  # set by build_control_center
+        # spec 004 FR-5: SQLite Database or Postgres PgDatabase — both expose
+        # the same seam; set by build_control_center.
+        self.db: "Database | PgDatabase | None" = None
 
     # -- projections helpers used across layers ---------------------------
     def add_timeline(
