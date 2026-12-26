@@ -265,6 +265,7 @@ The API exposes **business commands**, not CRUD. All paths are prefixed with
 | Jira extension ([spec 005](../_specs_/features/005-jira-links/spec.md)) | `GET /jira/status` · `GET /jira-links?key=` | only with `app.extensions.jira.main:app` (see [Jira extension](#jira-extension-spec-005)): config summary (no secrets); items linked to a key |
 | | `PUT/DELETE /jira-links/{collection}/{itemId}` | attach / detach a Jira key (initiatives, epics, stories, tasks) |
 | | `POST /jira/pull` · `POST /jira/push/{collection}/{itemId}` · `POST /jira/sync` | import from Jira, push one item, two-way sync; `dryRun`, `prefer=local\|remote`, `pushNew` |
+| Obsidian extension ([spec 009](../_specs_/features/009-obsidian-workspaces/spec.md)) | `GET /obsidian/status` · `GET /obsidian/{collection}[/{id}]` · `POST /obsidian/epics` · `/obsidian/tasks` · `PATCH/DELETE …/{id}` | only with `app.extensions.obsidian.main:app` (see [Obsidian extension](#obsidian-extension-spec-009)); planning routes work on notes |
 | Notifications | `GET /notifications` | open notifications |
 | | `POST /notifications/{id}/open` · `/ack` · `/close` | lifecycle: UNREAD→READ→ACKED→CLOSED |
 | Realtime | `WS /stream` | broadcast bus (client invalidates queries on messages) |
@@ -285,6 +286,32 @@ uv run uvicorn app.extensions.jira.main:app --host 127.0.0.1 --port 8010
 `JIRA_*` rows in [Configuration](#configuration). Contract:
 [`rest-api.md` → Jira links & sync](../_specs_/api/rest-api.md#jira-links--sync-spec-005).
 Try a sync with `{"dryRun": true}` first.
+
+## Obsidian extension (spec 009)
+
+`app/extensions/obsidian/` serves the planning API from Obsidian workspaces
+instead of the store. It delegates to the `project-management` skill
+(`../../skills/project-management`), which owns the note format:
+
+```bash
+OBSIDIAN_WORKSPACES_PATH=~/Workspaces OBSIDIAN_WORKSPACE_DEFAULT=garden \
+  uv run uvicorn app.extensions.obsidian.main:app --host 127.0.0.1 --port 8010
+```
+
+- **Workspace:** `?workspace=<name>` on any call, else `OBSIDIAN_WORKSPACE_DEFAULT`. In
+  Python: `ObsidianPlanning(config, workspace="garden")`, or `workspace=` per call.
+- **Available:** create, retrieve, modify (description, priority, assignee, ETA) and
+  soft-delete Initiatives, Epics, Stories and Tasks; mark a Task ready. The id
+  is the note's name. The skill also adds its dashboard files on the first create.
+- **Soft delete:** the note gets `Deleted: true` and stays in the vault; remove the
+  property to restore it. Children are not deleted.
+- **Not available (`501`):** what the skill does not have: rename, reorder, draft,
+  start, acceptance criteria, and values it cannot record on create
+  (description, assignee, ETA, acceptance criteria, a priority other than medium).
+- **Unchanged:** executions, catalog and Schedules still use the core store.
+  Run either this extension or the Jira one, not both.
+
+Contract: [`rest-api.md` → Obsidian workspaces](../_specs_/api/rest-api.md#obsidian-workspaces-spec-009).
 
 ## Conventions
 
@@ -336,5 +363,10 @@ Precedence in `start.sh`: CLI flags > shell environment > `backend/.env` > defau
 | `JIRA_EPIC_ISSUE_TYPE` · `JIRA_STORY_ISSUE_TYPE` | `Epic` · `Story` | issue types for Initiatives / Stories |
 | `JIRA_EPIC_LINK_FIELD` · `JIRA_EPIC_NAME_FIELD` | *(unset)* | server only: Epic Link / Epic Name custom field ids (e.g. `customfield_10014`) when the instance uses them |
 | `JIRA_TIMEOUT_SECONDS` | `15` | per-request timeout to Jira |
+| `OBSIDIAN_WORKSPACES_PATH` | *(unset)* | Obsidian extension only. Absolute base path, one folder per workspace; unset → planning calls are refused; invalid → startup fails ([spec 009](../_specs_/features/009-obsidian-workspaces/spec.md)) |
+| `OBSIDIAN_WORKSPACE_DEFAULT` | *(unset)* | workspace used when a call names none |
+| `OBSIDIAN_NOTES_DIR` | `vault/wiki/projects` | notes folder inside a workspace |
+| `OBSIDIAN_SKILL_PATH` | `../../skills/project-management` | the `project-management` skill (default resolved from the code, not the working directory) |
+| `OBSIDIAN_TIMEOUT_SECONDS` | `15` | per-run timeout of the skill |
 | `CONSOLE_API_BASE` | `http://127.0.0.1:$PORT` | base URL the console reads `/api/v1` from |
 | `CORS_ORIGINS` | `http://localhost:$FRONTEND_PORT,http://127.0.0.1:$FRONTEND_PORT` | allowed origins; `start.sh` derives it from `FRONTEND_PORT` when unset |

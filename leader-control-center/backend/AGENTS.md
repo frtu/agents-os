@@ -34,6 +34,7 @@ uv sync --extra dev && uv run pytest             # tests
 ../start.sh                                      # whole stack (+ frontend)
 ../postgresql_bootstrap.sh                       # switch to PostgreSQL (.env + role/db + migrations)
 uv run uvicorn app.extensions.jira.main:app --port 8010  # core + Jira extension (spec 005)
+uv run uvicorn app.extensions.obsidian.main:app --port 8010  # core + Obsidian extension (spec 009)
 ```
 
 Local config: copy `.env.example` to `.env` (gitignored), read by `./start.sh` and `../start.sh`.
@@ -82,7 +83,9 @@ Optional features live in `app/extensions/<name>/` and never modify the core:
 subclass (`ControlCenter`, wire models, bodies), wrap the app from
 `app.main.create_app()` in an `install(app)`, keep data in the extension's own
 table, and ship an entry point `app.extensions.<name>.main:app`. The core never
-imports an extension. Example: `extensions/jira` (spec 005).
+imports an extension. Examples: `extensions/jira` (spec 005)
+and `extensions/obsidian` (spec 009: delegates to the `project-management` skill; never
+add note logic there, a missing skill operation is `NotAvailableError`).
 
 ## Conventions
 

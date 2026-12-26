@@ -50,6 +50,10 @@ available even when the workflow engine is degraded (Availability NFR).
   (`JIRA_EMAIL` + `JIRA_API_TOKEN` on cloud, a personal access token in
   `JIRA_API_TOKEN` on server). Tokens live in the environment only and are never
   logged or returned. An invalid base URL stops startup.
+- **Obsidian (amended 2026-12-27, [spec 009](../features/009-obsidian-workspaces/spec.md)).**
+  `OBSIDIAN_WORKSPACES_PATH` (absolute base path) turns the extension on;
+  `OBSIDIAN_WORKSPACE_DEFAULT` sets the default workspace. The host needs `bash`,
+  `python3` and the `project-management` skill. An invalid setting stops startup.
 
 ---
 

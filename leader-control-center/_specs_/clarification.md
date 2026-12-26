@@ -26,3 +26,4 @@ owns it).
 | # | Spec | Question | Status |
 | - | ---- | -------- | ------ |
 | OQ-4 | [005-jira-links](./features/005-jira-links/spec.md) Q-4 | Who may attach keys and run Jira sync once auth exists? | Open |
+| OQ-5 | [009-obsidian-workspaces](./features/009-obsidian-workspaces/spec.md) | Should the `project-management` skill gain modify and soft delete? | Resolved 2026-12-27: yes, `--set` and `--delete` (`Deleted: true`) |

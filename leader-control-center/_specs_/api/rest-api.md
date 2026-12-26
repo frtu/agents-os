@@ -255,6 +255,34 @@ Jira at all is `502` (P9).
 
 ---
 
+## Obsidian workspaces (spec 009)
+
+Amended 2026-12-27 by [009-obsidian-workspaces](../features/009-obsidian-workspaces/spec.md).
+Served only by the **Obsidian extension** app (`app.extensions.obsidian.main:app`).
+There, the planning routes above keep their paths, bodies and responses, but work
+on notes through the `project-management` skill. Every call takes an optional
+`?workspace=<name>`; the default is `OBSIDIAN_WORKSPACE_DEFAULT`.
+
+```
+GET    /obsidian/status                    enabled, missing settings, default workspace, workspaces, operations
+GET    /obsidian/{collection}?parentId=    initiatives | epics | stories | tasks, optionally of one parent
+GET    /obsidian/{collection}/{id}         one item; the id is the note's name
+POST   /obsidian/epics                     { initiativeId, title } -> Epic
+POST   /obsidian/tasks                     { storyId, name } -> Task
+PATCH  /obsidian/epics/{id} · /obsidian/tasks/{id}   { description?, priority?, assignee?, eta? } omitted = unchanged, null = cleared
+DELETE /obsidian/epics/{id} · /obsidian/tasks/{id}   soft delete (204): the note gets `Deleted: true`
+```
+
+A soft-deleted item is `404` and absent from every list; its children are kept.
+
+`501` (title `Not Available`) answers what the skill does not have: rename,
+reorder, draft, start, and a create or update carrying a value the skill cannot
+record (the `detail` names the fields). Other errors:
+`404` unknown workspace, item or parent · `409` name already used · `422` missing
+setting or refused by the skill · `502` the skill could not run.
+
+---
+
 ## Catalog
 
 ```
@@ -310,6 +338,7 @@ Problem+JSON style: `{ type, title, status, detail, instance }`.
 ### Status codes
 `200` ok · `201` created · `202` accepted (async execution) · `400` validation ·
 `401/403` auth · `404` not found · `409` conflict · `422` invariant violation ·
+`501` not available (Obsidian extension) · `502` upstream failure (extensions) ·
 `503` not ready (readiness probe; engine unavailable).
 
 ### Operational probes

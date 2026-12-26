@@ -128,6 +128,12 @@ Initiative, a Jira Epic to an Epic, a sub-task to a Task, any other issue to a S
 Imported items use the Jira key as id, with `source` set to `jira`
 ([spec 007](../features/007-planning-source-fields/spec.md)).
 
+### Obsidian Workspace (amended 2026-12-27, spec 009)
+With the Obsidian extension, planning items are notes: a workspace is a Portfolio,
+a note of kind `project` an Initiative, `epic` an Epic, `story` or `bug` a Story,
+`task` a Task. The id is the note's name and `source` is `obsidian`
+([spec 009](../features/009-obsidian-workspaces/spec.md)).
+
 ### Dependency
 A prerequisite relationship between Tasks. Informational in MVP; enables
 Dependency Scheduling later.
