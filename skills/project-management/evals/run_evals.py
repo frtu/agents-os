@@ -54,10 +54,11 @@ def main():
     statuses = [r["status"] for r in report["results"]]
     page_text = files.get("wiki/projects/Plan a Garden.md", "")
     base_text = files.get("wiki/projects/project management.base", "")
+    embed_text = files.get("wiki/projects/project management embed.base", "")
     check("E1 a-create-project-pages-and-dashboard",
           code == 0 and statuses.count("written") == 2 and "base-written" in statuses
           and "Kind: project" in page_text and "Kind.contains" in base_text
-          and "Project == this.file" in base_text,
+          and "Project == this.file" in embed_text,
           f"statuses={statuses}")
 
     tmp = tempfile.TemporaryDirectory()
@@ -111,6 +112,27 @@ def main():
               code6 == 1 and report6["results"][0]["status"] == "error"
               and "wiki/projects/Stray Task.md" not in files6,
               report6["results"][0].get("detail", ""))
+    finally:
+        tmp.cleanup()
+
+    # E7 g-portfolio-and-product-trackers — sections added once, page text kept
+    tmp = tempfile.TemporaryDirectory()
+    try:
+        vault = Path(tmp.name) / "vault"
+        (vault / "wiki" / "projects").mkdir(parents=True)
+        readme, product = vault / "README.md", vault / "wiki" / "Seeds.md"
+        readme.write_text("# Garden\n\n## Projects\n\n| a |\n", encoding="utf-8")
+        product.write_text("# Seeds\n", encoding="utf-8")
+        args = ("--portfolio", "README.md", "--product", "wiki/Seeds.md")
+        first = [r["status"] for r in run(*args, vault=vault)[1]["results"]]
+        once = readme.read_text(encoding="utf-8")
+        second = [r["status"] for r in run(*args, vault=vault)[1]["results"]]
+        check("E7 g-portfolio-and-product-trackers",
+              first.count("tracker-written") == 2 and second.count("tracker-ok") == 2
+              and readme.read_text(encoding="utf-8") == once
+              and once.endswith("## Projects\n\n| a |\n") and "#Portfolio Projects]]" in once
+              and "#Embedded Projects]]" in product.read_text(encoding="utf-8"),
+              f"first={first} second={second}")
     finally:
         tmp.cleanup()
 

@@ -36,7 +36,7 @@ Same properties as [`project-page.md`](./project-page.md), which owns them, with
 
 ## Stories
 
-![[{base-name}.base#{embed-view}]]
+![[{base-name} embed.base#Embedded Stories]]
 
 ## Updates
 

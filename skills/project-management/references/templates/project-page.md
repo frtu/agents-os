@@ -2,7 +2,7 @@
 
 *Use for: one Obsidian note per project (an **Initiative**: a business
 outcome), listed as a row in the PM dashboard base. Pairs with
-`project-base.md` (the dashboard) and `epic-page.md` (its children). Terms:
+`project-base.md` (the dashboard), `embed-base.md` (the embedded views) and `epic-page.md` (its children). Terms:
 [`../dictionary.md`](../dictionary.md).*
 
 This file owns the frontmatter of **every** kind; the epic, story and task
@@ -61,9 +61,13 @@ Reader must learn the outcome, not the activity.]
 - Owner: [accountable person or team]
 - Team: [contributors and their role]
 
-## Epics & Stories
+## Epics
 
-![[{base-name}.base#{embed-view}]]
+![[{base-name} embed.base#Embedded Epics]]
+
+## Stories
+
+![[{base-name} embed.base#Embedded Stories]]
 
 ## Updates
 
@@ -88,5 +92,5 @@ Reader must learn the outcome, not the activity.]
 ## One-minute self-review
 
 - [ ] Frontmatter renders with all schema properties present (empty is fine, absent is not)
-- [ ] The embed line is intact and points at the dashboard base
+- [ ] The embed lines are intact and point at the embed base
 - [ ] Goal states an outcome, not a plan to have a plan

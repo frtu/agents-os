@@ -20,7 +20,7 @@ Portfolio (a workspace)
 
 | Term | Also called | Meaning | In the vault | Parent | Template |
 | --- | --- | --- | --- | --- | --- |
-| **Portfolio** | Workspace | Top-level boundary that owns initiatives | The workspace folder holding the vault. No page, no `Kind` | none | none |
+| **Portfolio** | Workspace | Top-level boundary that owns initiatives | The workspace folder holding the vault. Its page is the workspace `README.md`; no `Kind` | none | `portfolio-page.md` (tracker section) |
 | **Initiative** | Project | A business outcome. The object leaders follow; groups epics, decisions and history | `Kind: project` | Portfolio (implied by the folder) | `project-page.md` |
 | **Epic** | | Planning container for stories serving one initiative; about one month | `Kind: epic` | Initiative | `epic-page.md` |
 | **Story** | Deliverable | A business deliverable, with acceptance criteria | `Kind: story` | Epic, or Initiative when there is no epic | `story-page.md` |
@@ -42,7 +42,7 @@ The script accepts `--kind initiative` and writes `Kind: project`.
 | **External link** | The matching item in an external tracker | `Ref link` |
 | **Acceptance criteria** | Conditions that define completion | Section of a story, bug or task |
 | **Dependency** | Something that must come first. Informational | `Dependencies` section |
-| **Product line** | Product the item belongs to; it outlives any initiative | `Product`, and the tag `project/active/{product-name}` |
+| **Product line** | Product the item belongs to; it outlives any initiative | `Product` (links to the product page), and the tag `project/active/{product-name}`. Template: `product-page.md` (tracker section) |
 
 An external tracker maps the same way: its project is an Initiative, its epic
 an Epic, its sub-task a Task, and any other issue a Story (or a Bug).

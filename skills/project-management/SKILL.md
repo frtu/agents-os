@@ -4,14 +4,15 @@ description: >
   Create Obsidian pages for projects (initiatives), epics, stories, bugs and
   tasks, and the one-big-base dashboard that gathers them into a single Bases
   file. Use when the user says "create a project page", "new initiative",
-  "add an epic / story / bug / task", "new project in Obsidian", "gather all my projects into a
+  "add an epic / story / bug / task", "portfolio page", "embed the trackers in
+  the README or a product page", "new project in Obsidian", "gather all my projects into a
   base", "project dashboard", "obsidian base for projects", or wants a
   project-management scaffold inside an Obsidian vault. Differs from
   /second-brain-ingest (turns existing sources into wiki pages; this skill
   scaffolds a running PM system) and /bootstrap-python (creates a code
   project, not a PM system).
 allowed-tools: Bash Read Glob Grep Write Edit Skill
-version: 0.2.0
+version: 0.3.0
 ---
 
 # Project Management — Obsidian project pages + one-big-base dashboard
@@ -36,7 +37,10 @@ ecosystem via an embedded view.
 | `references/templates/epic-page.md` | Before creating an epic |
 | `references/templates/story-page.md` | Before creating a story or a bug |
 | `references/templates/task-page.md` | Before creating a task |
-| `references/templates/project-base.md` | Always before creating or updating the `.base` file |
+| `references/templates/project-base.md` | Before creating or changing the dashboard `.base` |
+| `references/templates/embed-base.md` | Before embedding a view in a page, or adding or changing a filter |
+| `references/templates/portfolio-page.md` | Before adding the trackers to a workspace README |
+| `references/templates/product-page.md` | Before adding the trackers to a product page |
 | `references/schema.md` | When the user asks for different/extra properties or statuses |
 | `references/usage.md` | Before the first script run in a session: options, statuses, exit codes |
 | `references/cases/README.md` | Only when adapting the scaffold to an unfamiliar vault layout |
@@ -48,6 +52,8 @@ ecosystem via an embedded view.
    - **Kind and parent** — `project` by default (`initiative` is the same).
      An epic, story, bug or task needs an existing parent; see
      `references/dictionary.md` for which.
+   - **Tracker pages** — a workspace `README.md` (`--portfolio`) or a product
+     page (`--product`), when the user wants trackers embedded there.
    - **Vault root** — the folder containing `.obsidian/`; default `.`.
    - **Notes folder** — where project notes live; default
      `vault/wiki/projects/` when it exists, else `projects/`.
@@ -55,12 +61,12 @@ ecosystem via an embedded view.
      deviations are a case for `references/schema.md`.
 
 2. **Scaffold.** Run the orchestrator, which renders the page(s),
-   the `.base` dashboard file (if absent), and reports the vault state:
+   the dashboard and embed `.base` files (if absent), adds the tracker sections, and reports the vault state:
 
    ```bash
    <skills-dir>/project-management/scripts/project-management.sh \
        "<Name A>" ["<Name B>" ...] [--kind <kind>] [--parent "<Note>"] [--vault <dir>] [--notes-dir <dir>] \
-       [--dry-run] [--json]
+       [--portfolio <README>] [--product <page>] [--dry-run] [--json]
    ```
 
    Use `--json` and branch on each item's `status`:
@@ -69,7 +75,9 @@ ecosystem via an embedded view.
    | --- | --- |
    | `written` | Report the path and the properties set |
    | `skipped-exists` | Page already exists. Re-run with `--force` only on the user's request |
-   | `base-written` / `base-exists` | Dashboard file created / already present; report its path |
+   | `base-written` / `base-exists` | Dashboard or embed file created / already present; report its path |
+   | `tracker-written` / `tracker-updated` / `tracker-ok` | Section added / refreshed / already current; report the page |
+   | `tracker-skipped` | The page has its own section with that heading, or broken markers. Tell the user; don't edit it |
    | `error` | Show `detail`; don't guess a fix |
 
 3. **Verify the wiring.** Open the base in Obsidian (or ask the user to): the
@@ -87,8 +95,9 @@ ecosystem via an embedded view.
   YAML when the script can render it; edit
   `references/templates/*.md` to change the format, not the scripts.
 - **Never overwrite silently.** `--force` only on the user's request.
-- **One base, many views.** Aggregate by filtering on the `Kind` property
-  across the whole vault; never scaffold per-folder bases.
+- **Two bases, many views.** One dashboard, one base for embeds. Aggregate by filtering on the `Kind` property
+  across the whole vault; never scaffold per-folder bases. The portfolio views
+  are the one exception to property filtering: a portfolio is a folder.
 - **Schema is frontmatter-first.** Property types live in the project
   template's frontmatter; a property created from inside a base is a formula
   only.
@@ -97,5 +106,7 @@ ecosystem via an embedded view.
 
 ## Chaining
 
+- `/second-brain`: creates the workspace `README.md` that becomes the Portfolio
+  page. Its refresh leaves the tracker section alone.
 - `/second-brain-ingest`: ingest meeting/project sources into the wiki.
 - `/change-management-1-stage`: stage the new pages when the user asks.

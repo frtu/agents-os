@@ -12,6 +12,7 @@ scripts/project-management.sh "Plan a Garden" --dry-run       # paths + statuses
 scripts/project-management.sh "Raised Beds" --kind epic --parent "Plan a Garden"
 scripts/project-management.sh "Build the First Bed" --kind story --parent "Raised Beds"
 scripts/project-management.sh "Buy Planks" --kind task --parent "Build the First Bed"
+scripts/project-management.sh --portfolio README.md --product "wiki/Seeds.md"   # trackers only
 scripts/project-management.sh --test                          # unit tests (offline)
 python3 evals/run_evals.py                                    # evals (offline)
 ```
@@ -22,12 +23,14 @@ Requires `python3` (stdlib only). No venv, no third-party packages.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `names...` | required | One page per name |
+| `names...` | none | One page per name. Required unless `--portfolio` or `--product` is given |
+| `--portfolio README` | none | Add or refresh the portfolio tracker in a workspace README (vault-relative, repeatable) |
+| `--product PAGE` | none | Add or refresh the product tracker in a product page (vault-relative, repeatable) |
 | `--kind KIND` | `project` | `project` (or `initiative`), `epic`, `story`, `bug`, `task` |
 | `--parent NAME` | none | Parent note, looked up by name in the whole vault. Required for every kind except `project`; `Project` is filled from it |
 | `--vault DIR` | `.` | Vault root (the folder holding `.obsidian/`) |
 | `--notes-dir DIR` | `vault/wiki/projects` if it exists, else `projects` | Where pages and the base file are written (vault-relative) |
-| `--base-name NAME` | `project management` | Dashboard file name (`{name}.base`) |
+| `--base-name NAME` | `project management` | Dashboard file name (`{name}.base`); the embed base is `{name} embed.base` |
 | `-n/--dry-run` | off | Report statuses and paths, write nothing |
 | `-f/--force` | off | Rewrite existing pages/base |
 | `--json` | off | JSON report on stdout |
@@ -45,6 +48,7 @@ Requires `python3` (stdlib only). No venv, no third-party packages.
 ```
 
 Status vocabulary: `written`, `skipped-exists`, `base-written`, `base-exists`,
+`tracker-written`, `tracker-updated`, `tracker-ok`, `tracker-skipped`, `tracker-dry-run`,
 `dry-run`, `base-dry-run`, `ok` (vault-scan), `error` (with `detail`).
 A missing parent, or one of the wrong kind, gives `error` and writes nothing.
 Exit codes: `0` all fine, `1` some item failed, `2` bad arguments.
@@ -58,5 +62,10 @@ Frontmatter properties: `Category`, `Kind`, `Tags`, `Product`, `Domain`,
 read these. Changing the schema is a compute change: edit `pm_lib.SCHEMA`
 and the templates together, run tests.
 
-Base filter rules the validator enforces: a `Kind` filter (property presence,
-not folders), no folder scoping, and the `Project Embed` view filtering on `this.file`.
+Filter rules the validators enforce. Dashboard: a `Kind` filter (property
+presence), no folder scoping, nothing depending on `this.file`. Embed base: a
+`Kind` filter, and every view depending on `this.file`.
+
+Pages written before the embed base existed point at `{name}.base#Project Embed`.
+That view is no longer in the template: keep it in an existing dashboard, or
+re-point those pages.

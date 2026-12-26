@@ -42,7 +42,7 @@ a story.
 
 ## Tasks
 
-![[{base-name}.base#{embed-view}]]
+![[{base-name} embed.base#Embedded Tasks]]
 
 ## Dependencies
 

@@ -1,7 +1,8 @@
 # Template: Project Base (the one-big-base dashboard)
 
 *Use for: the single `.base` file that gathers all work items from across the
-vault into one dashboard. Pairs with the page templates (the rows it lists).*
+vault into one dashboard. Pairs with `embed-base.md` (the views embedded in
+pages) and the page templates (the rows it lists).*
 
 Script-rendered as is, no placeholders. The file name comes from `--base-name`.
 
@@ -9,13 +10,6 @@ Script-rendered as is, no placeholders. The file name comes from `--base-name`.
 filters:
   and:
     - "!Kind.isEmpty()"
-    - or:
-        - Kind.contains("project")
-        - Kind.contains("epic")
-        - Kind.contains("story")
-        - Kind.contains("bug")
-        - Kind.contains("task")
-        - Kind.contains("idea")
 properties:
   note.Due-date:
     displayName: Due
@@ -26,15 +20,19 @@ views:
       and:
         - Kind.contains("project")
         - '!Status.contains("completed")'
+    groupBy:
+      property: Product
+      direction: ASC
     order:
       - file.name
       - Status
       - Priority
       - Due-date
-      - Product
       - Owner
       - Description
     sort:
+      - property: Due-date
+        direction: ASC
       - property: file.name
         direction: ASC
   - type: table
@@ -54,6 +52,8 @@ views:
       - Owner
       - Description
     sort:
+      - property: Due-date
+        direction: ASC
       - property: file.name
         direction: ASC
   - type: table
@@ -76,6 +76,8 @@ views:
       - Parent
       - Owner
     sort:
+      - property: Due-date
+        direction: ASC
       - property: file.name
         direction: ASC
   - type: table
@@ -95,6 +97,46 @@ views:
       - Parent
       - Owner
     sort:
+      - property: Due-date
+        direction: ASC
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Ideas
+    filters:
+      and:
+        - Kind.contains("idea")
+        - '!Status.contains("completed")'
+    order:
+      - file.name
+      - Product
+      - Description
+    sort:
+      - property: Due-date
+        direction: ASC
+      - property: file.name
+        direction: ASC
+  - type: table
+    name: Attention
+    filters:
+      and:
+        - '!Status.contains("completed")'
+        - or:
+            - Status.contains("blocked")
+            - and:
+                - '!note["Due-date"].isEmpty()'
+                - note["Due-date"] < today()
+    order:
+      - file.name
+      - Status
+      - Priority
+      - Due-date
+      - Kind
+      - Project
+      - Owner
+    sort:
+      - property: Due-date
+        direction: ASC
       - property: file.name
         direction: ASC
   - type: cards
@@ -111,6 +153,11 @@ views:
       - Status
       - Priority
       - Due-date
+    sort:
+      - property: Due-date
+        direction: ASC
+      - property: file.name
+        direction: ASC
   - type: table
     name: Archive
     filters:
@@ -121,20 +168,11 @@ views:
       - Kind
       - Parent
       - Description
-  - type: table
-    name: Project Embed
-    filters:
-      and:
-        - file.path != this.file.path
-        - or:
-            - Parent == this.file
-            - Project == this.file
-    order:
-      - file.name
-      - Kind
-      - Status
-      - Priority
-      - Due-date
+    sort:
+      - property: Due-date
+        direction: ASC
+      - property: file.name
+        direction: ASC
 ```
 
 ## Rules encoded here (do not restate in outputs)
@@ -142,6 +180,5 @@ views:
 - **No folder filter.** The base scopes the whole vault; membership is
   `Kind` presence, so scattered notes still gather in one view.
 - **Completed work** leaves the active views and shows in `Archive`.
-- **`Project Embed`** is the slice embedded in project, epic, story and bug
-  pages: every item whose `Parent` or `Project` is the current note. Pages link
-  to it by name, so rename it here and in `pm_lib.EMBED_VIEW` together.
+- **Nothing here depends on `this.file`.** Page-dependent views belong to
+  `embed-base.md`, whose filter table also explains the filters used here.

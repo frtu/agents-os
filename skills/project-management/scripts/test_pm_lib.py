@@ -5,6 +5,7 @@ Run: ./project-management.sh --test
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -47,7 +48,7 @@ class TestProjectPage(unittest.TestCase):
 
     def test_page_embed_points_at_base_view(self):
         text = lib.page("Plan a Garden", base_name="pm")
-        self.assertIn("![[pm.base#Project Embed]]", text)
+        self.assertIn("![[pm embed.base#Embedded Epics]]", text)
 
     def test_safe_name_strips_forbidden_chars(self):
         self.assertEqual(lib._safe_name('a/b:c*"d"?<e>|f#g'), "abcdefg")
@@ -64,7 +65,7 @@ class TestKinds(TempVaultTestCase):
             text = lib.page("Item", kind, "Up", "Top")
             self.assertEqual(lib.validate_page(text), [], kind)
             self.assertEqual(lib.property_of(text, "Kind"), kind)
-            for leftover in ("{Page Name}", "{base-name}", "{embed-view}", "bug-only", "```"):
+            for leftover in ("{Page Name}", "{base-name}", "bug-only", "```"):
                 self.assertNotIn(leftover, text, kind)
 
     def test_defect_section_is_for_bugs_only(self):
@@ -92,17 +93,61 @@ class TestBaseYaml(unittest.TestCase):
     def test_base_has_kind_filter_and_embed_view(self):
         text = lib.base_yaml()
         self.assertIn("Kind.contains", text)
-        self.assertIn("Project == this.file", text)
-        self.assertIn(f"name: {lib.EMBED_VIEW}", text)
         self.assertEqual(lib.validate_base(text), [])
 
     def test_validation_flags_folder_scoping(self):
         bad = lib.base_yaml().replace("Kind.contains", "x.contains")
-        bad = bad.replace("== this.file", "== nothing") + "\nfolders: [a]"
+        bad = bad + "\nfolders: [a]\nthis.file"
         problems = lib.validate_base(bad)
         self.assertTrue(any("no kind filter" in p for p in problems))
         self.assertTrue(any("folder scoping" in p for p in problems))
-        self.assertTrue(any("no embed view" in p for p in problems))
+        self.assertTrue(any("page-dependent" in p for p in problems))
+
+
+class TestEmbedBase(unittest.TestCase):
+    def test_embed_base_is_valid_and_flags_a_fixed_view(self):
+        text = lib.base_yaml("embed-base.md")
+        self.assertEqual(lib.validate_embed_base(text), [])
+        fixed = text + "\n  - type: table\n    name: Fixed\n"
+        self.assertIn("Fixed", lib.validate_embed_base(fixed)[0])
+
+    def test_every_embed_in_a_template_points_at_an_existing_view(self):
+        views = lib.view_names(lib.base_yaml("embed-base.md"))
+        used = set()
+        for name in {*lib.PAGE_TEMPLATES.values(), *(t for t, _ in lib.TRACKERS.values())}:
+            used |= set(re.findall(r"!\[\[\{base-name\} embed\.base#(.+?)\]\]", lib.load_template(name)))
+        self.assertEqual(sorted(used), sorted(views))
+
+
+class TestTracker(unittest.TestCase):
+    README = "# Garden\n\nIntro.\n\n## Scope\n\n- beds\n\n## Product area\n\n| a |\n"
+
+    def test_portfolio_goes_before_the_product_area_and_changes_nothing_else(self):
+        new = lib.add_tracker(self.README, "portfolio", "pm")
+        self.assertLess(new.index("## Scope"), new.index("## Portfolio tracker"))
+        self.assertLess(new.index(lib.TRACKER_END), new.index("## Product area"))
+        head, rest = new.split("## Portfolio tracker")
+        self.assertEqual(head + rest.split(lib.TRACKER_END + "\n\n")[1], self.README)
+
+    def test_rerun_changes_nothing_and_a_new_base_name_refreshes(self):
+        once = lib.add_tracker(self.README, "portfolio", "pm")
+        self.assertEqual(lib.add_tracker(once, "portfolio", "pm"), once)
+        renamed = lib.add_tracker(once, "portfolio", "plan")
+        self.assertIn("![[plan embed.base#Portfolio Projects]]", renamed)
+        self.assertNotIn("![[pm embed", renamed)
+
+    def test_hand_written_section_or_broken_marker_is_left_alone(self):
+        self.assertIsNone(lib.add_tracker("# G\n\n## Portfolio tracker\n\nmine\n", "portfolio"))
+        self.assertIsNone(lib.add_tracker(f"# G\n{lib.TRACKER_START}\n", "portfolio"))
+
+    def test_product_skips_headings_inside_code(self):
+        page = "# P\n\n```\n## not a heading\n```\n\n## Notes\n"
+        new = lib.add_tracker(page, "product")
+        self.assertGreater(new.index("## Product tracker"), new.index("## not a heading"))
+        self.assertLess(new.index("## Product tracker"), new.index("## Notes"))
+
+    def test_page_without_headings_gets_it_at_the_end(self):
+        self.assertTrue(lib.add_tracker("# P\n", "product").startswith("# P\n\n## Product tracker"))
 
 
 class TestScanAndValidate(TempVaultTestCase):

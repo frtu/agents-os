@@ -25,8 +25,9 @@ scripts/project-management.sh "Plan a Garden" --vault my-vault
 
 - `--notes-dir` falls back to `projects/` (the `vault/wiki/projects` default
   does not exist), so `my-vault/projects/` is created holding:
-  - `project management.base` — the dashboard (All Projects table, Project
-    Board cards, `Project Embed` per-project view)
+  - `project management.base` — the dashboard (one view per kind, Attention,
+    Project Board cards, Archive)
+  - `project management embed.base` — the views embedded in pages
   - `Plan a Garden.md` — schema frontmatter + project body skeleton
 - `vault-scan` reports `kind_notes: 1`.
 

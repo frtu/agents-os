@@ -65,7 +65,13 @@ ALLOWED_PARENTS = {
     "bug": ["epic", "project"],
     "task": ["story", "bug"],
 }
-EMBED_VIEW = "Project Embed"
+# Tracker -> (section template, headings it goes before; empty: the first one)
+TRACKERS = {
+    "portfolio": ("portfolio-page.md", ["Product area", "Projects", "Dependencies"]),
+    "product": ("product-page.md", []),
+}
+TRACKER_START = "<!-- project-management:tracker:start -->"
+TRACKER_END = "<!-- project-management:tracker:end -->"
 
 FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.S)
 KIND_LINE_RE = re.compile(r"^kind:\s*(.+)$", re.M | re.I)
@@ -134,9 +140,7 @@ def page(name: str, kind: str = "project", parent: str = "", project: str = "",
         body = re.sub(r"<!-- bug-only:(?:start|end) -->\n", "", body)
     else:
         body = re.sub(r"<!-- bug-only:start -->.*?<!-- bug-only:end -->\n", "", body, flags=re.S)
-    body = (body.replace("{Page Name}", name)
-            .replace("{base-name}", base_name)
-            .replace("{embed-view}", EMBED_VIEW))
+    body = body.replace("{Page Name}", name).replace("{base-name}", base_name)
     today = date.today().isoformat()
     schema = {**SCHEMA, "Kind": kind, "Parent": link(parent),
               "Project": link(name if kind == "project" else project),
@@ -144,12 +148,47 @@ def page(name: str, kind: str = "project", parent: str = "", project: str = "",
     return f"{frontmatter_block(schema)}\n\n{body}"
 
 
-def base_yaml() -> str:
-    """Return the dashboard .base YAML held by the base template."""
-    match = re.search(r"```yaml\n(.*?)```", load_template("project-base.md"), re.S)
+def base_yaml(template: str = "project-base.md") -> str:
+    """Return the .base YAML held by a base template (dashboard by default)."""
+    match = re.search(r"```yaml\n(.*?)```", load_template(template), re.S)
     if not match:
-        raise ValueError("no yaml block in project-base.md")
+        raise ValueError(f"no yaml block in {template}")
     return match.group(1).rstrip()
+
+
+def view_names(yaml_text: str) -> list[str]:
+    """List the view names of a .base file."""
+    return re.findall(r"^    name: (.+)$", yaml_text, re.M)
+
+
+def add_tracker(text: str, tracker: str, base_name: str = "project management") -> str | None:
+    """Return the page with its tracker section added or refreshed.
+
+    Only the marked block changes on a refresh. None when the page already has
+    a hand-written section with the same heading, or an unclosed marker.
+    """
+    template, before = TRACKERS[tracker]
+    match = re.search(r"```markdown\n(.*?)```", load_template(template), re.S)
+    if not match:
+        raise ValueError(f"no section in {template}")
+    section = match.group(1).replace("{base-name}", base_name)
+    if TRACKER_START in text:
+        if TRACKER_END not in text.split(TRACKER_START, 1)[1]:
+            return None
+        head, rest = text.split(TRACKER_START, 1)
+        block = section[section.index(TRACKER_START):section.index(TRACKER_END)]
+        return head + block + TRACKER_END + rest.split(TRACKER_END, 1)[1]
+    if section.splitlines()[0] in text.splitlines():
+        return None
+    # Blank out code fences, keeping offsets, so a "## " inside one is no heading.
+    plain = re.sub(r"^```.*?^```", lambda m: re.sub(r"[^\n]", " ", m.group(0)), text,
+                   flags=re.M | re.S)
+    patterns = [rf"^## {re.escape(h)}[ \t]*$" for h in before] or [r"^## "]
+    for pattern in patterns:
+        found = re.search(pattern, plain, re.M)
+        if found:
+            return text[:found.start()] + section + "\n" + text[found.start():]
+    return text.rstrip("\n") + "\n\n" + section
 
 
 # --------------------------------------------------------------------------- #
@@ -209,15 +248,27 @@ def validate_base(yaml_text: str) -> list[str]:
     """Check rendered base YAML against the schema rules; return problems ([] = valid).
 
     Flags a missing kind filter, folder scoping (paths in filters) and
-    a missing embed view.
+    a page-dependent view (it belongs to the embed base).
     """
     problems = []
     if 'kind.contains' not in yaml_text.lower():
         problems.append("no kind filter: the base would list every note in the vault")
     if re.search(r"folders?\s*[:=]", yaml_text):
         problems.append("folder scoping found: the dashboard must filter by property, not location")
-    if f"name: {EMBED_VIEW}" not in yaml_text or "== this.file" not in yaml_text:
-        problems.append("no embed view: notes get no list of their own items")
+    if "this.file" in yaml_text:
+        problems.append("page-dependent view found: it belongs to the embed base")
+    return problems
+
+
+def validate_embed_base(yaml_text: str) -> list[str]:
+    """Check the embed base: every view must depend on the page holding it."""
+    problems = []
+    if "!Kind.isEmpty()" not in yaml_text:
+        problems.append("no kind filter: the base would list every note in the vault")
+    views = re.split(r"^  - type: ", yaml_text, flags=re.M)[1:]
+    for view in views:
+        if "this.file" not in view:
+            problems.append(f"view does not depend on this.file: {view_names(view)[0]}")
     return problems
 
 

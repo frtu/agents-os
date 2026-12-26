@@ -7,8 +7,12 @@ absent), and reports the vault state. Statuses per item:
 
     written         — page created
     skipped-exists  — page already exists (rerun with --force to rewrite)
-    base-written    — dashboard .base created
-    base-exists     — dashboard .base already present
+    base-written    — dashboard or embed .base created
+    base-exists     — dashboard or embed .base already present
+    tracker-written — tracker section added to a portfolio or product page
+    tracker-updated — tracker section refreshed
+    tracker-ok      — tracker section already up to date
+    tracker-skipped — hand-written section with the same heading, left alone
     error           — invalid input or unwritable path (detail explains)
 
 Usage:
@@ -61,19 +65,47 @@ def scaffold_page(notes_dir: Path, name: str, force: bool, kind: str = "project"
             "properties": sorted(lib.SCHEMA)}
 
 
-def scaffold_base(notes_dir: Path, base_name: str, force: bool, dry_run: bool = False) -> dict:
-    """Create the dashboard .base file; return a status dict (nothing written when dry_run)."""
+def scaffold_base(notes_dir: Path, base_name: str, force: bool, dry_run: bool = False,
+                  embed: bool = False) -> dict:
+    """Create the dashboard (or embed) .base file; return a status dict (nothing written when dry_run)."""
+    if embed:
+        base_name = f"{base_name} embed"
     path = notes_dir / f"{base_name}.base"
     if path.exists() and not force:
         return {"name": base_name, "status": "base-exists", "path": str(path)}
-    yaml_text = lib.base_yaml()
-    problems = lib.validate_base(yaml_text)
+    if embed:
+        yaml_text = lib.base_yaml("embed-base.md")
+        problems = lib.validate_embed_base(yaml_text)
+    else:
+        yaml_text = lib.base_yaml()
+        problems = lib.validate_base(yaml_text)
     if problems and not force:
         return {"name": base_name, "status": "error", "detail": "; ".join(problems)}
     if dry_run:
         return {"name": base_name, "status": "base-dry-run", "path": str(path)}
     write_atomic(path, yaml_text + "\n")
     return {"name": base_name, "status": "base-written", "path": str(path)}
+
+
+def scaffold_tracker(vault: Path, page: str, tracker: str, base_name: str,
+                     dry_run: bool = False) -> dict:
+    """Add or refresh the tracker section of an existing page; return a status dict."""
+    path = vault / page
+    result = {"name": f"{tracker} tracker", "path": str(path)}
+    if not path.is_file():
+        return {**result, "status": "error", "detail": f"{path} not found: create the page first"}
+    text = path.read_bytes().decode("utf-8")
+    new = lib.add_tracker(text, tracker, base_name)
+    if new is None:
+        return {**result, "status": "tracker-skipped",
+                "detail": "hand-written section or broken markers, left alone"}
+    if new == text:
+        return {**result, "status": "tracker-ok"}
+    if dry_run:
+        return {**result, "status": "tracker-dry-run"}
+    write_atomic(path, new)
+    return {**result, "status": "tracker-updated" if lib.TRACKER_START in text
+            else "tracker-written"}
 
 
 def print_report(results: list[dict], as_json: bool, quiet: bool) -> None:
@@ -96,7 +128,13 @@ def print_report(results: list[dict], as_json: bool, quiet: bool) -> None:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("names", nargs="+", help="page names (one page each)")
+    ap.add_argument("names", nargs="*", help="page names (one page each)")
+    ap.add_argument("--portfolio", action="append", default=[], metavar="README",
+                    help="add or refresh the portfolio tracker in a workspace README "
+                         "(path relative to the vault, repeatable)")
+    ap.add_argument("--product", action="append", default=[], metavar="PAGE",
+                    help="add or refresh the product tracker in a product page "
+                         "(path relative to the vault, repeatable)")
     ap.add_argument("--kind", default="project",
                     choices=[*lib.PAGE_TEMPLATES, *lib.KIND_ALIASES],
                     help="work-item kind of the pages (default: project; initiative = project)")
@@ -116,6 +154,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="print the report as JSON (for agents)")
     ap.add_argument("-q", "--quiet", action="store_true", help="print only statuses")
     args = ap.parse_args(argv)
+    if not (args.names or args.portfolio or args.product):
+        ap.error("give at least one page name, --portfolio or --product")
     args.kind = lib.KIND_ALIASES.get(args.kind, args.kind)
     allowed = lib.ALLOWED_PARENTS[args.kind]
     if allowed and not args.parent:
@@ -140,6 +180,8 @@ def main(argv: list[str] | None = None) -> int:
 
     base = scaffold_base(notes_dir, args.base_name, args.force, dry_run=args.dry_run)
     results.append(base)
+    results.append(scaffold_base(notes_dir, args.base_name, args.force,
+                                 dry_run=args.dry_run, embed=True))
 
     for name in args.names:
         if args.dry_run:
@@ -150,6 +192,11 @@ def main(argv: list[str] | None = None) -> int:
             continue
         results.append(scaffold_page(notes_dir, name, args.force, args.kind,
                                      args.parent, project, args.base_name))
+
+    for tracker, pages in (("portfolio", args.portfolio), ("product", args.product)):
+        for page in pages:
+            results.append(scaffold_tracker(Path(args.vault), page, tracker,
+                                            args.base_name, args.dry_run))
 
     existing = lib.scan_vault(notes_dir)
     results.append({"name": "vault-scan", "status": "ok",
