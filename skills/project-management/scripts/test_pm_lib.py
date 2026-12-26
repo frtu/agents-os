@@ -30,33 +30,79 @@ class TempVaultTestCase(unittest.TestCase):
 
 class TestProjectPage(unittest.TestCase):
     def test_page_has_full_schema_frontmatter(self):
-        text = lib.project_page("Plan a Garden")
+        text = lib.page("Plan a Garden")
         for key in lib.SCHEMA:
             self.assertIn(f"{key}:", text)
         self.assertIn("# Plan a Garden", text)
 
+    def test_template_and_schema_list_the_same_properties(self):
+        block = lib.load_template("project-page.md").split("```yaml\n---\n")[1].split("\n---")[0]
+        keys = [line.split(":")[0] for line in block.splitlines()]
+        self.assertEqual(keys, list(lib.SCHEMA))
+
+    def test_page_dates_are_filled(self):
+        text = lib.page("Plan a Garden")
+        self.assertRegex(text, r"(?m)^Created: \d{4}-\d{2}-\d{2}$")
+        self.assertRegex(text, r"(?m)^Last Updated: \d{4}-\d{2}-\d{2}$")
+
     def test_page_embed_points_at_base_view(self):
-        text = lib.project_page("Plan a Garden", base_name="pm", embed_view="Project Embed")
-        self.assertIn("!pm.base#Project Embed", text)
+        text = lib.page("Plan a Garden", base_name="pm")
+        self.assertIn("![[pm.base#Project Embed]]", text)
 
     def test_safe_name_strips_forbidden_chars(self):
         self.assertEqual(lib._safe_name('a/b:c*"d"?<e>|f#g'), "abcdefg")
         self.assertEqual(lib._safe_name("  spaced   out  "), "spaced out")
 
 
+class TestKinds(TempVaultTestCase):
+    def note(self, name, kind, parent="", project=""):
+        (self.notes / f"{name}.md").write_text(lib.page(name, kind, parent, project),
+                                               encoding="utf-8")
+
+    def test_every_kind_renders_a_valid_page(self):
+        for kind in lib.PAGE_TEMPLATES:
+            text = lib.page("Item", kind, "Up", "Top")
+            self.assertEqual(lib.validate_page(text), [], kind)
+            self.assertEqual(lib.property_of(text, "Kind"), kind)
+            for leftover in ("{Page Name}", "{base-name}", "{embed-view}", "bug-only", "```"):
+                self.assertNotIn(leftover, text, kind)
+
+    def test_defect_section_is_for_bugs_only(self):
+        self.assertIn("## Defect", lib.page("Leak", "bug"))
+        self.assertNotIn("## Defect", lib.page("Dig", "story"))
+
+    def test_project_links_to_itself(self):
+        self.assertEqual(lib.property_of(lib.page("Plan a Garden"), "Project"), "Plan a Garden")
+
+    def test_parent_resolves_the_project_at_every_level(self):
+        self.note("Garden", "project")
+        self.note("Beds", "epic", "Garden", "Garden")
+        self.note("Dig", "story", "Beds", "Garden")
+        for kind, parent in (("epic", "Garden"), ("story", "Beds"), ("story", "Garden"),
+                             ("bug", "Beds"), ("task", "Dig")):
+            self.assertEqual(lib.resolve_parent(self.vault, kind, parent), ("Garden", ""))
+
+    def test_wrong_or_missing_parent_is_refused(self):
+        self.note("Garden", "project")
+        self.assertIn("story or bug", lib.resolve_parent(self.vault, "task", "Garden")[1])
+        self.assertIn("not found", lib.resolve_parent(self.vault, "epic", "Nowhere")[1])
+
+
 class TestBaseYaml(unittest.TestCase):
     def test_base_has_kind_filter_and_embed_view(self):
-        text = lib.base_yaml("pm", "projects")
+        text = lib.base_yaml()
         self.assertIn("Kind.contains", text)
-        self.assertIn("Project.contains", text)
-        self.assertIn("pm Embed", text)
+        self.assertIn("Project == this.file", text)
+        self.assertIn(f"name: {lib.EMBED_VIEW}", text)
+        self.assertEqual(lib.validate_base(text), [])
 
     def test_validation_flags_folder_scoping(self):
-        bad = lib.base_yaml("pm", "projects").replace("Kind.contains", "x.contains")
-        bad = bad.replace("Project.contains", "nothing.contains") + "\nfolders: [a]"
+        bad = lib.base_yaml().replace("Kind.contains", "x.contains")
+        bad = bad.replace("== this.file", "== nothing") + "\nfolders: [a]"
         problems = lib.validate_base(bad)
         self.assertTrue(any("no kind filter" in p for p in problems))
         self.assertTrue(any("folder scoping" in p for p in problems))
+        self.assertTrue(any("no embed view" in p for p in problems))
 
 
 class TestScanAndValidate(TempVaultTestCase):
@@ -69,7 +115,7 @@ class TestScanAndValidate(TempVaultTestCase):
 
     def test_validate_page_missing_frontmatter(self):
         self.assertEqual(lib.validate_page("no frontmatter"), ["no frontmatter: the note will never appear in the dashboard"])
-        ok = lib.project_page("Anything")
+        ok = lib.page("Anything")
         self.assertEqual(lib.validate_page(ok), [])
 
 

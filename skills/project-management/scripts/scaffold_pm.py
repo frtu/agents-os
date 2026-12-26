@@ -2,7 +2,7 @@
 """
 scaffold_pm — orchestrator for the project-management skill.
 
-Renders one project note per name, the one-big-base dashboard file (when
+Renders one note per name (project, epic, story, bug or task), the one-big-base dashboard file (when
 absent), and reports the vault state. Statuses per item:
 
     written         — page created
@@ -42,15 +42,17 @@ def write_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def scaffold_page(notes_dir: Path, name: str, force: bool) -> dict:
-    """Create one project page; return a status dict."""
+def scaffold_page(notes_dir: Path, name: str, force: bool, kind: str = "project",
+                  parent: str = "", project: str = "",
+                  base_name: str = DEFAULT_BASE_NAME) -> dict:
+    """Create one page of the given kind; return a status dict."""
     safe = lib._safe_name(name)
     if not safe:
         return {"name": name, "status": "error", "detail": "empty name after sanitising"}
     path = notes_dir / f"{safe}.md"
     if path.exists() and not force:
         return {"name": safe, "status": "skipped-exists", "path": str(path)}
-    text = lib.project_page(safe)
+    text = lib.page(safe, kind, parent, project, base_name)
     problems = lib.validate_page(text)
     if problems and not force:
         return {"name": safe, "status": "error", "detail": "; ".join(problems)}
@@ -64,7 +66,7 @@ def scaffold_base(notes_dir: Path, base_name: str, force: bool, dry_run: bool = 
     path = notes_dir / f"{base_name}.base"
     if path.exists() and not force:
         return {"name": base_name, "status": "base-exists", "path": str(path)}
-    yaml_text = lib.base_yaml(base_name, str(notes_dir))
+    yaml_text = lib.base_yaml()
     problems = lib.validate_base(yaml_text)
     if problems and not force:
         return {"name": base_name, "status": "error", "detail": "; ".join(problems)}
@@ -94,7 +96,13 @@ def print_report(results: list[dict], as_json: bool, quiet: bool) -> None:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("names", nargs="+", help="project names (one page each)")
+    ap.add_argument("names", nargs="+", help="page names (one page each)")
+    ap.add_argument("--kind", default="project",
+                    choices=[*lib.PAGE_TEMPLATES, *lib.KIND_ALIASES],
+                    help="work-item kind of the pages (default: project; initiative = project)")
+    ap.add_argument("--parent", default="",
+                    help="parent note name; required for epic (project), story and bug "
+                         "(epic or project) and task (story or bug)")
     ap.add_argument("--vault", default=".", help="vault root (default: .)")
     ap.add_argument("--notes-dir", default=DEFAULT_NOTES_DIR,
                     help=f"notes folder inside the vault (default: {DEFAULT_NOTES_DIR})")
@@ -107,13 +115,28 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--json", action="store_true",
                     help="print the report as JSON (for agents)")
     ap.add_argument("-q", "--quiet", action="store_true", help="print only statuses")
-    return ap.parse_args(argv)
+    args = ap.parse_args(argv)
+    args.kind = lib.KIND_ALIASES.get(args.kind, args.kind)
+    allowed = lib.ALLOWED_PARENTS[args.kind]
+    if allowed and not args.parent:
+        ap.error(f"--kind {args.kind} needs --parent ({' or '.join(allowed)})")
+    if args.parent and not allowed:
+        ap.error("a project is top level: --parent is not allowed")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     notes_dir = Path(args.vault) / args.notes_dir
     results: list[dict] = []
+
+    project = ""
+    if args.parent:
+        project, problem = lib.resolve_parent(Path(args.vault), args.kind, args.parent)
+        if problem:
+            results = [{"name": n, "status": "error", "detail": problem} for n in args.names]
+            print_report(results, args.json, args.quiet)
+            return 1
 
     base = scaffold_base(notes_dir, args.base_name, args.force, dry_run=args.dry_run)
     results.append(base)
@@ -125,7 +148,8 @@ def main(argv: list[str] | None = None) -> int:
             status = "skipped-exists" if path.exists() else "dry-run"
             results.append({"name": safe, "status": status, "path": str(path)})
             continue
-        results.append(scaffold_page(notes_dir, name, args.force))
+        results.append(scaffold_page(notes_dir, name, args.force, args.kind,
+                                     args.parent, project, args.base_name))
 
     existing = lib.scan_vault(notes_dir)
     results.append({"name": "vault-scan", "status": "ok",

@@ -1,24 +1,25 @@
 ---
 name: project-management
 description: >
-  Create Obsidian project pages and the one-big-base dashboard that gathers
-  every project into a single Bases view. Use when the user says "create a
-  project page", "new project in Obsidian", "gather all my projects into a
+  Create Obsidian pages for projects (initiatives), epics, stories, bugs and
+  tasks, and the one-big-base dashboard that gathers them into a single Bases
+  file. Use when the user says "create a project page", "new initiative",
+  "add an epic / story / bug / task", "new project in Obsidian", "gather all my projects into a
   base", "project dashboard", "obsidian base for projects", or wants a
   project-management scaffold inside an Obsidian vault. Differs from
   /second-brain-ingest (turns existing sources into wiki pages; this skill
   scaffolds a running PM system) and /bootstrap-python (creates a code
   project, not a PM system).
 allowed-tools: Bash Read Glob Grep Write Edit Skill
-version: 0.1.0
+version: 0.2.0
 ---
 
 # Project Management — Obsidian project pages + one-big-base dashboard
 
 Scaffold a project-management system inside an Obsidian vault using the Bases
-core plugin: one note per project (typed frontmatter properties), one `.base`
-file whose vault-wide filter gathers **all** projects into a dashboard view,
-and per-project embedded views. Schema and recipe grounded in the ingested
+core plugin: one note per work item (typed frontmatter properties), one `.base`
+file whose vault-wide filter gathers **all** of them into dashboard views, and
+an embedded view of its own items in each project, epic, story and bug. Schema and recipe grounded in the ingested
 knowledge: [[project-management]], [[pm-dashboard]], [[build-pm-dashboard]].
 
 Good output: notes carry the full property schema so the base's filters,
@@ -30,7 +31,11 @@ ecosystem via an embedded view.
 
 | File | Load when |
 | --- | --- |
-| `references/templates/project-page.md` | Always before creating a project page |
+| `references/dictionary.md` | When choosing a kind or a parent, or when a term is unclear (project, initiative, portfolio, epic…) |
+| `references/templates/project-page.md` | Always before creating any page: it owns the shared frontmatter |
+| `references/templates/epic-page.md` | Before creating an epic |
+| `references/templates/story-page.md` | Before creating a story or a bug |
+| `references/templates/task-page.md` | Before creating a task |
 | `references/templates/project-base.md` | Always before creating or updating the `.base` file |
 | `references/schema.md` | When the user asks for different/extra properties or statuses |
 | `references/usage.md` | Before the first script run in a session: options, statuses, exit codes |
@@ -39,19 +44,22 @@ ecosystem via an embedded view.
 ## Process
 
 1. **Collect the inputs.** From the request, never by asking when it is clear:
-   - **Project name(s)** — one page per project.
+   - **Page name(s)** — one page per item.
+   - **Kind and parent** — `project` by default (`initiative` is the same).
+     An epic, story, bug or task needs an existing parent; see
+     `references/dictionary.md` for which.
    - **Vault root** — the folder containing `.obsidian/`; default `.`.
    - **Notes folder** — where project notes live; default
      `vault/wiki/projects/` when it exists, else `projects/`.
    - **Schema choice** — default properties per [[project-template]];
      deviations are a case for `references/schema.md`.
 
-2. **Scaffold.** Run the orchestrator, which renders the project page(s),
+2. **Scaffold.** Run the orchestrator, which renders the page(s),
    the `.base` dashboard file (if absent), and reports the vault state:
 
    ```bash
    <skills-dir>/project-management/scripts/project-management.sh \
-       "<Project A>" ["<Project B>" ...] [--vault <dir>] [--notes-dir <dir>] \
+       "<Name A>" ["<Name B>" ...] [--kind <kind>] [--parent "<Note>"] [--vault <dir>] [--notes-dir <dir>] \
        [--dry-run] [--json]
    ```
 
@@ -66,12 +74,12 @@ ecosystem via an embedded view.
 
 3. **Verify the wiring.** Open the base in Obsidian (or ask the user to): the
    dashboard view must list every project note, and an embedded view inside a
-   project note must list only that project's tasks. If a note is missing from
-   the dashboard, its frontmatter is missing the `Kind: project` property —
+   note must list only that note's own items. If a note is missing from
+   the dashboard, its frontmatter is missing the `Kind` property —
    the filter is property-presence, not folder location.
 
 4. **Fill the page body.** The script renders the skeleton; the agent fills
-   the judgement sections (goal, scope, links) per the template's guidance.
+   the `[bracketed]` parts per the template's guidance.
 
 ## Rules
 

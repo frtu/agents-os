@@ -27,7 +27,7 @@ scripts/project-management.sh "Plan a Garden" --vault my-vault
   does not exist), so `my-vault/projects/` is created holding:
   - `project management.base` — the dashboard (All Projects table, Project
     Board cards, `Project Embed` per-project view)
-  - `Plan a Garden.md` — schema frontmatter + Goal/Scope/Tasks/Links skeleton
+  - `Plan a Garden.md` — schema frontmatter + project body skeleton
 - `vault-scan` reports `kind_notes: 1`.
 
 ## After scaffolding (agent judgement)

@@ -57,7 +57,7 @@ def main():
     check("E1 a-create-project-pages-and-dashboard",
           code == 0 and statuses.count("written") == 2 and "base-written" in statuses
           and "Kind: project" in page_text and "Kind.contains" in base_text
-          and "Project.contains" in base_text,
+          and "Project == this.file" in base_text,
           f"statuses={statuses}")
 
     tmp = tempfile.TemporaryDirectory()
@@ -86,6 +86,33 @@ def main():
     check("E4 d-invalid-name-errors",
           code4 == 1 and any(r["status"] == "error" for r in report4["results"]),
           "")
+
+    # E5 e-full-hierarchy — initiative > epic > story / bug > task
+    tmp = tempfile.TemporaryDirectory()
+    try:
+        vault = Path(tmp.name) / "vault"
+        (vault / "wiki" / "projects").mkdir(parents=True)
+        codes = [run("Plan a Garden", "--kind", "initiative", vault=vault)[0],
+                 run("Raised Beds", "--kind", "epic", "--parent", "Plan a Garden", vault=vault)[0],
+                 run("Build the First Bed", "--kind", "story", "--parent", "Raised Beds", vault=vault)[0],
+                 run("Bed Leaks Soil", "--kind", "bug", "--parent", "Plan a Garden", vault=vault)[0]]
+        code5, _, files5 = run("Buy Planks", "--kind", "task", "--parent", "Build the First Bed", vault=vault)
+        task = files5.get("wiki/projects/Buy Planks.md", "")
+        check("E5 e-full-hierarchy",
+              codes == [0, 0, 0, 0] and code5 == 0
+              and 'Parent: "[[Build the First Bed]]"' in task
+              and 'Project: "[[Plan a Garden]]"' in task
+              and "Kind: project" in files5["wiki/projects/Plan a Garden.md"],
+              f"codes={codes + [code5]}")
+
+        # E6 f-wrong-parent-refused — a task directly under a project writes nothing
+        code6, report6, files6 = run("Stray Task", "--kind", "task", "--parent", "Plan a Garden", vault=vault)
+        check("E6 f-wrong-parent-refused",
+              code6 == 1 and report6["results"][0]["status"] == "error"
+              and "wiki/projects/Stray Task.md" not in files6,
+              report6["results"][0].get("detail", ""))
+    finally:
+        tmp.cleanup()
 
     print(f"\n{sum(results)}/{len(results)} evals passed")
     return 0 if all(results) else 1

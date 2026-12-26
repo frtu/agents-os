@@ -4,9 +4,11 @@ Synthetic cases pinning the skill's contract. Runner: `python3 evals/run_evals.p
 
 | Case | Behaviour | File |
 | --- | --- | --- |
-| E1 | a-create-project-pages-and-dashboard — one page per name with full schema frontmatter; one `.base` with vault-wide `kind` filter + per-project embed view | runner E1 |
+| E1 | a-create-project-pages-and-dashboard — one page per name with full schema frontmatter; one `.base` with vault-wide `Kind` filter + embed view | runner E1 |
 | E2 | b-idempotent-rerun-skip — second run reports `skipped-exists` / `base-exists`, never overwrites | runner E2 |
 | E3 | c-dry-run-writes-nothing — `--dry-run` reports statuses, writes zero files | runner E3 |
 | E4 | d-invalid-name-errors — unsatisfiable name → status `error`, exit code 1 | runner E4 |
+| E5 | e-full-hierarchy — initiative → epic → story / bug → task, each with the right `Parent` and `Project` | runner E5 |
+| E6 | f-wrong-parent-refused — a task directly under a project → status `error`, nothing written | runner E6 |
 
 All fixtures are synthetic temp-dir vaults (`Plan a Garden`, `Paint a Fence`); no real projects, people, paths or dates.

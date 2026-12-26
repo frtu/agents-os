@@ -1,7 +1,12 @@
-# Template: Project Page
+# Template: Project / Initiative Page
 
-*Use for: one Obsidian note per project, listed as a row in the PM dashboard
-base. Pairs with `project-base.md` (the dashboard that gathers it).*
+*Use for: one Obsidian note per project (an **Initiative**: a business
+outcome), listed as a row in the PM dashboard base. Pairs with
+`project-base.md` (the dashboard) and `epic-page.md` (its children). Terms:
+[`../dictionary.md`](../dictionary.md).*
+
+This file owns the frontmatter of **every** kind; the epic, story and task
+templates only state what differs.
 
 Agent-filled: the script renders the frontmatter and empty sections; the
 agent fills the judgement sections after scaffolding.
@@ -10,45 +15,71 @@ agent fills the judgement sections after scaffolding.
 
 ```yaml
 ---
-Kind: project            # dashboard membership: the base filters kind is not empty
-Status: unstarted        # backlog | unstarted | in progress | completed (+ custom stages)
-Priority: medium         # high | medium | low
-Tags: []
-Description: ""          # one line, shown as a base column
-Due-date:                # ISO date or empty; drives dynamic days-remaining formulas
-Parent:                  # enclosing epic/project note name, or empty
+Category: project
+Kind: project            # dashboard membership: the base filters Kind is not empty
+Tags: [project/active/product-name]   # replace product-name with the product line
+Product: []              # product line note(s), e.g. "[[Product - Name]]"
+Domain: []               # business or technical domain(s)
 Project: ""              # self-reference used by per-project embedded views
+Parent:                  # enclosing epic/project note name, or empty
+Priority: medium         # high | medium | low
+Effort:                  # 1-Small | 2-Medium | 3-Large | 4-XL
+Status: unstarted        # backlog | unstarted | in progress | completed (+ custom stages)
+Due-date:                # ISO date or empty; drives dynamic days-remaining formulas
+Owner:                   # one accountable person or team
+Collaborators: []        # people or teams contributing
+Ref link:                # ticket, epic or tracker URL
+Doc link:                # main requirements or design doc URL
+Source links: []         # notes this page is based on
+Description: ""          # one line, shown as a base column
+Created:                 # ISO date, set by the script
+Last Updated:            # ISO date, set by the script, then kept current
 ---
 ```
 
 ## Body skeleton (fenced)
 
 ```markdown
-# {Project Name}
+# {Page Name}
 
 ## Goal
 
-[One paragraph: what this project delivers and why it exists. Reader must
-learn the outcome, not the activity.]
+[One paragraph: the business outcome this project delivers and why it matters.
+Reader must learn the outcome, not the activity.]
 
 ## Scope
 
-- [In-scope outcome 1]
-- [In-scope outcome 2]
+- In scope: [outcome]
 - Out of scope: [explicit non-goal]
 
-## Tasks
+## Success criteria
 
-[A Bases view is embedded here by the script:
-!{base-name}.base#{project-view} — leave the embed line intact.]
+- [Measurable result, with its target]
+
+## People
+
+- Owner: [accountable person or team]
+- Team: [contributors and their role]
+
+## Epics & Stories
+
+![[{base-name}.base#{embed-view}]]
+
+## Updates
+
+- [YYYY-MM-DD]: [progress, decision or change of scope]
 
 ## Links
 
-- [[{related note}]] — [why it matters]
+- Requirements: [product requirements doc]
+- Design: [technical design doc]
+- [[{related note}]]: [why it matters]
 ```
 
 ## Style & format
 
+- Replace `product-name` in `Tags` with the kebab-case product line, and link
+  the same product in `Product`. Leave a property empty when unknown.
 - Body sections after frontmatter are prose the owner maintains; keep them
   short and current-state.
 - Never add or remove frontmatter fields here — schema changes go through
@@ -57,5 +88,5 @@ learn the outcome, not the activity.]
 ## One-minute self-review
 
 - [ ] Frontmatter renders with all schema properties present (empty is fine, absent is not)
-- [ ] The embedded view line is intact and points at the dashboard base
+- [ ] The embed line is intact and points at the dashboard base
 - [ ] Goal states an outcome, not a plan to have a plan

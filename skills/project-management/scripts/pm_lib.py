@@ -6,7 +6,7 @@ Pure functions with no I/O side effects beyond reading/writing the files
 they are given:
 
 - SCHEMA          — the note property schema (machine contract)
-- project_page()  — render one project note from the page template
+- page()          — render one note of any kind from its page template
 - base_yaml()     — render the dashboard .base file from the base template
 - scan_vault()    — find existing notes that carry a `kind` property
 - validate_base() — check a rendered .base file against the schema rules
@@ -16,24 +16,56 @@ Run tests: python3 test_pm_lib.py
 from __future__ import annotations
 
 import re
+from datetime import date
 from pathlib import Path
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "references" / "templates"
 
 SCHEMA: dict[str, str] = {
+    "Category": "project",
     "Kind": "project",
-    "Status": "unstarted",
-    "Priority": "medium",
-    "Tags": "[]",
-    "Description": '""',
-    "Due-date": "",
-    "Parent": "",
+    "Tags": "[project/active/product-name]",
+    "Product": "[]",
+    "Domain": "[]",
     "Project": "",
+    "Parent": "",
+    "Priority": "medium",
+    "Effort": "",
+    "Status": "unstarted",
+    "Due-date": "",
+    "Owner": "",
+    "Collaborators": "[]",
+    "Ref link": "",
+    "Doc link": "",
+    "Source links": "[]",
+    "Description": '""',
+    "Created": "",
+    "Last Updated": "",
 }
 
 STATUS_VALUES = ["backlog", "unstarted", "in progress", "completed"]
 PRIORITY_VALUES = ["high", "medium", "low"]
-KIND_VALUES = ["project", "epic", "story", "task", "idea", "bug"]
+KIND_VALUES = ["project", "epic", "story", "bug", "task", "idea"]
+
+# Alias -> stored Kind. The dictionary (references/dictionary.md) explains the terms.
+KIND_ALIASES = {"initiative": "project"}
+# Kind -> page template. Kinds absent here have no page template.
+PAGE_TEMPLATES = {
+    "project": "project-page.md",
+    "epic": "epic-page.md",
+    "story": "story-page.md",
+    "bug": "story-page.md",
+    "task": "task-page.md",
+}
+# Kind -> kinds allowed as Parent (empty: top level).
+ALLOWED_PARENTS = {
+    "project": [],
+    "epic": ["project"],
+    "story": ["epic", "project"],
+    "bug": ["epic", "project"],
+    "task": ["story", "bug"],
+}
+EMBED_VIEW = "Project Embed"
 
 FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.S)
 KIND_LINE_RE = re.compile(r"^kind:\s*(.+)$", re.M | re.I)
@@ -80,34 +112,44 @@ def frontmatter_block(schema: dict[str, str] | None = None) -> str:
     return "\n".join(lines)
 
 
-def project_page(name: str, base_name: str = "project management",
-                 embed_view: str = "Project Embed") -> str:
-    """Render one project note: schema frontmatter + body skeleton.
+def link(name: str) -> str:
+    """Return a quoted frontmatter wikilink, or '' for an empty name."""
+    return f'"[[{name}]]"' if name else ""
 
-    'a/b' -> the note text with frontmatter, Goal/Scope/Tasks/Links sections,
-    and the per-project base embed line in Tasks.
+
+def page(name: str, kind: str = "project", parent: str = "", project: str = "",
+         base_name: str = "project management") -> str:
+    """Render one note: schema frontmatter + the body skeleton of its kind.
+
+    A project links to itself in Project. Created and Last Updated are set to
+    today. The bug-only block of the story template is kept for a bug only.
     """
-    body = _strip_template_prose(load_template("project-page.md"), "## Body skeleton (fenced)")
-    body = body.replace("```markdown\n", "").rsplit("```", 1)[0]
-    body = body.replace("{Project Name}", name)
-    body = body.replace("{base-name}.base#{project-view}", f"{base_name}.base#{embed_view}")
-    return f"{frontmatter_block()}\n\n{body}\n"
+    section = _strip_template_prose(load_template(PAGE_TEMPLATES[kind]),
+                                    "## Body skeleton (fenced)")
+    match = re.search(r"```markdown\n(.*?)```", section, re.S)
+    if not match:
+        raise ValueError(f"no body skeleton in {PAGE_TEMPLATES[kind]}")
+    body = match.group(1)
+    if kind == "bug":
+        body = re.sub(r"<!-- bug-only:(?:start|end) -->\n", "", body)
+    else:
+        body = re.sub(r"<!-- bug-only:start -->.*?<!-- bug-only:end -->\n", "", body, flags=re.S)
+    body = (body.replace("{Page Name}", name)
+            .replace("{base-name}", base_name)
+            .replace("{embed-view}", EMBED_VIEW))
+    today = date.today().isoformat()
+    schema = {**SCHEMA, "Kind": kind, "Parent": link(parent),
+              "Project": link(name if kind == "project" else project),
+              "Created": today, "Last Updated": today}
+    return f"{frontmatter_block(schema)}\n\n{body}"
 
 
-def base_yaml(base_name: str, notes_dir: str, filter_extra: str = "") -> str:
-    """Render the dashboard .base YAML from the base template.
-
-    'pm', 'projects' -> YAML text whose filters gather every note with
-    kind = project across the whole vault.
-    """
-    template = load_template("project-base.md")
-    start = template.find("```yaml")
-    end = template.rfind("```")
-    yaml_text = template[start + len("```yaml\n"):end].rstrip()
-    return (yaml_text
-            .replace("{{BASE_NAME}}", base_name)
-            .replace("{{NOTES_DIR}}", notes_dir)
-            .replace("{{FILTER_EXTRA}}", filter_extra))
+def base_yaml() -> str:
+    """Return the dashboard .base YAML held by the base template."""
+    match = re.search(r"```yaml\n(.*?)```", load_template("project-base.md"), re.S)
+    if not match:
+        raise ValueError("no yaml block in project-base.md")
+    return match.group(1).rstrip()
 
 
 # --------------------------------------------------------------------------- #
@@ -131,19 +173,51 @@ def frontmatter_block_of(text: str) -> str | None:
     return match.group(1) if match else None
 
 
+def property_of(text: str, key: str) -> str:
+    """Return a scalar frontmatter value without quotes or [[ ]], '' when absent."""
+    match = re.search(rf"^{re.escape(key)}:[ \t]*(.*)$", frontmatter_block_of(text) or "",
+                      re.M | re.I)
+    value = match.group(1).strip().strip("\"'") if match else ""
+    return re.sub(r"^\[\[(.*?)(?:\|.*)?\]\]$", r"\1", value)
+
+
+def resolve_parent(vault: Path, kind: str, parent: str) -> tuple[str, str]:
+    """Check a parent note and return (project name, problem); problem '' = valid.
+
+    The parent must exist in the vault with a kind allowed for the child. The
+    project is the parent itself, or the one the parent belongs to.
+    """
+    found = {}
+    for path in sorted(vault.rglob("*.md")):
+        if path.stem == parent:
+            text = path.read_text(encoding="utf-8")
+            parent_kind = property_of(text, "Kind").lower()
+            if parent_kind:
+                found[parent_kind] = text
+    if not found:
+        return "", f"parent {parent!r} not found in the vault: create it first"
+    allowed = ALLOWED_PARENTS[kind]
+    for parent_kind in allowed:
+        if parent_kind in found:
+            if parent_kind == "project":
+                return parent, ""
+            return property_of(found[parent_kind], "Project"), ""
+    return "", f"a {kind} needs a parent of kind {' or '.join(allowed)}, not {', '.join(found)}"
+
+
 def validate_base(yaml_text: str) -> list[str]:
     """Check rendered base YAML against the schema rules; return problems ([] = valid).
 
     Flags a missing kind filter, folder scoping (paths in filters) and
-    a missing per-project embed view.
+    a missing embed view.
     """
     problems = []
     if 'kind.contains' not in yaml_text.lower():
         problems.append("no kind filter: the base would list every note in the vault")
     if re.search(r"folders?\s*[:=]", yaml_text):
         problems.append("folder scoping found: the dashboard must filter by property, not location")
-    if "project.contains" not in yaml_text.lower():
-        problems.append("no per-project embed view: project notes get no dynamic ecosystem")
+    if f"name: {EMBED_VIEW}" not in yaml_text or "== this.file" not in yaml_text:
+        problems.append("no embed view: notes get no list of their own items")
     return problems
 
 

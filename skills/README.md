@@ -110,7 +110,7 @@ Workflows & Dependencies
 │   │  └─ change-management-1-stage → change-management-9-log (On request)
 │   └─ second-brain-refactor (Split a folder into subcategories)
 │   └─ second-brain-reorg (Reorganize: theme areas / user taxonomy / carve an area)
-│   └─ project-management (Obsidian PM scaffold: project pages + one-big-base dashboard)
+│   └─ project-management (Obsidian PM scaffold: project / epic / story / bug / task pages + one-big-base dashboard)
 │      ├─ second-brain-ingest [Grounding: the ingested PM wiki pages]
 │      └─ change-management-1-stage [Optional: stage the scaffold]
 │
@@ -254,11 +254,12 @@ Build and maintain an Obsidian-based knowledge base with LLM assistance.
   /second-brain-reorg split into data, metadata, infra
   /second-brain-reorg create area relevance-ranking
   ```
-- **[project-management](./project-management/)** — Scaffold a project-management system inside an Obsidian vault: one project page per project (full typed-frontmatter schema), plus the one-big-base dashboard (`.base` file) whose vault-wide `kind` filter gathers all scattered projects into a single view with a per-project embedded slice. Layered scripts (`pm_lib.py` utils + `scaffold_pm.py` orchestrator + entry point) render the templates; statuses `written` / `skipped-exists` / `base-written` / `base-exists` / `error`. Differs from `second-brain-ingest` (processes existing sources; this scaffolds a running system). Usage: `references/usage.md`.
+- **[project-management](./project-management/)** — Scaffold a project-management system inside an Obsidian vault: one page per work item (project = initiative, epic, story, bug, task) with a shared typed-frontmatter schema and checked parents, plus the one-big-base dashboard (`.base` file) whose vault-wide `Kind` filter gathers them all, with an embedded slice in each parent page. Terms: `references/dictionary.md`. Layered scripts (`pm_lib.py` utils + `scaffold_pm.py` orchestrator + entry point) render the templates; statuses `written` / `skipped-exists` / `base-written` / `base-exists` / `error`. Differs from `second-brain-ingest` (processes existing sources; this scaffolds a running system). Usage: `references/usage.md`.
 
   ```text
   /project-management "Plan a Garden" "Paint a Fence"    # pages + dashboard base
   /project-management "Plan a Garden" --dry-run          # report only
+  /project-management "Raised Beds" --kind epic --parent "Plan a Garden"
   ```
 
 ### Document Linting & Formatting

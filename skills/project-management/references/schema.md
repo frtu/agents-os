@@ -6,9 +6,9 @@ columns in sync.
 
 ## Work-item kinds
 
-`project`, `epic`, `story`, `task`, `idea`, `bug` — each kind is a note
-template; the dashboard base filters `Kind = project` in the projects view
-and other kinds get their own views.
+`project`, `epic`, `story`, `bug`, `task`, `idea`. Meaning, parent and template
+of each: [`dictionary.md`](./dictionary.md). All kinds share the properties
+below; each has its own dashboard view, except `idea`.
 
 ## Properties
 
@@ -18,9 +18,30 @@ and other kinds get their own views.
 | `Status` | list | backlog, unstarted, in progress, completed (+ domain stages, e.g. drafting) | views, archive filter |
 | `Priority` | list | high, medium, low | views, sort |
 | `Due-date` | date | ISO date; feeds days-remaining formula columns | formulas |
-| `Parent` | link | enclosing epic/story | per-project roll-ups |
+| `Parent` | link | enclosing project, epic, story or bug | per-project roll-ups |
 | `Project` | link | owning project (self-reference on the project note) | embedded per-project views |
-| `Tags`, `Description`, `cover`, `topics` | text/list | metadata; `cover` feeds card views | display |
+| `Category` | text | page type: `project` | trackers filtering on category |
+| `Tags` | list | `project/active/{product-name}`, plus free tags | tag pane, search |
+| `Product` | list of links | product line(s) the project belongs to | grouping |
+| `Domain` | list | business or technical domain(s) | grouping |
+| `Effort` | text | 1-Small, 2-Medium, 3-Large, 4-XL | views, sort |
+| `Owner`, `Collaborators` | text / list | accountable person or team; contributors | display |
+| `Ref link`, `Doc link` | URL | ticket or tracker; main requirements or design doc | display |
+| `Source links` | list of links | notes the page is based on | provenance |
+| `Created`, `Last Updated` | date | ISO dates, set to today by the script | display, sort |
+| `Description`, `cover`, `topics` | text/list | metadata; `cover` feeds card views | display |
+
+### Optional: initiative properties
+
+For a project that resolves a friction or problem, add these by hand; the
+script does not render them.
+
+| Property | Type | Values / purpose |
+| --- | --- | --- |
+| `Severity` | text | high, medium, low |
+| `Affected` | list | personas or teams hurt by the problem |
+| `Friction status` | text | open, foreseen, mitigated, resolved |
+| `Layer` | text | architecture layer concerned |
 
 ## List types give dropdowns
 
