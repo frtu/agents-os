@@ -9,29 +9,29 @@ Script-rendered (raw text with `{{PLACEHOLDER}}` slots). Placeholders:
 ```yaml
 filters:
   and:
-    - kind.contains("__project__")
+    - Kind.contains("__project__")
     - '{{FILTER_EXTRA}}'
 formula_enabled: true
 properties:
   note:
     displayName: Project
-  status:
+  Status:
     displayName: Status
-  priority:
+  Priority:
     displayName: Priority
-  due-date:
+  Due-date:
     displayName: Due
-  description:
+  Description:
     displayName: Description
 views:
   - type: table
     name: All Projects
     order:
       - note.name
-      - status
-      - priority
-      - due-date
-      - description
+      - Status
+      - Priority
+      - Due-date
+      - Description
     sort:
       - property: note.name
         direction: ASC
@@ -41,27 +41,27 @@ views:
     name: Project Board
     order:
       - note.name
-      - status
-      - priority
-      - due-date
+      - Status
+      - Priority
+      - Due-date
     filters: {}
   - type: table
     name: {{BASE_NAME}} Embed
     order:
       - note.name
-      - status
-      - due-date
+      - Status
+      - Due-date
     filters:
       and:
-        - project.contains("__this-file__")
+        - Project.contains("__this-file__")
 ```
 
 ## Rules encoded here (do not restate in outputs)
 
 - **No folder filter.** The base scopes the whole vault; membership is
-  `kind` presence, so scattered notes still gather in one view.
-- **Filter extra** defaults to `status.is-empty == false OR
-  status != "completed"` so the archive (a duplicate base filtered
-  `status = "completed"`) holds finished work.
+  `Kind` presence, so scattered notes still gather in one view.
+- **Filter extra** defaults to `Status.is-empty == false OR
+  Status != "completed"` so the archive (a duplicate base filtered
+  `Status = "completed"`) holds finished work.
 - **`{{BASE_NAME}} Embed` view** is the per-project slice: embedded in each
-  project note, it filters `project contains this file`.
+  project note, it filters `Project contains this file`.

@@ -10,14 +10,14 @@ agent fills the judgement sections after scaffolding.
 
 ```yaml
 ---
-kind: project            # dashboard membership: the base filters kind is not empty
-status: unstarted        # backlog | unstarted | in progress | completed (+ custom stages)
-priority: medium         # high | medium | low
-tags: []
-description: ""          # one line, shown as a base column
-due-date:                # ISO date or empty; drives dynamic days-remaining formulas
-parent:                  # enclosing epic/project note name, or empty
-project: ""              # self-reference used by per-project embedded views
+Kind: project            # dashboard membership: the base filters kind is not empty
+Status: unstarted        # backlog | unstarted | in progress | completed (+ custom stages)
+Priority: medium         # high | medium | low
+Tags: []
+Description: ""          # one line, shown as a base column
+Due-date:                # ISO date or empty; drives dynamic days-remaining formulas
+Parent:                  # enclosing epic/project note name, or empty
+Project: ""              # self-reference used by per-project embedded views
 ---
 ```
 

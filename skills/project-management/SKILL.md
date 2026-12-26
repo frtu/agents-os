@@ -23,7 +23,7 @@ knowledge: [[project-management]], [[pm-dashboard]], [[build-pm-dashboard]].
 
 Good output: notes carry the full property schema so the base's filters,
 formulas and dropdowns work; the base file scopes the whole vault with
-`kind` filtering (no folder scoping); every project note gets its own dynamic
+`Kind` filtering (no folder scoping); every project note gets its own dynamic
 ecosystem via an embedded view.
 
 ## Files
@@ -67,7 +67,7 @@ ecosystem via an embedded view.
 3. **Verify the wiring.** Open the base in Obsidian (or ask the user to): the
    dashboard view must list every project note, and an embedded view inside a
    project note must list only that project's tasks. If a note is missing from
-   the dashboard, its frontmatter is missing the `kind: project` property —
+   the dashboard, its frontmatter is missing the `Kind: project` property —
    the filter is property-presence, not folder location.
 
 4. **Fill the page body.** The script renders the skeleton; the agent fills
@@ -79,7 +79,7 @@ ecosystem via an embedded view.
   YAML when the script can render it; edit
   `references/templates/*.md` to change the format, not the scripts.
 - **Never overwrite silently.** `--force` only on the user's request.
-- **One base, many views.** Aggregate by filtering on the `kind` property
+- **One base, many views.** Aggregate by filtering on the `Kind` property
   across the whole vault; never scaffold per-folder bases.
 - **Schema is frontmatter-first.** Property types live in the project
   template's frontmatter; a property created from inside a base is a formula

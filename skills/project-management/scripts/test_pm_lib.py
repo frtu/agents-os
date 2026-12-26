@@ -47,13 +47,13 @@ class TestProjectPage(unittest.TestCase):
 class TestBaseYaml(unittest.TestCase):
     def test_base_has_kind_filter_and_embed_view(self):
         text = lib.base_yaml("pm", "projects")
-        self.assertIn("kind.contains", text)
-        self.assertIn("project.contains", text)
+        self.assertIn("Kind.contains", text)
+        self.assertIn("Project.contains", text)
         self.assertIn("pm Embed", text)
 
     def test_validation_flags_folder_scoping(self):
-        bad = lib.base_yaml("pm", "projects").replace("kind.contains", "x.contains")
-        bad = bad.replace("project.contains", "nothing.contains") + "\nfolders: [a]"
+        bad = lib.base_yaml("pm", "projects").replace("Kind.contains", "x.contains")
+        bad = bad.replace("Project.contains", "nothing.contains") + "\nfolders: [a]"
         problems = lib.validate_base(bad)
         self.assertTrue(any("no kind filter" in p for p in problems))
         self.assertTrue(any("folder scoping" in p for p in problems))

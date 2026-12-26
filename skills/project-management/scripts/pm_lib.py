@@ -21,14 +21,14 @@ from pathlib import Path
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "references" / "templates"
 
 SCHEMA: dict[str, str] = {
-    "kind": "project",
-    "status": "unstarted",
-    "priority": "medium",
-    "tags": "[]",
-    "description": '""',
-    "due-date": "",
-    "parent": "",
-    "project": "",
+    "Kind": "project",
+    "Status": "unstarted",
+    "Priority": "medium",
+    "Tags": "[]",
+    "Description": '""',
+    "Due-date": "",
+    "Parent": "",
+    "Project": "",
 }
 
 STATUS_VALUES = ["backlog", "unstarted", "in progress", "completed"]
@@ -36,7 +36,7 @@ PRIORITY_VALUES = ["high", "medium", "low"]
 KIND_VALUES = ["project", "epic", "story", "task", "idea", "bug"]
 
 FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.S)
-KIND_LINE_RE = re.compile(r"^kind:\s*(.+)$", re.M)
+KIND_LINE_RE = re.compile(r"^kind:\s*(.+)$", re.M | re.I)
 
 
 class ProjectPageExistsError(FileExistsError):
@@ -138,11 +138,11 @@ def validate_base(yaml_text: str) -> list[str]:
     a missing per-project embed view.
     """
     problems = []
-    if 'kind.contains' not in yaml_text:
+    if 'kind.contains' not in yaml_text.lower():
         problems.append("no kind filter: the base would list every note in the vault")
     if re.search(r"folders?\s*[:=]", yaml_text):
         problems.append("folder scoping found: the dashboard must filter by property, not location")
-    if "project.contains" not in yaml_text:
+    if "project.contains" not in yaml_text.lower():
         problems.append("no per-project embed view: project notes get no dynamic ecosystem")
     return problems
 
@@ -154,6 +154,6 @@ def validate_page(text: str) -> list[str]:
     if fm is None:
         return ["no frontmatter: the note will never appear in the dashboard"]
     for key in SCHEMA:
-        if not re.search(rf"^{re.escape(key)}\s*:", fm, re.M):
+        if not re.search(rf"^{re.escape(key)}\s*:", fm, re.M | re.I):
             problems.append(f"missing property: {key}")
     return problems

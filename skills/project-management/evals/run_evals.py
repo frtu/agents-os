@@ -56,8 +56,8 @@ def main():
     base_text = files.get("wiki/projects/project management.base", "")
     check("E1 a-create-project-pages-and-dashboard",
           code == 0 and statuses.count("written") == 2 and "base-written" in statuses
-          and "kind: project" in page_text and "kind.contains" in base_text
-          and "project.contains" in base_text,
+          and "Kind: project" in page_text and "Kind.contains" in base_text
+          and "Project.contains" in base_text,
           f"statuses={statuses}")
 
     tmp = tempfile.TemporaryDirectory()

@@ -35,7 +35,7 @@ Requires `python3` (stdlib only). No venv, no third-party packages.
  "results": [
    {"name": "project management", "status": "base-written", "path": "wiki/projects/project management.base"},
    {"name": "Plan a Garden", "status": "written", "path": "wiki/projects/Plan a Garden.md",
-    "properties": ["description", "due-date", "kind", "parent", "priority", "project", "status", "tags"]},
+    "properties": ["Description", "Due-date", "Kind", "Parent", "Priority", "Project", "Status", "Tags"]},
    {"name": "vault-scan", "status": "ok", "kind_notes": 2, "detail": "Paint a Fence.md, Plan a Garden.md"}]}
 ```
 
@@ -45,10 +45,10 @@ Exit codes: `0` all fine, `1` some item failed, `2` bad arguments.
 
 ## Machine contract (do not rename)
 
-Frontmatter properties: `kind`, `status`, `priority`, `tags`, `description`,
-`due-date`, `parent`, `project` — the base's filters, formulas and dropdowns
+Frontmatter properties: `Kind`, `Status`, `Priority`, `Tags`, `Description`,
+`Due-date`, `Parent`, `Project` — the base's filters, formulas and dropdowns
 read these. Changing the schema is a compute change: edit `pm_lib.SCHEMA`
 and the templates together, run tests.
 
-Base filter rules the validator enforces: a `kind` filter (property presence,
-not folders), no folder scoping, and a per-project `project.contains` embed view.
+Base filter rules the validator enforces: a `Kind` filter (property presence,
+not folders), no folder scoping, and a per-project `Project.contains` embed view.
