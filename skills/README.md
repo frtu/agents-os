@@ -254,12 +254,14 @@ Build and maintain an Obsidian-based knowledge base with LLM assistance.
   /second-brain-reorg split into data, metadata, infra
   /second-brain-reorg create area relevance-ranking
   ```
-- **[project-management](./project-management/)** — Scaffold a project-management system inside an Obsidian vault: one page per work item (project = initiative, epic, story, bug, task) with a shared typed-frontmatter schema and checked parents, plus the one-big-base dashboard (`.base` file) whose vault-wide `Kind` filter gathers them all, and a second base of `this.file` views embedded in parent pages, product pages and the workspace `README.md` (the Portfolio page). Terms: `references/dictionary.md`. Layered scripts (`pm_lib.py` utils + `scaffold_pm.py` orchestrator + entry point) render the templates; statuses `written` / `skipped-exists` / `base-written` / `base-exists` / `error`. Differs from `second-brain-ingest` (processes existing sources; this scaffolds a running system). Usage: `references/usage.md`.
+- **[project-management](./project-management/)** — Scaffold a project-management system inside an Obsidian vault: one page per work item (project = initiative, epic, story, bug, task) with a shared typed-frontmatter schema and checked parents, plus the one-big-base dashboard (`.base` file) whose vault-wide `Kind` filter gathers them all, and a second base of `this.file` views embedded in parent pages, product pages and the workspace `README.md` (the Portfolio page). Terms: `references/dictionary.md`. Layered scripts (`pm_lib.py` utils + `scaffold_pm.py` orchestrator + entry point) render the templates; existing pages change with `--set KEY=VALUE` and are soft-deleted with `--delete` (`Deleted: true`, hidden by the bases); statuses `written` / `skipped-exists` / `modified` / `deleted` / `unchanged` / `base-written` / `base-exists` / `error`. Differs from `second-brain-ingest` (processes existing sources; this scaffolds a running system). Usage: `references/usage.md`.
 
   ```text
   /project-management "Plan a Garden" "Paint a Fence"    # pages + dashboard base
   /project-management "Plan a Garden" --dry-run          # report only
   /project-management "Raised Beds" --kind epic --parent "Plan a Garden"
+  /project-management "Raised Beds" --set "Status=in progress"   # change properties
+  /project-management "Raised Beds" --delete             # soft delete (Deleted: true)
   /project-management --portfolio README.md              # embed the trackers in the workspace README
   ```
 

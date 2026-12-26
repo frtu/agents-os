@@ -136,6 +136,29 @@ def main():
     finally:
         tmp.cleanup()
 
+    # E8 h-modify-and-soft-delete — properties change, the body and the file stay
+    tmp = tempfile.TemporaryDirectory()
+    try:
+        vault = Path(tmp.name) / "vault"
+        (vault / "wiki" / "projects").mkdir(parents=True)
+        before = run("Plan a Garden", vault=vault)[2]["wiki/projects/Plan a Garden.md"]
+        code8, report8, files8 = run("Plan a Garden", "--set", "Status=in progress",
+                                     "--set", "Owner=Sam", vault=vault)
+        changed = files8["wiki/projects/Plan a Garden.md"]
+        code9, report9, files9 = run("Plan a Garden", "--delete", vault=vault)
+        gone = files9["wiki/projects/Plan a Garden.md"]
+        base = files9["wiki/projects/project management.base"]
+        check("E8 h-modify-and-soft-delete",
+              code8 == code9 == 0
+              and [r["status"] for r in report8["results"] + report9["results"]] == ["modified", "deleted"]
+              and "Status: in progress\n" in changed and 'Owner: "Sam"\n' in changed
+              and "Deleted" not in changed and "Deleted: true\n" in gone
+              and gone.split("---\n", 2)[2] == before.split("---\n", 2)[2]
+              and base.count("Deleted != true") == base.count("  - type: ") - 1
+              and "Deleted == true" in base, "")
+    finally:
+        tmp.cleanup()
+
     print(f"\n{sum(results)}/{len(results)} evals passed")
     return 0 if all(results) else 1
 

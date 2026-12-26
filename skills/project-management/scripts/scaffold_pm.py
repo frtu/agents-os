@@ -9,6 +9,9 @@ absent), and reports the vault state. Statuses per item:
     skipped-exists  — page already exists (rerun with --force to rewrite)
     base-written    — dashboard or embed .base created
     base-exists     — dashboard or embed .base already present
+    modified        — properties of an existing page changed (--set)
+    deleted         — page flagged `Deleted: true` (--delete); the file stays
+    unchanged       — page already has these values
     tracker-written — tracker section added to a portfolio or product page
     tracker-updated — tracker section refreshed
     tracker-ok      — tracker section already up to date
@@ -17,6 +20,8 @@ absent), and reports the vault state. Statuses per item:
 
 Usage:
     python3 scaffold_pm.py "Project A" ["Project B" ...] [options]
+    python3 scaffold_pm.py "Project A" --set "Status=in progress" [--set Owner=Sam]
+    python3 scaffold_pm.py "Project A" --delete
 
 Exit codes: 0 all fine, 1 some item failed, 2 bad arguments.
 """
@@ -26,6 +31,7 @@ import argparse
 import json
 import os
 import sys
+from datetime import date
 from pathlib import Path
 
 import pm_lib as lib
@@ -42,7 +48,7 @@ def write_atomic(path: Path, text: str) -> None:
     """Write text atomically (temp file in the same folder + os.replace)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
+    tmp.write_bytes(text.encode("utf-8"))  # line endings as given
     os.replace(tmp, path)
 
 
@@ -63,6 +69,24 @@ def scaffold_page(notes_dir: Path, name: str, force: bool, kind: str = "project"
     write_atomic(path, text)
     return {"name": safe, "status": "written", "path": str(path),
             "properties": sorted(lib.SCHEMA)}
+
+
+def change_page(vault: Path, name: str, values: dict[str, str], kind: str = "",
+                dry_run: bool = False) -> dict:
+    """Set rendered properties of one existing page; return a status dict."""
+    path, problem = lib.find_page(vault, name, kind)
+    if problem:
+        return {"name": name, "status": "error", "detail": problem}
+    result = {"name": name, "path": str(path)}
+    text = path.read_bytes().decode("utf-8")
+    new = lib.set_properties(text, values)
+    if new == text:
+        return {**result, "status": "unchanged"}
+    if dry_run:
+        return {**result, "status": "dry-run"}
+    write_atomic(path, lib.set_properties(new, {"Last Updated": date.today().isoformat()}))
+    return {**result, "status": "deleted" if lib.DELETED in values else "modified",
+            "properties": sorted(values)}
 
 
 def scaffold_base(notes_dir: Path, base_name: str, force: bool, dry_run: bool = False,
@@ -135,9 +159,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--product", action="append", default=[], metavar="PAGE",
                     help="add or refresh the product tracker in a product page "
                          "(path relative to the vault, repeatable)")
-    ap.add_argument("--kind", default="project",
+    ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", dest="changes",
+                    help="change a property of the named existing pages (repeatable; empty "
+                         "value clears it): "
+                         + ", ".join(lib.PLAIN_PROPERTIES + lib.TEXT_PROPERTIES))
+    ap.add_argument("--delete", action="store_true",
+                    help="soft-delete the named existing pages: set `Deleted: true`, keep the "
+                         "file. The bases hide them. Undo: remove the property")
+    ap.add_argument("--kind", default="",
                     choices=[*lib.PAGE_TEMPLATES, *lib.KIND_ALIASES],
-                    help="work-item kind of the pages (default: project; initiative = project)")
+                    help="work-item kind of the pages (default: project; initiative = project). "
+                         "With --set or --delete: only match pages of this kind")
     ap.add_argument("--parent", default="",
                     help="parent note name; required for epic (project), story and bug "
                          "(epic or project) and task (story or bug)")
@@ -157,6 +189,22 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if not (args.names or args.portfolio or args.product):
         ap.error("give at least one page name, --portfolio or --product")
     args.kind = lib.KIND_ALIASES.get(args.kind, args.kind)
+    if args.changes or args.delete:
+        if args.changes and args.delete:
+            ap.error("--set and --delete are exclusive")
+        if not args.names:
+            ap.error("--set and --delete need at least one page name")
+        if args.parent or args.portfolio or args.product or args.force:
+            ap.error("--set and --delete take no --parent, --portfolio, --product or --force")
+        args.values = {lib.DELETED: "true"} if args.delete else {}
+        for change in args.changes:
+            key, equals, value = change.partition("=")
+            rendered, problem = lib.property_line(key.strip(), value)
+            if not equals or problem:
+                ap.error(problem or f"--set takes KEY=VALUE, not {change!r}")
+            args.values[key.strip()] = rendered
+        return args
+    args.kind = args.kind or "project"
     allowed = lib.ALLOWED_PARENTS[args.kind]
     if allowed and not args.parent:
         ap.error(f"--kind {args.kind} needs --parent ({' or '.join(allowed)})")
@@ -169,6 +217,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     notes_dir = Path(args.vault) / args.notes_dir
     results: list[dict] = []
+
+    if args.changes or args.delete:
+        results = [change_page(Path(args.vault), name, args.values, args.kind, args.dry_run)
+                   for name in args.names]
+        print_report(results, args.json, args.quiet)
+        return 1 if any(r["status"] == "error" for r in results) else 0
 
     project = ""
     if args.parent:

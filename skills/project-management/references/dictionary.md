@@ -60,6 +60,12 @@ Cancelled for a task) from execution. A page has one `Status`, which covers both
 | `blocked` (optional) | Ready | Blocked |
 | `completed` | Ready, then Archived | Completed |
 
+## Soft delete
+
+A page with `Deleted: true` is deleted for the trackers but kept in the vault. It
+is not a `Status`: the last status stays readable, and removing the property
+restores the item. Its children are not deleted with it.
+
 ## Older labels
 
 Numbered labels from earlier note templates, and the value to use now. The

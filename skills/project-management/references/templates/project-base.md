@@ -18,6 +18,7 @@ views:
     name: All Projects
     filters:
       and:
+        - Deleted != true
         - Kind.contains("project")
         - '!Status.contains("completed")'
     groupBy:
@@ -39,6 +40,7 @@ views:
     name: Epics
     filters:
       and:
+        - Deleted != true
         - Kind.contains("epic")
         - '!Status.contains("completed")'
     groupBy:
@@ -60,6 +62,7 @@ views:
     name: Stories & Bugs
     filters:
       and:
+        - Deleted != true
         - or:
             - Kind.contains("story")
             - Kind.contains("bug")
@@ -84,6 +87,7 @@ views:
     name: Tasks
     filters:
       and:
+        - Deleted != true
         - Kind.contains("task")
         - '!Status.contains("completed")'
     groupBy:
@@ -105,6 +109,7 @@ views:
     name: Ideas
     filters:
       and:
+        - Deleted != true
         - Kind.contains("idea")
         - '!Status.contains("completed")'
     order:
@@ -120,6 +125,7 @@ views:
     name: Attention
     filters:
       and:
+        - Deleted != true
         - '!Status.contains("completed")'
         - or:
             - Status.contains("blocked")
@@ -143,6 +149,7 @@ views:
     name: Project Board
     filters:
       and:
+        - Deleted != true
         - Kind.contains("project")
         - '!Status.contains("completed")'
     groupBy:
@@ -162,6 +169,7 @@ views:
     name: Archive
     filters:
       and:
+        - Deleted != true
         - Status.contains("completed")
     order:
       - file.name
@@ -173,6 +181,22 @@ views:
         direction: ASC
       - property: file.name
         direction: ASC
+  - type: table
+    name: Deleted
+    filters:
+      and:
+        - Deleted == true
+    order:
+      - file.name
+      - Kind
+      - Status
+      - Parent
+      - Last Updated
+    sort:
+      - property: Last Updated
+        direction: DESC
+      - property: file.name
+        direction: ASC
 ```
 
 ## Rules encoded here (do not restate in outputs)
@@ -180,5 +204,8 @@ views:
 - **No folder filter.** The base scopes the whole vault; membership is
   `Kind` presence, so scattered notes still gather in one view.
 - **Completed work** leaves the active views and shows in `Archive`.
+- **Soft-deleted items** (`Deleted: true`) leave every view and show only in
+  `Deleted`. A page without the property is not deleted: test `!= true`, never
+  `== false`.
 - **Nothing here depends on `this.file`.** Page-dependent views belong to
   `embed-base.md`, whose filter table also explains the filters used here.

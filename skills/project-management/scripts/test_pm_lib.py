@@ -164,6 +164,49 @@ class TestScanAndValidate(TempVaultTestCase):
         self.assertEqual(lib.validate_page(ok), [])
 
 
+class TestSetProperties(TempVaultTestCase):
+    def test_only_the_named_lines_change(self):
+        text = lib.page("Plan a Garden")
+        new = lib.set_properties(text, {"Status": "blocked"})
+        self.assertEqual(new.replace("Status: blocked", "Status: unstarted"), text)
+
+    def test_multi_line_value_is_replaced_whole_and_absent_added(self):
+        text = "---\nKind: epic\ndescription: >\n  one\n\n  two\nTags:\n- a\n- b\nOwner:\n---\nDescription: body\n"
+        new = lib.set_properties(text, {"Description": '"x"', "Tags": "[]", "Deleted": "true"})
+        self.assertEqual(new, "---\nKind: epic\nDescription: \"x\"\nTags: []\nOwner:\nDeleted: true\n---\nDescription: body\n")
+
+    def test_line_endings_are_kept(self):
+        text = "---\r\nKind: epic\r\nOwner: a\r\n---\r\nbody\r\nmixed\n"
+        self.assertEqual(lib.set_properties(text, {"Owner": '"b"'}),
+                         text.replace("Owner: a", 'Owner: "b"'))
+
+    def test_any_text_reads_back_as_given(self):
+        for value in ('say "hi": #1 \\ [x]', "it's\ntwo lines", "https://example.com/a?b=c", "- é", "---"):
+            rendered, problem = lib.property_line("Description", value)
+            text = lib.set_properties(lib.page("P"), {"Description": rendered})
+            self.assertEqual((problem, lib.property_of(text, "Description")), ("", value))
+
+    def test_bad_values_are_refused(self):
+        for key, value in (("Priority", "urgent"), ("Due-date", "2027-02-30"), ("Due-date", "20270203"),
+                           ("Status", "a: b"), ("Kind", "epic"), ("Deleted", "true"), ("Tags", "a")):
+            self.assertTrue(lib.property_line(key, value)[1], (key, value))
+        self.assertEqual(lib.property_line("Due-date", ""), ("", ""))
+
+    def test_deleted_only_when_explicitly_true(self):
+        for value, expected in (("true", True), ("True", True), ("false", False), ("", False)):
+            self.assertIs(lib.is_deleted(f"---\nKind: epic\nDeleted: {value}\n---\n"), expected)
+        self.assertFalse(lib.is_deleted(lib.page("P")))
+
+    def test_deleted_parent_is_refused(self):
+        page = lib.set_properties(lib.page("Plan a Garden"), {"Deleted": "true"})
+        (self.notes / "Plan a Garden.md").write_text(page, encoding="utf-8")
+        self.assertIn("is deleted", lib.resolve_parent(self.vault, "epic", "Plan a Garden")[1])
+
+    def test_every_view_must_handle_the_flag(self):
+        fixed = lib.base_yaml() + "\n  - type: table\n    name: Fixed\n"
+        self.assertEqual(lib.validate_base(fixed), ["view ignores the Deleted flag: Fixed"])
+
+
 class TestOrchestrator(TempVaultTestCase):
     def run_main(self, *argv):
         out, err = StringIO(), StringIO()
@@ -204,6 +247,45 @@ class TestOrchestrator(TempVaultTestCase):
         self.assertEqual(code, 0)
         self.assertEqual(list(self.notes.glob("*.md")), [])
         self.assertEqual(list(self.notes.glob("*.base")), [])
+
+    def test_change_and_delete_an_existing_page(self):
+        (self.vault / "raw.md").write_bytes(b"\x80 not text")  # unrelated files are not read
+        path = self.notes / "sub" / "Raised Beds.md"
+        path.parent.mkdir()
+        path.write_text("---\nKind: epic\nStatus: unstarted\n---\nbody\n", encoding="utf-8")
+        common = ("--vault", str(self.vault), "--json")
+
+        def status(*argv):
+            code, out = self.run_main("Raised Beds", *argv, *common)
+            return code, json.loads(out)["results"][0]["status"]
+
+        self.assertEqual(status("--set", "Status=blocked", "--dry-run"), (0, "dry-run"))
+        self.assertIn("Status: unstarted", path.read_text(encoding="utf-8"))
+        self.assertEqual(status("--set", "Status=blocked"), (0, "modified"))
+        self.assertEqual(status("--set", "Status=blocked"), (0, "unchanged"))
+        self.assertEqual(status("--delete", "--kind", "story"), (1, "error"))
+        self.assertEqual(status("--delete"), (0, "deleted"))
+        self.assertEqual(status("--delete"), (0, "unchanged"))
+        self.assertRegex(path.read_text(encoding="utf-8"),
+                         r"^---\nKind: epic\nStatus: blocked\nLast Updated: [\d-]+\nDeleted: true\n---\nbody\n$")
+        self.assertEqual(list(self.vault.rglob("*.base")), [])
+
+    def test_missing_or_ambiguous_page_is_an_error(self):
+        code, _ = self.run_main("Nope", "--delete", "--vault", str(self.vault))
+        self.assertEqual(code, 1)
+        for folder in ("a", "b", ".trash"):
+            (self.notes / folder).mkdir()
+            (self.notes / folder / "Twin.md").write_text("---\nKind: epic\n---\n", encoding="utf-8")
+        code, out = self.run_main("Twin", "--delete", "--vault", str(self.vault))
+        self.assertEqual(code, 1)
+        self.assertIn("2 pages", out)
+
+    def test_bad_change_arguments_exit_2(self):
+        for argv in (["--delete"], ["P", "--set", "Status"], ["P", "--set", "Kind=epic"],
+                     ["P", "--delete", "--set", "Status=blocked"], ["P", "--delete", "--force"]):
+            with self.assertRaises(SystemExit) as caught, redirect_stderr(StringIO()):
+                orch.main([*argv, "--vault", str(self.vault)])
+            self.assertEqual(caught.exception.code, 2)
 
     def test_error_on_empty_name(self):
         code, out = self.run_main('  ///  ', "--vault", str(self.vault), "--notes-dir", "projects", "--json")

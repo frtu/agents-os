@@ -13,6 +13,8 @@ scripts/project-management.sh "Raised Beds" --kind epic --parent "Plan a Garden"
 scripts/project-management.sh "Build the First Bed" --kind story --parent "Raised Beds"
 scripts/project-management.sh "Buy Planks" --kind task --parent "Build the First Bed"
 scripts/project-management.sh --portfolio README.md --product "wiki/Seeds.md"   # trackers only
+scripts/project-management.sh "Raised Beds" --set "Status=in progress" --set Owner=Sam
+scripts/project-management.sh "Raised Beds" --delete          # soft delete: Deleted: true
 scripts/project-management.sh --test                          # unit tests (offline)
 python3 evals/run_evals.py                                    # evals (offline)
 ```
@@ -26,7 +28,9 @@ Requires `python3` (stdlib only). No venv, no third-party packages.
 | `names...` | none | One page per name. Required unless `--portfolio` or `--product` is given |
 | `--portfolio README` | none | Add or refresh the portfolio tracker in a workspace README (vault-relative, repeatable) |
 | `--product PAGE` | none | Add or refresh the product tracker in a product page (vault-relative, repeatable) |
-| `--kind KIND` | `project` | `project` (or `initiative`), `epic`, `story`, `bug`, `task` |
+| `--set KEY=VALUE` | none | Change a property of the named **existing** pages (repeatable; an empty value clears it): `Priority`, `Effort`, `Status`, `Due-date`, `Owner`, `Ref link`, `Doc link`, `Description`. Also sets `Last Updated` |
+| `--delete` | off | Soft-delete the named existing pages: `Deleted: true`, the file stays. Undo by removing the property |
+| `--kind KIND` | `project` | `project` (or `initiative`), `epic`, `story`, `bug`, `task`. With `--set` / `--delete`: optional, only match pages of that kind |
 | `--parent NAME` | none | Parent note, looked up by name in the whole vault. Required for every kind except `project`; `Project` is filled from it |
 | `--vault DIR` | `.` | Vault root (the folder holding `.obsidian/`) |
 | `--notes-dir DIR` | `vault/wiki/projects` if it exists, else `projects` | Where pages and the base file are written (vault-relative) |
@@ -49,8 +53,11 @@ Requires `python3` (stdlib only). No venv, no third-party packages.
 
 Status vocabulary: `written`, `skipped-exists`, `base-written`, `base-exists`,
 `tracker-written`, `tracker-updated`, `tracker-ok`, `tracker-skipped`, `tracker-dry-run`,
-`dry-run`, `base-dry-run`, `ok` (vault-scan), `error` (with `detail`).
+`modified`, `deleted`, `unchanged`, `dry-run`, `base-dry-run`, `ok` (vault-scan), `error` (with `detail`).
 A missing parent, or one of the wrong kind, gives `error` and writes nothing.
+`--set` and `--delete` look for the page by name in the whole vault, report one
+line per page and touch nothing else (no base file, no scan). None or several
+pages with that name gives `error`. An invalid key or value is a bad argument.
 Exit codes: `0` all fine, `1` some item failed, `2` bad arguments.
 
 ## Machine contract (do not rename)
@@ -58,13 +65,18 @@ Exit codes: `0` all fine, `1` some item failed, `2` bad arguments.
 Frontmatter properties: `Category`, `Kind`, `Tags`, `Product`, `Domain`,
 `Parent`, `Priority`, `Effort`, `Status`, `Due-date`, `Owner`,
 `Collaborators`, `Ref link`, `Doc link`, `Source links`, `Description`,
-`Created`, `Last Updated`, `Project`. The base's filters, formulas and dropdowns
+`Created`, `Last Updated`, `Project`, and `Deleted` (only on deleted pages). The base's filters, formulas and dropdowns
 read these. Changing the schema is a compute change: edit `pm_lib.SCHEMA`
 and the templates together, run tests.
 
 Filter rules the validators enforce. Dashboard: a `Kind` filter (property
 presence), no folder scoping, nothing depending on `this.file`. Embed base: a
 `Kind` filter, and every view depending on `this.file`.
+
+Every view also handles `Deleted`. A base file written before that flag existed is
+not refreshed: add `- Deleted != true` under its top-level `filters: and:`, or
+rewrite it with `--force` (this drops manual changes to the base, and rewrites
+any page named in the same run).
 
 Pages written before the embed base existed point at `{name}.base#Project Embed`.
 That view is no longer in the template: keep it in an existing dashboard, or

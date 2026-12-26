@@ -7,6 +7,8 @@ they are given:
 
 - SCHEMA          — the note property schema (machine contract)
 - page()          — render one note of any kind from its page template
+- set_properties() — change frontmatter properties, leaving the rest of the note as is
+- find_page()     — locate one existing note by name
 - base_yaml()     — render the dashboard .base file from the base template
 - scan_vault()    — find existing notes that carry a `kind` property
 - validate_base() — check a rendered .base file against the schema rules
@@ -15,6 +17,7 @@ Run tests: python3 test_pm_lib.py
 """
 from __future__ import annotations
 
+import json
 import re
 from datetime import date
 from pathlib import Path
@@ -45,6 +48,12 @@ SCHEMA: dict[str, str] = {
 
 STATUS_VALUES = ["backlog", "unstarted", "in progress", "completed"]
 PRIORITY_VALUES = ["high", "medium", "low"]
+# What --set may change. Plain values are written as is; the others are quoted text.
+# Kind, Parent, Project and the dates are managed by the script, lists by hand.
+PLAIN_PROPERTIES = ["Priority", "Effort", "Status", "Due-date"]
+TEXT_PROPERTIES = ["Owner", "Ref link", "Doc link", "Description"]
+# Soft delete: `Deleted: true`. Absent means not deleted, so SCHEMA does not list it.
+DELETED = "Deleted"
 KIND_VALUES = ["project", "epic", "story", "bug", "task", "idea"]
 
 # Alias -> stored Kind. The dictionary (references/dictionary.md) explains the terms.
@@ -192,6 +201,62 @@ def add_tracker(text: str, tracker: str, base_name: str = "project management") 
 
 
 # --------------------------------------------------------------------------- #
+# Changing an existing note
+# --------------------------------------------------------------------------- #
+
+def property_line(key: str, value: str) -> tuple[str, str]:
+    """Return (rendered value, problem) for one settable property; '' clears it."""
+    if key not in PLAIN_PROPERTIES + TEXT_PROPERTIES:
+        return "", (f"cannot set {key!r}: one of "
+                    f"{', '.join(PLAIN_PROPERTIES + TEXT_PROPERTIES)}")
+    value = value.strip()
+    if key in TEXT_PROPERTIES:
+        # A JSON string is a valid YAML double-quoted one: any text stays on one line.
+        return json.dumps(value, ensure_ascii=False), ""
+    if key == "Priority" and value and value not in PRIORITY_VALUES:
+        return "", f"Priority must be one of {', '.join(PRIORITY_VALUES)}, not {value!r}"
+    if key == "Due-date" and value:
+        try:
+            if date.fromisoformat(value).isoformat() != value:
+                raise ValueError
+        except ValueError:
+            return "", f"Due-date must be YYYY-MM-DD, not {value!r}"
+    if value and not re.fullmatch(r"\w[\w -]*", value):
+        return "", f"{key} takes letters, digits, spaces and hyphens, not {value!r}"
+    return value, ""
+
+
+def set_properties(text: str, values: dict[str, str]) -> str:
+    """Return the note with these frontmatter properties set to rendered values.
+
+    Only their lines change (a multi-line value is replaced whole; an absent
+    property is added at the end). Line endings are kept.
+    """
+    match = re.match(r"---\r?\n(.*?\r?\n)---[ \t]*(?:\r?\n|\Z)", text, re.S)
+    if not match:
+        raise ValueError("no frontmatter")
+    block = match.group(1)
+    crlf = "\r\n" in block
+    block = block.replace("\r\n", "\n")
+    for key, value in values.items():
+        line = f"{key}: {value}".rstrip() + "\n"
+        # The property's line, then its indented or "- " continuation lines.
+        pattern = re.compile(rf"^{re.escape(key)}[ \t]*:.*\n"
+                             r"(?:(?:[ \t]*\n)*(?:[ \t]+\S.*|-(?:[ \t].*)?)\n)*", re.M | re.I)
+        block, count = pattern.subn(lambda _: line, block, count=1)
+        if not count:
+            block += line
+    if crlf:
+        block = block.replace("\n", "\r\n")
+    return text[:match.start(1)] + block + text[match.end(1):]
+
+
+def is_deleted(text: str) -> bool:
+    """True only when the note says `Deleted: true` (absent = not deleted)."""
+    return property_of(text, DELETED).lower() == "true"
+
+
+# --------------------------------------------------------------------------- #
 # Vault scanning & validation
 # --------------------------------------------------------------------------- #
 
@@ -206,6 +271,24 @@ def scan_vault(notes_dir: Path) -> list[Path]:
     return found
 
 
+def find_page(vault: Path, name: str, kind: str = "") -> tuple[Path | None, str]:
+    """Return (path, problem) of the one work-item note with this name.
+
+    Looks in the whole vault, hidden folders (the trash) excepted. `kind`
+    narrows the search when given.
+    """
+    kinds = [kind] if kind else KIND_VALUES
+    found = [p for p in sorted(vault.rglob("*.md")) if p.stem == name
+             and not any(part.startswith(".") for part in p.relative_to(vault).parts[:-1])
+             and property_of(p.read_text(encoding="utf-8"), "Kind").lower() in kinds]
+    if len(found) == 1:
+        return found[0], ""
+    if not found:
+        return None, f"no {kind or 'work-item'} page named {name!r} in the vault"
+    return None, f"{len(found)} pages are named {name!r}: " + ", ".join(
+        str(p.relative_to(vault)) for p in found)
+
+
 def frontmatter_block_of(text: str) -> str | None:
     """Return the frontmatter block of a note, or None when it has none."""
     match = FRONTMATTER_RE.match(text)
@@ -216,7 +299,11 @@ def property_of(text: str, key: str) -> str:
     """Return a scalar frontmatter value without quotes or [[ ]], '' when absent."""
     match = re.search(rf"^{re.escape(key)}:[ \t]*(.*)$", frontmatter_block_of(text) or "",
                       re.M | re.I)
-    value = match.group(1).strip().strip("\"'") if match else ""
+    value = match.group(1).strip() if match else ""
+    try:
+        value = json.loads(value) if value.startswith('"') else value.strip("'")
+    except ValueError:
+        value = value.strip("\"'")
     return re.sub(r"^\[\[(.*?)(?:\|.*)?\]\]$", r"\1", value)
 
 
@@ -226,13 +313,17 @@ def resolve_parent(vault: Path, kind: str, parent: str) -> tuple[str, str]:
     The parent must exist in the vault with a kind allowed for the child. The
     project is the parent itself, or the one the parent belongs to.
     """
-    found = {}
+    found, deleted = {}, False
     for path in sorted(vault.rglob("*.md")):
         if path.stem == parent:
             text = path.read_text(encoding="utf-8")
             parent_kind = property_of(text, "Kind").lower()
-            if parent_kind:
+            if parent_kind and is_deleted(text):
+                deleted = True
+            elif parent_kind:
                 found[parent_kind] = text
+    if not found and deleted:
+        return "", f"parent {parent!r} is deleted: remove its Deleted property first"
     if not found:
         return "", f"parent {parent!r} not found in the vault: create it first"
     allowed = ALLOWED_PARENTS[kind]
@@ -247,8 +338,9 @@ def resolve_parent(vault: Path, kind: str, parent: str) -> tuple[str, str]:
 def validate_base(yaml_text: str) -> list[str]:
     """Check rendered base YAML against the schema rules; return problems ([] = valid).
 
-    Flags a missing kind filter, folder scoping (paths in filters) and
-    a page-dependent view (it belongs to the embed base).
+    Flags a missing kind filter, folder scoping (paths in filters),
+    a page-dependent view (it belongs to the embed base) and a view that
+    ignores the Deleted flag.
     """
     problems = []
     if 'kind.contains' not in yaml_text.lower():
@@ -257,6 +349,9 @@ def validate_base(yaml_text: str) -> list[str]:
         problems.append("folder scoping found: the dashboard must filter by property, not location")
     if "this.file" in yaml_text:
         problems.append("page-dependent view found: it belongs to the embed base")
+    for view in re.split(r"^  - type: ", yaml_text, flags=re.M)[1:]:
+        if DELETED not in view:
+            problems.append(f"view ignores the Deleted flag: {view_names(view)[0]}")
     return problems
 
 
@@ -265,6 +360,8 @@ def validate_embed_base(yaml_text: str) -> list[str]:
     problems = []
     if "!Kind.isEmpty()" not in yaml_text:
         problems.append("no kind filter: the base would list every note in the vault")
+    if f"{DELETED} != true" not in yaml_text:
+        problems.append("no Deleted filter: soft-deleted notes would show")
     views = re.split(r"^  - type: ", yaml_text, flags=re.M)[1:]
     for view in views:
         if "this.file" not in view:

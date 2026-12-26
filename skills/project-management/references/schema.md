@@ -31,6 +31,15 @@ below; each has its own dashboard view, except `idea`.
 | `Created`, `Last Updated` | date | ISO dates, set to today by the script | display, sort |
 | `Description`, `cover`, `topics` | text/list | metadata; `cover` feeds card views | display |
 
+### Soft delete
+
+| Property | Type | Values / purpose | Used by |
+| --- | --- | --- | --- |
+| `Deleted` | checkbox | `true` = soft-deleted; absent = not deleted. Set by `--delete`, never rendered on a new page | every base view |
+
+The file, its children and the links to it stay as they are. To restore a page,
+remove the property.
+
 ### Optional: initiative properties
 
 For a project that resolves a friction or problem, add these by hand; the

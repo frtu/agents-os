@@ -2,9 +2,10 @@
 name: project-management
 description: >
   Create Obsidian pages for projects (initiatives), epics, stories, bugs and
-  tasks, and the one-big-base dashboard that gathers them into a single Bases
+  tasks, modify or soft-delete them, and build the one-big-base dashboard that gathers them into a single Bases
   file. Use when the user says "create a project page", "new initiative",
-  "add an epic / story / bug / task", "portfolio page", "embed the trackers in
+  "add an epic / story / bug / task", "change the status / owner / due date of a project", "delete an epic",
+  "portfolio page", "embed the trackers in
   the README or a product page", "new project in Obsidian", "gather all my projects into a
   base", "project dashboard", "obsidian base for projects", or wants a
   project-management scaffold inside an Obsidian vault. Differs from
@@ -12,7 +13,7 @@ description: >
   scaffolds a running PM system) and /bootstrap-python (creates a code
   project, not a PM system).
 allowed-tools: Bash Read Glob Grep Write Edit Skill
-version: 0.3.0
+version: 0.4.0
 ---
 
 # Project Management — Obsidian project pages + one-big-base dashboard
@@ -78,7 +79,16 @@ ecosystem via an embedded view.
    | `base-written` / `base-exists` | Dashboard or embed file created / already present; report its path |
    | `tracker-written` / `tracker-updated` / `tracker-ok` | Section added / refreshed / already current; report the page |
    | `tracker-skipped` | The page has its own section with that heading, or broken markers. Tell the user; don't edit it |
+   | `modified` / `deleted` / `unchanged` | Page changed / flagged `Deleted: true` / already so; report the page |
    | `error` | Show `detail`; don't guess a fix |
+
+   **To change or delete existing pages**, name them with `--set` or `--delete`
+   instead; nothing is scaffolded:
+
+   ```bash
+   …/project-management.sh "<Name>" --set "Status=in progress" --set "Owner=<who>"
+   …/project-management.sh "<Name>" --delete      # Deleted: true, the file stays
+   ```
 
 3. **Verify the wiring.** Open the base in Obsidian (or ask the user to): the
    dashboard view must list every project note, and an embedded view inside a
@@ -95,6 +105,8 @@ ecosystem via an embedded view.
   YAML when the script can render it; edit
   `references/templates/*.md` to change the format, not the scripts.
 - **Never overwrite silently.** `--force` only on the user's request.
+- **Delete means `Deleted: true`.** Never remove a page file. Children are not
+  deleted with it: name them too if the user wants that.
 - **Two bases, many views.** One dashboard, one base for embeds. Aggregate by filtering on the `Kind` property
   across the whole vault; never scaffold per-folder bases. The portfolio views
   are the one exception to property filtering: a portfolio is a folder.

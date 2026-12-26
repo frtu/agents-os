@@ -12,6 +12,7 @@ filters:
   and:
     - "!Kind.isEmpty()"
     - file.path != this.file.path
+    - Deleted != true
 properties:
   note.Due-date:
     displayName: Due
@@ -223,6 +224,7 @@ rename a view here and in the page templates together.
 | `file.inFolder(this.file.folder)` | Everything in the page's folder and below: the portfolio |
 | `Kind.contains("epic")` | One kind; several go under `or` |
 | `!Status.contains("completed")` | Active work |
+| `Deleted != true` | Everything except soft-deleted items; a page without the property is kept. On the whole file here, on each view of the dashboard |
 | Blocked, or `note["Due-date"] < today()` | What needs attention |
 
 `file.inFolder` is only for the portfolio, which *is* a folder. Everywhere else,
