@@ -8,6 +8,7 @@ they are given:
 - SCHEMA          — the note property schema (machine contract)
 - page()          — render one note of any kind from its page template
 - set_properties() — change frontmatter properties, leaving the rest of the note as is
+- owner_value()   — the Owner of a note: a link to the member page when there is one
 - find_page()     — locate one existing note by name
 - base_yaml()     — render the dashboard .base file from the base template
 - scan_vault()    — find existing notes that carry a `kind` property
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from datetime import date
 from pathlib import Path
 
@@ -54,6 +56,8 @@ PLAIN_PROPERTIES = ["Priority", "Effort", "Status", "Due-date"]
 TEXT_PROPERTIES = ["Owner", "Ref link", "Doc link", "Description"]
 # Soft delete: `Deleted: true`. Absent means not deleted, so SCHEMA does not list it.
 DELETED = "Deleted"
+# Member pages of a wiki: one per person, named in kebab case.
+MEMBERS = Path("people") / "members"
 KIND_VALUES = ["project", "epic", "story", "bug", "task", "idea"]
 
 # Alias -> stored Kind. The dictionary (references/dictionary.md) explains the terms.
@@ -133,11 +137,11 @@ def link(name: str) -> str:
 
 
 def page(name: str, kind: str = "project", parent: str = "", project: str = "",
-         base_name: str = "project management") -> str:
+         base_name: str = "project management", owner: str = "") -> str:
     """Render one note: schema frontmatter + the body skeleton of its kind.
 
     A project links to itself in Project. Created and Last Updated are set to
-    today. The bug-only block of the story template is kept for a bug only.
+    today. Owner stays empty when not given. The bug-only block of the story template is kept for a bug only.
     """
     section = _strip_template_prose(load_template(PAGE_TEMPLATES[kind]),
                                     "## Body skeleton (fenced)")
@@ -154,6 +158,8 @@ def page(name: str, kind: str = "project", parent: str = "", project: str = "",
     schema = {**SCHEMA, "Kind": kind, "Parent": link(parent),
               "Project": link(name if kind == "project" else project),
               "Created": today, "Last Updated": today}
+    if owner.strip():
+        schema["Owner"] = property_line("Owner", owner)[0]
     return f"{frontmatter_block(schema)}\n\n{body}"
 
 
@@ -305,6 +311,75 @@ def property_of(text: str, key: str) -> str:
     except ValueError:
         value = value.strip("\"'")
     return re.sub(r"^\[\[(.*?)(?:\|.*)?\]\]$", r"\1", value)
+
+
+def label_of(text: str, key: str) -> str:
+    """Return a frontmatter value as displayed: a link gives its label, else its note name."""
+    match = re.search(rf"^{re.escape(key)}:[ \t]*[\"']?\[\[[^\]|]*\|([^\]]*)\]\][\"']?[ \t]*$",
+                      frontmatter_block_of(text) or "", re.M | re.I)
+    if match and match.group(1).strip():
+        return match.group(1).replace('\\"', '"').replace("\\\\", "\\").strip()
+    value = property_of(text, key)
+    linked = re.search(rf"^{re.escape(key)}:[ \t]*[\"']?\[\[", frontmatter_block_of(text) or "",
+                       re.M | re.I)
+    return value.rsplit("/", 1)[-1].removesuffix(".md") if linked else value
+
+
+# --------------------------------------------------------------------------- #
+# Owner -> member page
+# --------------------------------------------------------------------------- #
+
+def slug(name: str) -> str:
+    """Kebab-case page name of a person: accents dropped, lower case."""
+    plain = unicodedata.normalize("NFKD", name)
+    plain = "".join(c for c in plain if not unicodedata.combining(c)).casefold()
+    return re.sub(r"[\W_]+", "-", plain).strip("-")
+
+
+def members_dir(folder: Path) -> Path | None:
+    """Nearest `people/members` going up from a folder, within its repository or vault."""
+    for up in (folder.resolve(), *folder.resolve().parents):
+        if (up / MEMBERS).is_dir():
+            return up / MEMBERS
+        if (up / ".git").exists() or (up / ".obsidian").exists():
+            return None
+    return None
+
+
+def aliases_of(text: str) -> list[str]:
+    """Aliases of a note, from an inline (`[a, b]`) or a block (`- a`) list."""
+    block = frontmatter_block_of(text) or ""
+    match = re.search(r"^alias(?:es)?:[ \t]*(.*)((?:\n[ \t]*-[ \t].*)*)", block, re.M | re.I)
+    if not match:
+        return []
+    items = match.group(1).strip().strip("[]").split(",")
+    items += [line.strip()[1:] for line in match.group(2).splitlines() if line.strip()]
+    return [i.strip().strip("\"'") for i in items if i.strip()]
+
+
+def owner_value(name: str, folder: Path) -> str:
+    """Owner of a note kept in `folder`: `[[page|name]]` when the wiki has one
+    member page for that name, else the name as given (a link is kept as is).
+
+    Best match first: page name, alias, then a scoped `{name}-ref-{topic}` page.
+    Several pages at the same level are ambiguous: no link.
+    """
+    name = name.strip()
+    key = slug(name)
+    members = members_dir(folder) if key and not re.search(r"[\[\]|\r\n]", name) else None
+    if not members:
+        return name
+    pages = sorted(members.rglob("*.md"))
+    levels = (
+        lambda p: slug(p.stem) == key,
+        lambda p: key in map(slug, aliases_of(p.read_text(encoding="utf-8", errors="replace"))),
+        lambda p: slug(p.stem).startswith(f"{key}-ref-"),
+    )
+    for matches in levels:
+        found = [p.stem for p in pages if matches(p)]
+        if found:
+            return f"[[{found[0]}|{name}]]" if len(found) == 1 else name
+    return name
 
 
 def resolve_parent(vault: Path, kind: str, parent: str) -> tuple[str, str]:

@@ -12,6 +12,7 @@ scripts/project-management.sh "Plan a Garden" --dry-run       # paths + statuses
 scripts/project-management.sh "Raised Beds" --kind epic --parent "Plan a Garden"
 scripts/project-management.sh "Build the First Bed" --kind story --parent "Raised Beds"
 scripts/project-management.sh "Buy Planks" --kind task --parent "Build the First Bed"
+scripts/project-management.sh "Paint It" --kind task --parent "Build the First Bed" --owner "Alice"
 scripts/project-management.sh --portfolio README.md --product "wiki/Seeds.md"   # trackers only
 scripts/project-management.sh "Raised Beds" --set "Status=in progress" --set Owner=Sam
 scripts/project-management.sh "Raised Beds" --delete          # soft delete: Deleted: true
@@ -32,6 +33,7 @@ Requires `python3` (stdlib only). No venv, no third-party packages.
 | `--delete` | off | Soft-delete the named existing pages: `Deleted: true`, the file stays. Undo by removing the property |
 | `--kind KIND` | `project` | `project` (or `initiative`), `epic`, `story`, `bug`, `task`. With `--set` / `--delete`: optional, only match pages of that kind |
 | `--parent NAME` | none | Parent note, looked up by name in the whole vault. Required for every kind except `project`; `Project` is filled from it |
+| `--owner NAME` | none | Accountable person or team, written to `Owner` of every new page in the run. On existing pages use `--set Owner=NAME` |
 | `--vault DIR` | `.` | Vault root (the folder holding `.obsidian/`) |
 | `--notes-dir DIR` | `vault/wiki/projects` if it exists, else `projects` | Where pages and the base file are written (vault-relative) |
 | `--base-name NAME` | `project management` | Dashboard file name (`{name}.base`); the embed base is `{name} embed.base` |
@@ -39,6 +41,19 @@ Requires `python3` (stdlib only). No venv, no third-party packages.
 | `-f/--force` | off | Rewrite existing pages/base |
 | `--json` | off | JSON report on stdout |
 | `-q/--quiet` | off | Statuses only |
+
+## Owner links
+
+With `--owner` and `--set Owner=`, a name that has a member page becomes a link to it:
+`Alice Martin` → `"[[alice-martin|Alice Martin]]"`. The page comes from the wiki, the label is
+the name you gave.
+
+- Pages searched: the nearest `people/members/` going up from the note's folder
+  (`wiki/projects/` → `wiki/people/members/`), within the same repository or vault.
+- Best match first, ignoring case and accents: page name, an entry of its `Aliases`, then a
+  scoped page `{name}-ref-{topic}`.
+- No match, or several at the same level: the plain name. A link you pass is kept as is.
+- Existing pages keep their plain name until `Owner` is set again.
 
 ## Output contract (`--json`)
 

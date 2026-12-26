@@ -23,8 +23,8 @@
 
 | Need | Skill entry point |
 | --- | --- |
-| create | `scripts/project-management.sh NAME --kind --parent --json` |
-| retrieve | `scripts/pm_lib.py`: `scan_vault()`, `property_of()` |
+| create | `scripts/project-management.sh NAME --kind --parent --owner --json` |
+| retrieve | `scripts/pm_lib.py`: `scan_vault()`, `property_of()`, `label_of()` (Owner) |
 | modify | `… NAME --set KEY=VALUE --json` |
 | soft delete | `… NAME --delete --json` (`Deleted: true`), read with `is_deleted()` |
 
@@ -73,6 +73,13 @@ Errors: `404`, `409`, `422`, `501` (title *Not Available*), `502`.
   soft delete were added to the skill instead (2026-12-27).
 - Deleting children with their parent: one call would hide work nobody named.
 - Dropping unrecordable fields silently: hides data loss (P9).
+- Refusing an assignee that has an account id (until 2026-12-27): every Jira
+  assignee has one, so none could be recorded. The id is dropped, as documented
+  in FR-14, and the response shows it.
+- Matching member pages in the backend: the skill owns the note format, and its
+  users would not get the links.
+- Creating, then setting `Owner` in a second run: a failure in between leaves a
+  note without its owner. The skill takes `--owner` on create instead.
 
 ## Risks & Mitigations
 

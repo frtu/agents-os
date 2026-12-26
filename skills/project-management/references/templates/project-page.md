@@ -26,7 +26,7 @@ Priority: medium         # high | medium | low
 Effort:                  # 1-Small | 2-Medium | 3-Large | 4-XL
 Status: unstarted        # backlog | unstarted | in progress | completed (+ custom stages)
 Due-date:                # ISO date or empty; drives dynamic days-remaining formulas
-Owner:                   # one accountable person or team
+Owner:                   # one accountable person or team; "[[page|Name]]" when a member page exists
 Collaborators: []        # people or teams contributing
 Ref link:                # ticket, epic or tracker URL
 Doc link:                # main requirements or design doc URL

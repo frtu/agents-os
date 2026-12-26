@@ -207,6 +207,60 @@ class TestSetProperties(TempVaultTestCase):
         self.assertEqual(lib.validate_base(fixed), ["view ignores the Deleted flag: Fixed"])
 
 
+class TestOwner(TempVaultTestCase):
+    def setUp(self):
+        super().setUp()
+        self.members = self.vault / "people" / "members"
+        self.members.mkdir(parents=True)
+
+    def member(self, name, frontmatter="Category: wiki"):
+        (self.members / f"{name}.md").write_text(f"---\n{frontmatter}\n---\n", encoding="utf-8")
+
+    def test_name_links_to_the_member_page_with_the_given_label(self):
+        self.member("alice-martin")
+        self.member("zoe")
+        for name, expected in (("Alice Martin", "[[alice-martin|Alice Martin]]"),
+                               ("ALICE MARTIN", "[[alice-martin|ALICE MARTIN]]"),
+                               ("Zoé", "[[zoe|Zoé]]"), ("Alice", "Alice"), ("", ""),
+                               ("[[zoe|Z]]", "[[zoe|Z]]"), ("a|b", "a|b")):
+            self.assertEqual(lib.owner_value(name, self.notes), expected)
+
+    def test_alias_then_scoped_page_and_ambiguity(self):
+        self.member("bob-ref-garden")
+        self.assertEqual(lib.owner_value("Bob", self.notes), "[[bob-ref-garden|Bob]]")
+        self.member("robert", "Aliases: [Bob, bobby]")
+        self.assertEqual(lib.owner_value("Bob", self.notes), "[[robert|Bob]]")
+        self.member("bobby-tables", "Aliases:\n  - \"Bob\"\nTags: [Carol]")
+        self.assertEqual(lib.owner_value("Bob", self.notes), "Bob")
+        self.assertEqual(lib.owner_value("Carol", self.notes), "Carol")
+        self.member("bob")
+        self.assertEqual(lib.owner_value("Bob", self.notes), "[[bob|Bob]]")
+
+    def test_search_stays_in_the_repository(self):
+        self.member("alice")
+        (self.notes / ".git").mkdir()
+        self.assertEqual(lib.owner_value("Alice", self.notes), "Alice")
+
+    def test_label_reads_back(self):
+        for value, expected in (('"[[alice-martin|Alice Martin]]"', "Alice Martin"),
+                                ('"[[al|Alice \\"Al\\" M]]"', 'Alice "Al" M'),
+                                ('"[[people/Alice]]"', "Alice"), ('"Ops/Build"', "Ops/Build"),
+                                ("Alice", "Alice"), ('""', ""), ("", "")):
+            self.assertEqual(lib.label_of(f"---\nOwner: {value}\n---\n", "Owner"), expected)
+
+    def test_create_and_set_write_the_link(self):
+        self.member("alice")
+        common = ["--vault", str(self.vault)]
+        with redirect_stdout(StringIO()):
+            orch.main(["P", "--owner", "Alice", "--notes-dir", "projects", *common])
+            created = (self.notes / "P.md").read_text(encoding="utf-8")
+            orch.main(["P", "--set", "Owner=Nobody", *common])
+            # the app narrows --vault to the notes folder: members are still found
+            orch.main(["P", "--set", "Owner=ALICE", "--vault", str(self.notes)])
+        self.assertIn('\nOwner: "[[alice|Alice]]"\n', created)
+        self.assertIn('\nOwner: "[[alice|ALICE]]"\n', (self.notes / "P.md").read_text(encoding="utf-8"))
+
+
 class TestOrchestrator(TempVaultTestCase):
     def run_main(self, *argv):
         out, err = StringIO(), StringIO()
@@ -241,6 +295,16 @@ class TestOrchestrator(TempVaultTestCase):
         code, out = self.run_main("Plan a Garden", "--vault", str(self.vault), "--notes-dir", "projects", "--force", "--json")
         page = next(r for r in json.loads(out)["results"] if r.get("name") == "Plan a Garden")
         self.assertEqual(page["status"], "written")
+
+    def test_owner_is_written_on_create_for_every_kind(self):
+        parent = {"epic": "project", "story": "epic", "bug": "epic", "task": "story"}
+        for kind in lib.PAGE_TEMPLATES:
+            up = ["--parent", f"A {parent[kind]}"] if kind in parent else []
+            code, _ = self.run_main(f"A {kind}", "--kind", kind, *up, "--owner", 'Alice "Al" O\'Neil',
+                                    "--vault", str(self.vault), "--notes-dir", "projects")
+            text = (self.notes / f"A {kind}.md").read_text(encoding="utf-8")
+            self.assertEqual((code, lib.property_of(text, "Owner")), (0, 'Alice "Al" O\'Neil'), kind)
+        self.assertEqual(lib.page("P", owner=" "), lib.page("P"))
 
     def test_dry_run_writes_nothing(self):
         code, out = self.run_main("Plan a Garden", "--vault", str(self.vault), "--notes-dir", "projects", "--dry-run", "--json")
@@ -282,7 +346,8 @@ class TestOrchestrator(TempVaultTestCase):
 
     def test_bad_change_arguments_exit_2(self):
         for argv in (["--delete"], ["P", "--set", "Status"], ["P", "--set", "Kind=epic"],
-                     ["P", "--delete", "--set", "Status=blocked"], ["P", "--delete", "--force"]):
+                     ["P", "--delete", "--set", "Status=blocked"], ["P", "--delete", "--force"],
+                     ["P", "--set", "Status=blocked", "--owner", "Alice"]):
             with self.assertRaises(SystemExit) as caught, redirect_stderr(StringIO()):
                 orch.main([*argv, "--vault", str(self.vault)])
             self.assertEqual(caught.exception.code, 2)

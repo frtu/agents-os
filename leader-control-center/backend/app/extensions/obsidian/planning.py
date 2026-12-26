@@ -31,6 +31,11 @@ def _target(value: str) -> str:
     return value.rsplit("/", 1)[-1].removesuffix(".md")
 
 
+def _owner(assignee: Assignee | None) -> str:
+    """spec 009 FR-14: `Owner` is the display name; a note keeps no account id."""
+    return assignee.display_name.strip() if assignee else ""
+
+
 def _parent(note: Note) -> str:
     return _target(note["Parent"] or note["Project"])
 
@@ -83,8 +88,10 @@ class ObsidianPlanning:
     def create(self, collection: str, title: str, parent_id: str = "",
                workspace: str | None = None, **fields) -> Item:
         """`fields`: whatever else the request carries. The skill creates a note
-        from a name, a kind and a parent, so any other value is refused, not dropped."""
+        from a name, a kind, a parent and an owner (FR-14), so any other value is
+        refused, not dropped."""
         folder = self.config.workspace_dir(workspace or self.workspace)
+        owner = _owner(fields.pop("assignee", None))
         if fields.get("priority") == DEFAULT_PRIORITY:
             fields.pop("priority")
         unsupported = sorted(k for k, v in fields.items() if v not in (None, "", [], {}))
@@ -95,7 +102,8 @@ class ObsidianPlanning:
                 n["name"] for n in notes if not n["deleted"]}:
             raise NotFoundError(f"Parent not found: {parent_id}")
         name = self.skill.create(folder, _KINDS[collection][0], title, parent_id,
-                                 {n["name"] for n in notes})  # a deleted note keeps its name
+                                 {n["name"] for n in notes},  # a deleted note keeps its name
+                                 owner)
         return self.get(collection, name, workspace)
 
     # -- modify (FR-12) -----------------------------------------------------------------
@@ -117,8 +125,9 @@ class ObsidianPlanning:
                 if value is not None and value not in _PRIORITY_NAME:
                     raise InvariantError("priority must be 0 (high), 1 (medium) or 2 (low)")
                 changes["Priority"] = _PRIORITY_NAME.get(value, "")
-            elif field == "assignee" and not (value and value.account_id):
-                changes["Owner"] = value.display_name if value else ""
+            elif field == "assignee":  # FR-14: only the display name counts
+                if _owner(value) != _owner(item.assignee):
+                    changes["Owner"] = _owner(value)
             elif value not in (None, "", [], {}):
                 unsupported.append(field)
         if unsupported:
@@ -152,7 +161,7 @@ class ObsidianPlanning:
     def _item(self, collection: str, workspace: str, note: Note, order: int) -> Item:
         ready = self._column(note) != BoardColumn.TODO
         priority = _PRIORITY.get(note["Priority"].lower())
-        owner = _target(note["Owner"])
+        owner = note["Owner"]  # the label of a link (FR-15)
         common = {
             "id": note["name"], "description": note["Description"], "source": SOURCE,
             "status": PlanningStatus.READY if ready else PlanningStatus.DRAFT,

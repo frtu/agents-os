@@ -307,7 +307,11 @@ OBSIDIAN_WORKSPACES_PATH=~/Workspaces OBSIDIAN_WORKSPACE_DEFAULT=garden \
   property to restore it. Children are not deleted.
 - **Not available (`501`):** what the skill does not have: rename, reorder, draft,
   start, acceptance criteria, and values it cannot record on create
-  (description, assignee, ETA, acceptance criteria, a priority other than medium).
+  (description, ETA, acceptance criteria, a priority other than medium).
+- **Assignee:** the note's `Owner`, on create and modify. Only the display name is
+  kept: an external account id (e.g. Jira's) is accepted but not recorded.
+  When the workspace has a page for that member (`people/members/`), `Owner` links to it:
+  `[[page|display name]]`.
 - **Unchanged:** executions, catalog and Schedules still use the core store.
   Run either this extension or the Jira one, not both.
 

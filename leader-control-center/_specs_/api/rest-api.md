@@ -267,11 +267,15 @@ on notes through the `project-management` skill. Every call takes an optional
 GET    /obsidian/status                    enabled, missing settings, default workspace, workspaces, operations
 GET    /obsidian/{collection}?parentId=    initiatives | epics | stories | tasks, optionally of one parent
 GET    /obsidian/{collection}/{id}         one item; the id is the note's name
-POST   /obsidian/epics                     { initiativeId, title } -> Epic
-POST   /obsidian/tasks                     { storyId, name } -> Task
+POST   /obsidian/epics                     { initiativeId, title, assignee? } -> Epic
+POST   /obsidian/tasks                     { storyId, name, assignee? } -> Task
 PATCH  /obsidian/epics/{id} · /obsidian/tasks/{id}   { description?, priority?, assignee?, eta? } omitted = unchanged, null = cleared
 DELETE /obsidian/epics/{id} · /obsidian/tasks/{id}   soft delete (204): the note gets `Deleted: true`
 ```
+
+The assignee is the note's `Owner`: only `displayName` is kept, `accountId` always
+reads back `null` (also on the core Initiative and Story routes). When the workspace
+has a page for that member, the note links to it; `displayName` is the link's label.
 
 A soft-deleted item is `404` and absent from every list; its children are kept.
 

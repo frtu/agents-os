@@ -201,7 +201,6 @@ def test_retrieve_each_kind_ac5(client, base):
     ("PATCH", "/obsidian/epics/Raised Beds", {"title": "New", "description": "x"}),
     ("PATCH", "/stories/Build the First Bed",
      {"title": "Build the First Bed", "acceptanceCriteria": ["done"]}),
-    ("PATCH", "/obsidian/tasks/Buy Planks", {"assignee": {"displayName": "S", "accountId": "1"}}),
     ("POST", "/initiatives/reorder", {"initiativeIds": ["Plan a Garden"]}),
     ("POST", "/stories/draft", {"initiativeId": "Plan a Garden", "message": "A shed"}),
     ("POST", "/stories/Build the First Bed/start", None),
@@ -263,6 +262,85 @@ def test_modify_refusals_ac12(client, base):
     assert files(base) == before
 
 
+# --- AC-14 assignee <-> Owner ----------------------------------------------------------------
+@pytest.mark.parametrize("account_id", [None, "account-1"])
+def test_assignee_is_the_owner_of_the_note_ac14(client, base, account_id):
+    # spec 009 AC-14
+    alice = {"displayName": 'Alice "Al" O\'Neil', "accountId": account_id}
+    bob = {"displayName": "Bob", "accountId": account_id}
+
+    def owner(name: str) -> str:
+        text = (base / "garden" / NOTES / f"{name}.md").read_text(encoding="utf-8")
+        return next(line for line in text.splitlines() if line.startswith("Owner:"))
+
+    for create, body, item, required in (
+        ("/initiatives", {"title": "Plan a Garden"}, "/initiatives/Plan a Garden",
+         {"title": "Plan a Garden", "description": ""}),
+        ("/obsidian/epics", {"initiativeId": "Plan a Garden", "title": "Raised Beds"},
+         "/obsidian/epics/Raised Beds", {}),
+        ("/stories", {"epicId": "Raised Beds", "title": "Build the First Bed"},
+         "/stories/Build the First Bed", {"title": "Build the First Bed"}),
+        ("/obsidian/tasks", {"storyId": "Build the First Bed", "name": "Buy Planks"},
+         "/obsidian/tasks/Buy Planks", {}),
+    ):
+        name = item.rsplit("/", 1)[1]
+        made = post(client, create, {**body, "assignee": alice})
+        assert made["assignee"] == {**alice, "accountId": None}  # the id is not kept
+        assert owner(name) == 'Owner: "Alice \\"Al\\" O\'Neil"'
+
+        def patch(assignee):
+            r = client.patch(BASE + item, json={**required, "assignee": assignee})
+            assert r.status_code == 200, r.text
+            return r.json()["assignee"]
+
+        before = files(base)
+        assert patch(alice) == {**alice, "accountId": None}
+        assert files(base) == before  # same name: nothing is written
+        assert patch(bob) == {**bob, "accountId": None}
+        assert owner(name) == 'Owner: "Bob"'
+        assert patch(None) is None
+        assert owner(name) == 'Owner: ""'
+
+
+def test_a_linked_owner_is_kept_ac14(client, base):
+    # spec 009 AC-14: a link to a person's note is the same name, so it is not rewritten.
+    note(base, "Raised Beds", Kind="epic", Owner='"[[people/Alice]]"')
+    before = files(base)
+    r = client.patch(f"{BASE}/obsidian/epics/Raised Beds",
+                     json={"assignee": {"displayName": "Alice", "accountId": "account-1"}})
+    assert r.status_code == 200 and r.json()["assignee"]["displayName"] == "Alice"
+    assert files(base) == before
+
+
+# --- AC-15 Owner links to the member page ------------------------------------------------------
+def test_owner_links_to_the_member_page_ac15(client, base):
+    # spec 009 AC-15: page from the wiki, label from the request.
+    members = base / "garden" / "vault/wiki/people/members"
+    members.mkdir(parents=True)
+    for name in ("alice-martin", "bob-ref-garden", "bob-ref-house"):
+        (members / f"{name}.md").write_text("---\nCategory: wiki\n---\n", encoding="utf-8")
+    alice = {"displayName": "Alice Martin", "accountId": "account-1"}
+    read = {"displayName": "Alice Martin", "accountId": None}
+    path = base / "garden" / NOTES / "Plan a Garden.md"
+
+    assert post(client, "/initiatives", {"title": "Plan a Garden", "assignee": alice})["assignee"] == read
+    assert '\nOwner: "[[alice-martin|Alice Martin]]"\n' in path.read_text(encoding="utf-8")
+
+    def patch(assignee):
+        r = client.patch(f"{BASE}/initiatives/Plan a Garden", json={
+            "title": "Plan a Garden", "description": "", "assignee": assignee})
+        assert r.status_code == 200, r.text
+        return r.json()["assignee"], path.read_text(encoding="utf-8")
+
+    before = files(base)
+    assert patch(alice)[0] == read
+    assert files(base) == before
+    seen, text = patch({"displayName": "Bob"})  # two pages match: ambiguous
+    assert seen["displayName"] == "Bob" and '\nOwner: "Bob"\n' in text
+    seen, text = patch(alice)
+    assert seen == read and '\nOwner: "[[alice-martin|Alice Martin]]"\n' in text
+
+
 # --- AC-13 soft delete ----------------------------------------------------------------------------
 def test_soft_delete_flags_the_note_ac13(client, base):
     # spec 009 AC-13
@@ -309,8 +387,8 @@ def test_unrecordable_fields_are_named_ac7(client, base):
     cases = [
         ("/initiatives", {"title": "A", "description": "why"}, ["description"]),
         ("/stories", {"epicId": "Raised Beds", "title": "A", "priority": 0,
-                      "acceptanceCriteria": ["done"], "assignee": {"displayName": "Sam"}},
-         ["priority", "acceptance_criteria", "assignee"]),
+                      "acceptanceCriteria": ["done"]},
+         ["priority", "acceptance_criteria"]),
         ("/obsidian/epics", {"initiativeId": "Plan a Garden", "title": "A",
                              "eta": "2027-01-01"}, ["eta"]),
         ("/obsidian/tasks", {"storyId": "Build the First Bed", "name": "A", "priority": 0},

@@ -36,7 +36,7 @@ The script accepts `--kind initiative` and writes `Kind: project`.
 
 | Term | Meaning | In the vault |
 | --- | --- | --- |
-| **Assignee** | Person or team accountable for the item | `Owner` |
+| **Assignee** | Person or team accountable for the item. From an external tracker: its assignee's display name, never the reporter | `Owner`, linked to the person's member page when there is one |
 | **Collaborator** | Contributes, not accountable. Not in the domain model | `Collaborators` |
 | **ETA** | Expected completion date | `Due-date` |
 | **External link** | The matching item in an external tracker | `Ref link` |

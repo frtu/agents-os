@@ -25,7 +25,8 @@ below; each has its own dashboard view, except `idea`.
 | `Product` | list of links | product line(s) the project belongs to | grouping |
 | `Domain` | list | business or technical domain(s) | grouping |
 | `Effort` | text | 1-Small, 2-Medium, 3-Large, 4-XL | views, sort |
-| `Owner`, `Collaborators` | text / list | accountable person or team; contributors | display |
+| `Owner` | text or link | accountable person or team; `[[page\|Name]]` when a member page exists | display |
+| `Collaborators` | list | contributors | display |
 | `Ref link`, `Doc link` | URL | ticket or tracker; main requirements or design doc | display |
 | `Source links` | list of links | notes the page is based on | provenance |
 | `Created`, `Last Updated` | date | ISO dates, set to today by the script | display, sort |

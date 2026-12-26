@@ -159,6 +159,22 @@ def main():
     finally:
         tmp.cleanup()
 
+    # E9 i-owner-on-create — the assignee of the item lands in Owner
+    code10, _, files10 = run("Plan a Garden", "--owner", "Alice")
+    check("E9 i-owner-on-create",
+          code10 == 0 and 'Owner: "Alice"\n' in files10["wiki/projects/Plan a Garden.md"], "")
+
+    # E10 j-owner-links-to-member-page — page from the wiki, label from the parameter
+    with tempfile.TemporaryDirectory() as tmp:
+        vault = Path(tmp) / "vault"
+        (vault / "wiki" / "projects").mkdir(parents=True)
+        (vault / "wiki" / "people" / "members").mkdir(parents=True)
+        (vault / "wiki" / "people" / "members" / "alice-martin.md").write_text("# Alice\n")
+        code11, _, files11 = run("Plan a Garden", "--owner", "Alice Martin", vault=vault)
+    check("E10 j-owner-links-to-member-page",
+          code11 == 0 and 'Owner: "[[alice-martin|Alice Martin]]"\n'
+          in files11["wiki/projects/Plan a Garden.md"], "")
+
     print(f"\n{sum(results)}/{len(results)} evals passed")
     return 0 if all(results) else 1
 

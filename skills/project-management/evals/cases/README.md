@@ -12,5 +12,7 @@ Synthetic cases pinning the skill's contract. Runner: `python3 evals/run_evals.p
 | E6 | f-wrong-parent-refused — a task directly under a project → status `error`, nothing written | runner E6 |
 | E7 | g-portfolio-and-product-trackers — sections added to a README and a product page, second run changes nothing | runner E7 |
 | E8 | h-modify-and-soft-delete — `--set` changes only the named properties, `--delete` adds `Deleted: true` and keeps the file, every base view handles the flag | runner E8 |
+| E9 | i-owner-on-create — `--owner` writes the assignee to `Owner` of the new page | runner E9 |
+| E10 | j-owner-links-to-member-page — a name with a page in `people/members/` is written as `[[page\|name]]` | runner E10 |
 
 All fixtures are synthetic temp-dir vaults (`Plan a Garden`, `Paint a Fence`); no real projects, people, paths or dates.

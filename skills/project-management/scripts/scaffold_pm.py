@@ -54,7 +54,7 @@ def write_atomic(path: Path, text: str) -> None:
 
 def scaffold_page(notes_dir: Path, name: str, force: bool, kind: str = "project",
                   parent: str = "", project: str = "",
-                  base_name: str = DEFAULT_BASE_NAME) -> dict:
+                  base_name: str = DEFAULT_BASE_NAME, owner: str = "") -> dict:
     """Create one page of the given kind; return a status dict."""
     safe = lib._safe_name(name)
     if not safe:
@@ -62,7 +62,8 @@ def scaffold_page(notes_dir: Path, name: str, force: bool, kind: str = "project"
     path = notes_dir / f"{safe}.md"
     if path.exists() and not force:
         return {"name": safe, "status": "skipped-exists", "path": str(path)}
-    text = lib.page(safe, kind, parent, project, base_name)
+    text = lib.page(safe, kind, parent, project, base_name,
+                    lib.owner_value(owner, notes_dir))
     problems = lib.validate_page(text)
     if problems and not force:
         return {"name": safe, "status": "error", "detail": "; ".join(problems)}
@@ -78,6 +79,9 @@ def change_page(vault: Path, name: str, values: dict[str, str], kind: str = "",
     if problem:
         return {"name": name, "status": "error", "detail": problem}
     result = {"name": name, "path": str(path)}
+    if values.get("Owner"):
+        owner = lib.owner_value(json.loads(values["Owner"]), path.parent)
+        values = {**values, "Owner": lib.property_line("Owner", owner)[0]}
     text = path.read_bytes().decode("utf-8")
     new = lib.set_properties(text, values)
     if new == text:
@@ -173,6 +177,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--parent", default="",
                     help="parent note name; required for epic (project), story and bug "
                          "(epic or project) and task (story or bug)")
+    ap.add_argument("--owner", default="",
+                    help="accountable person or team, written to Owner of the new pages, "
+                         "as a link when the wiki has a member page for that name "
+                         "(existing pages: --set Owner=NAME)")
     ap.add_argument("--vault", default=".", help="vault root (default: .)")
     ap.add_argument("--notes-dir", default=DEFAULT_NOTES_DIR,
                     help=f"notes folder inside the vault (default: {DEFAULT_NOTES_DIR})")
@@ -194,8 +202,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             ap.error("--set and --delete are exclusive")
         if not args.names:
             ap.error("--set and --delete need at least one page name")
-        if args.parent or args.portfolio or args.product or args.force:
-            ap.error("--set and --delete take no --parent, --portfolio, --product or --force")
+        if args.parent or args.owner or args.portfolio or args.product or args.force:
+            ap.error("--set and --delete take no --parent, --owner, --portfolio, --product "
+                     "or --force (to change the owner: --set Owner=NAME)")
         args.values = {lib.DELETED: "true"} if args.delete else {}
         for change in args.changes:
             key, equals, value = change.partition("=")
@@ -245,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
             results.append({"name": safe, "status": status, "path": str(path)})
             continue
         results.append(scaffold_page(notes_dir, name, args.force, args.kind,
-                                     args.parent, project, args.base_name))
+                                     args.parent, project, args.base_name, args.owner))
 
     for tracker, pages in (("portfolio", args.portfolio), ("product", args.product)):
         for page in pages:

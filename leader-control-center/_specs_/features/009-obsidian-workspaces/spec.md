@@ -65,7 +65,8 @@ reported as *Not available*, never imitated.
   modify, soft delete and mark ready are available, FR-12, FR-13).
 - **FR-7:** A create request carrying a value the skill cannot record MUST return
   *Not available* naming those fields, before anything is written. A value
-  equal to the skill's own default (medium priority) is accepted.
+  equal to the skill's own default (medium priority) is accepted. The assignee
+  is recorded (amended 2026-12-27, FR-14).
 - **FR-8:** Notes map to planning items by the skill's dictionary (see Key
   Entities). An unknown status counts as Draft.
 - **FR-9:** The existing planning interface (routes, bodies, responses) MUST NOT
@@ -78,13 +79,24 @@ reported as *Not available*, never imitated.
 - **FR-12:** (2026-12-27) Modifying an item MUST change only the note properties
   that differ: description, priority, assignee, ETA. Mark ready MUST set a Draft
   Task's status to `unstarted`. A field the skill cannot change (title, acceptance
-  criteria, workflow definition, external account id) MUST return *Not available*
+  criteria, workflow definition) MUST return *Not available*
   naming it, before anything is written.
 - **FR-13:** (2026-12-27) Soft delete MUST flag the note `Deleted: true` and keep
   the file. Only an explicit `true` counts; an absent flag means not deleted. A
   deleted item MUST be *not found* and absent from every list, and its name stays
   taken. Its children MUST NOT be deleted: Stories of a deleted Epic stay on the
   board of its Initiative.
+- **FR-14:** (2026-12-27) The assignee and the note's `Owner` MUST stay in step, for
+  all four kinds: creating or modifying an item with an assignee writes the
+  display name to `Owner`, clearing the assignee empties it, and reading returns
+  `Owner` as the assignee. A note holds no external account id: one sent with the
+  assignee (e.g. Jira's) is accepted but not kept, and the response shows none.
+  The same display name MUST NOT rewrite the note.
+- **FR-15:** (2026-12-27) When the workspace has a member page for the assignee,
+  `Owner` MUST link to it as `[[page|display name]]`: the page comes from the wiki,
+  the label from the request. Without one, or when several match equally,
+  `Owner` is the plain display name. Reading MUST return the label, never the
+  page's name, when the link has one. The skill does the matching.
 
 ## Key Entities & Concepts
 
@@ -141,6 +153,12 @@ Initiative list, board, Story tasks, planning items, extension status.
   the same values again write nothing. Invalid values are refused.
 - [x] AC-13: Each of the four kinds can be soft-deleted: flag set, file kept, item
   gone from every read, children kept; removing the flag restores it.
+- [x] AC-14: Each of the four kinds created or modified with an assignee, with or
+  without an account id, has the display name in `Owner` and returns it; the same
+  name writes nothing, and none clears it.
+- [x] AC-15: On create and modify, a matching member page gives
+  `[[page|display name]]` and the item returns the display name; no match or an
+  ambiguous one gives the plain name.
 
 ## Open Questions
 

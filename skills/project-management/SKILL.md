@@ -13,7 +13,7 @@ description: >
   scaffolds a running PM system) and /bootstrap-python (creates a code
   project, not a PM system).
 allowed-tools: Bash Read Glob Grep Write Edit Skill
-version: 0.4.0
+version: 0.6.0
 ---
 
 # Project Management — Obsidian project pages + one-big-base dashboard
@@ -53,6 +53,10 @@ ecosystem via an embedded view.
    - **Kind and parent** — `project` by default (`initiative` is the same).
      An epic, story, bug or task needs an existing parent; see
      `references/dictionary.md` for which.
+   - **Owner** — the person or team accountable for the item, when known. For an
+     item imported from an external tracker, its **assignee** is the `Owner`:
+     always carry it over; leave it empty when the item is unassigned.
+     Pass the plain name: the script links it to the member page when there is one.
    - **Tracker pages** — a workspace `README.md` (`--portfolio`) or a product
      page (`--product`), when the user wants trackers embedded there.
    - **Vault root** — the folder containing `.obsidian/`; default `.`.
@@ -66,7 +70,7 @@ ecosystem via an embedded view.
 
    ```bash
    <skills-dir>/project-management/scripts/project-management.sh \
-       "<Name A>" ["<Name B>" ...] [--kind <kind>] [--parent "<Note>"] [--vault <dir>] [--notes-dir <dir>] \
+       "<Name A>" ["<Name B>" ...] [--kind <kind>] [--parent "<Note>"] [--owner "<Name>"] [--vault <dir>] [--notes-dir <dir>] \
        [--portfolio <README>] [--product <page>] [--dry-run] [--json]
    ```
 
