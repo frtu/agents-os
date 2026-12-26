@@ -35,8 +35,9 @@ Output for a full run: N section commits + 1 final wiki commit, each with its pr
 
 | Parameter | Description | Default |
 | --- | --- | --- |
-| `repo` | Repository root | `.` |
-| `log` | Log file path (relative to `repo`) | `wiki/log.md` |
+| `workspace` | Workspace root (a git repository) | `.` |
+| `log` | Log file path (relative to `workspace`) | `wiki/log.md` |
+| `vault` | If the log is only found under `{workspace}/vault/`, use `{workspace}/vault` as `workspace` for every script and git command (nothing is moved). Off: pass `--no-vault` to the scripts | on |
 | `since` | Only sections newer than this git commit (hash) | last commit touching `log.md` |
 | `dry_run` | List the section → files → commit plan without committing | off |
 
@@ -46,11 +47,13 @@ Output for a full run: N section commits + 1 final wiki commit, each with its pr
 
 ```bash
 python3 <skills-dir>/change-management-5-backfill-list-of-files-n-references/scripts/log_sections.py \
-  --repo {repo} --log {log} --status uncommitted --format json
+  --workspace {workspace} --log {log} --status uncommitted --format json
 ```
 
 This is the work queue, **oldest first** (log.md is chronological). Sanity-check before looping:
 
+- A section listing `files.missing` names files that no longer exist: stop and ask if one is an
+  input the section still needs.
 - Every uncommitted section's files actually appear in `git status` (as modified, deleted or
   untracked). A section whose files are all committed is skipped as already done.
 - Tell the user the plan in one block: `N sections → N+1 commits`, with each section's
@@ -110,7 +113,7 @@ vault's state. They are reported, never staged:
 
 ```bash
 python3 <skills-dir>/change-management-5-backfill-list-of-files-n-references/scripts/resolve_files.py \
-  --repo {repo} --files @/tmp/opencode/final-wiki-files.txt --log {log} --format table
+  --workspace {workspace} --files @/tmp/opencode/final-wiki-files.txt --log {log} --format table
 ```
 
 - Commit message: `chore(wiki): portal, log, tbd + shared files for the backfilled sections`,
@@ -151,7 +154,7 @@ Left uncommitted on purpose:
   the section header).
 - **Duplicate commits already covering a section:** `log_sections.py --status committed`
   skips them; when partial, only the uncommitted remainder is staged.
-- **Empty repo / no log.md:** report and stop.
+- **Empty repo / no log.md** (neither at the root nor under `vault/`): report and stop.
 
 ## Chaining
 

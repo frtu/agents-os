@@ -46,8 +46,9 @@ Scripts (Python 3 stdlib) live in `scripts/`; run tests with
 | --- | --- | --- |
 | `files` | The list of modified/new files (comma- or space-separated paths) | — |
 | `log_section` | A `wiki/log.md` section reference: its index from `log_sections.py`, or `date + title` | — |
-| `repo` | Repository root | `.` |
-| `log` | Log file path (relative to `repo`) | `wiki/log.md` |
+| `workspace` | Workspace root (a git repository) | `.` |
+| `log` | Log file path (relative to `workspace`) | `wiki/log.md` |
+| `vault` | If the log is only found under `{workspace}/vault/`, use `{workspace}/vault` as `workspace` for every script and git command (nothing is moved). Off: pass `--no-vault` to the scripts | on |
 | `include_shared` | Also stage the shared accumulation files (`portal.md`, `log.md`, `tbd.md`, READMEs) | **false** when invoked by `-6` (its final commit owns them); ask when standalone |
 
 Either `files` or `log_section` is required; both together is best (the section gives the commit
@@ -58,7 +59,7 @@ message, the list gives the files).
 ### 1. Resolve the input list
 
 - Given `log_section`: run
-  `python3 <skills-dir>/change-management-5-backfill-list-of-files-n-references/scripts/log_sections.py --repo {repo} --log {log} --status uncommitted --format json`
+  `python3 <skills-dir>/change-management-5-backfill-list-of-files-n-references/scripts/log_sections.py --workspace {workspace} --log {log} --status uncommitted --format json`
   and take the matching section. Seeds = the section's change-context `Created` / `Updated` /
   `Moved` / `Input` values. If the section has **no change-context block**, derive seeds from the
   section body (page names) and `git status`, and confirm the list with the user before staging.
@@ -73,7 +74,7 @@ Run:
 
 ```bash
 python3 <skills-dir>/change-management-5-backfill-list-of-files-n-references/scripts/resolve_files.py \
-  --repo {repo} --log {log} --files <seed1,seed2,…> --format json
+  --workspace {workspace} --log {log} --files <seed1,seed2,…> --format json
 ```
 
 Read the JSON keys (`seeds_missing`, `source_pages`, `raw_referenced`, `raw_renamed`,

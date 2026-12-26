@@ -2,7 +2,7 @@
 """Resolve the provenance of a list of files: source pages, raw references, portal state.
 
 Usage:
-  python3 resolve_files.py --repo <repo> --files <f1.md,f2.md,… | @list.txt>
+  python3 resolve_files.py --workspace <workspace> --files <f1.md,f2.md,… | @list.txt>
                            [--log wiki/log.md] [--format json|table]
 
 Given seed files (typically one wiki/log.md section's Created/Updated/Moved pages) this reports:
@@ -28,13 +28,15 @@ import re
 import subprocess
 import sys
 
+from vault_layout import VAULT_DIR, enter_vault, strip_vault
+
 WIKILINK_RE = re.compile(r"\[\[([^\]\|]+?)(?:\|[^\]]*)?\]\]")
 RAW_PATH_RE = re.compile(r"`?(?:\./)?((?:raw|vault/raw)/[^`\s\)\],\"]+)`?")
 FRONTMATTER_RE = re.compile(r"\A---\n(.*?)\n---", re.S)
 
 
 def run_git(repo, *args):
-    res = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    res = subprocess.run(["git", "-c", "core.quotepath=false", "-C", repo, *args], capture_output=True, text=True)
     return res.returncode, res.stdout, res.stderr
 
 
@@ -204,6 +206,8 @@ def resolve(repo, seeds, log_rel):
         refs = set(parse_frontmatter_sources(text)) | body_raw_refs(text)
         for r in refs:
             p = normalize(r)
+            if not os.path.isdir(os.path.join(repo, VAULT_DIR)):
+                p = strip_vault(p)  # page cites vault/raw/… and repo is the vault itself
             if not p.startswith("raw/"):
                 continue
             if os.path.isfile(os.path.join(repo, p)):
@@ -252,15 +256,19 @@ def resolve(repo, seeds, log_rel):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--repo", default=".", help="repository root (default: cwd)")
+    ap.add_argument("--workspace", default=".", help="workspace (git repository) root (default: cwd)")
+    ap.add_argument("--repo", dest="workspace", default=argparse.SUPPRESS, help=argparse.SUPPRESS)  # old name
     ap.add_argument("--files", required=True,
                     help="comma/space-separated seed paths, or @path/to/list.txt (one per line)")
-    ap.add_argument("--log", default="wiki/log.md", help="log path relative to repo (for context)")
+    ap.add_argument("--log", default="wiki/log.md", help="log path relative to the workspace (for context)")
     ap.add_argument("--format", choices=("json", "table"), default="json")
+    ap.add_argument("--no-vault", action="store_true",
+                    help="do not switch into <workspace>/vault when the log is only found there")
     a = ap.parse_args(argv)
+    repo, a.log, in_vault = enter_vault(a.workspace, a.log, not a.no_vault)
 
-    if not os.path.isdir(os.path.join(a.repo, ".git")) and run_git(a.repo, "rev-parse", "--git-dir")[0] != 0:
-        print(f"not a git repository: {a.repo}", file=sys.stderr)
+    if not os.path.isdir(os.path.join(repo, ".git")) and run_git(repo, "rev-parse", "--git-dir")[0] != 0:
+        print(f"not a git repository: {repo}", file=sys.stderr)
         return 2
 
     if a.files.startswith("@"):
@@ -284,7 +292,9 @@ def main(argv=None):
             prev_raw = os.path.isdir(t) or t.startswith(("raw/", "vault/raw")) and not t.endswith(".md")
         seeds = [t for t in joined if t]
 
-    res = resolve(a.repo, seeds, a.log)
+    if in_vault:
+        seeds = [strip_vault(normalize(s)) for s in seeds]
+    res = resolve(repo, seeds, a.log)
     if a.format == "json":
         print(json.dumps(res, indent=2))
     else:

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Tests for log_sections.py and resolve_files.py (temp git repo + synthetic vault)."""
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -73,18 +75,44 @@ class TestLogSections(Base):
     def test_uncommitted_detected(self):
         self.write("raw/docs/X/new.md", "new raw, never committed")
         self.commit_all()  # commit everything else so repo is not empty
+        self.write("wiki/sources/source-p.md", "# P")
         with open(self.log, "a") as fh:
             fh.write(
                 "## [2026-11-30] ingest | Pending\n\n**Change context:**\n```\n"
-                "ingest: pending\nCreated: wiki/sources/source-p.md\nInput: raw/docs/X/new.md\n```\n"
+                "ingest: pending\nCreated: wiki/sources/source-p.md\nInput: raw/docs/X/new.md, raw/docs/X/gone.csv\n```\n"
             )
         files = subprocess.run(["git", "ls-files"], cwd=self.repo, capture_output=True, text=True).stdout.splitlines()
         annotated = log_sections.annotate(self.repo, log_sections.parse_sections(self.log, set(files)))
         self.assertFalse(annotated[0]["committed"])
         self.assertIn("wiki/sources/source-p.md", annotated[0]["files"]["uncommitted"])
+        self.assertEqual(annotated[0]["files"]["missing"], ["raw/docs/X/gone.csv"])
+
+    def test_file_states(self):
+        for name in ("clean", "modified", "staged", "deleted", "removed"):
+            self.write(f"wiki/d/{name}.md", "v1")
+        self.write("wiki/clean/x.md", "v1")
+        self.commit_all()
+        self.write("wiki/d/modified.md", "v2")
+        self.write("wiki/d/staged.md", "v2")
+        run(["git", "add", "wiki/d/staged.md"], self.repo)
+        os.remove(os.path.join(self.repo, "wiki/d/deleted.md"))
+        run(["git", "rm", "-q", "wiki/d/removed.md"], self.repo)
+        self.write("wiki/d/untracked.md", "v1")
+        snap = log_sections.git_snapshot(self.repo)
+        expected = {"wiki/d/clean.md": "committed", "wiki/clean/": "committed", "wiki/d/": "uncommitted",
+                    "wiki/d/gone.md": "missing", "/elsewhere/x.md": "missing", "../x.md": "missing"}
+        expected.update({f"wiki/d/{n}.md": "uncommitted"
+                         for n in ("modified", "staged", "deleted", "removed", "untracked")})
+        self.assertEqual({p: log_sections.file_state(self.repo, p, snap) for p in expected}, expected)
+
+    def test_old_repo_option_still_works(self):
+        for opt in ("--repo", "--workspace"):
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(log_sections.main([opt, self.repo]), 0)
+                self.assertEqual(resolve_files.main([opt, self.repo, "--files", "wiki/log.md"]), 0)
 
     def test_missing_log(self):
-        rc = log_sections.main(["--repo", self.repo, "--log", "nope.md"])
+        rc = log_sections.main(["--workspace", self.repo, "--log", "nope.md"])
         self.assertEqual(rc, 2)
 
 
@@ -147,6 +175,54 @@ class TestNameVariants(Base):
             "raw/docs/X/Practical BM25 - Part 1 How Shards Affect Relevance Scoring in Elasticsearch.md", all_files)
         self.assertEqual(len(cands), 1)
         shutil.rmtree(self.repo, ignore_errors=True)
+
+
+class TestVaultLayout(Base):
+    """wiki/ and raw/ under <workspace>/vault/."""
+
+    def setUp(self):
+        super().setUp()
+        shutil.rmtree(os.path.join(self.repo, "wiki"))
+        shutil.rmtree(os.path.join(self.repo, "raw"))
+        self.write("vault/wiki/log.md",
+                   "# log\n\n## [2026-12-01] ingest | Café\n\n**Change context:**\n```\n"
+                   "Created: vault/wiki/sources/source-new.md, café-page.md\n```\n")
+        self.commit_all()
+        self.write("vault/wiki/concepts/café-page.md", "# Café\n")
+        self.write("vault/wiki/sources/source-new.md",
+                   "---\nSource links:\n- vault/raw/docs/a — b.md\n- raw/docs/c.md\n---\n[[café-page]]\n")
+        for name in ("a — b.md", "c.md", "orphan.md"):
+            self.write(f"vault/raw/docs/{name}", "x")
+
+    def call(self, module, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+            rc = module.main(["--workspace", self.repo, "--format", "json", *args])
+        return rc, json.loads(out.getvalue() or "null")
+
+    def test_log_sections_enters_vault(self):
+        for log in ("wiki/log.md", "vault/wiki/log.md"):
+            rc, res = self.call(log_sections, "--log", log, "--status", "uncommitted")
+            self.assertEqual(rc, 0)
+            self.assertEqual(sorted(res[0]["files"]["uncommitted"]),
+                             ["wiki/concepts/café-page.md", "wiki/sources/source-new.md"])
+
+    def test_resolve_enters_vault(self):
+        rc, res = self.call(resolve_files, "--files", "vault/wiki/concepts/café-page.md")
+        self.assertEqual(rc, 0)
+        self.assertEqual(res["seeds"], ["wiki/concepts/café-page.md"])
+        self.assertEqual(res["source_pages"], ["wiki/sources/source-new.md"])
+        self.assertEqual(res["raw_referenced"], ["raw/docs/a — b.md", "raw/docs/c.md"])
+        self.assertEqual(res["raw_untracked_unreferenced"], ["raw/docs/orphan.md"])
+
+    def test_opt_out(self):
+        rc, _ = self.call(log_sections, "--no-vault")
+        self.assertEqual(rc, 2)
+
+    def test_root_log_wins(self):
+        self.write("wiki/log.md", "# log\n")
+        rc, res = self.call(log_sections)
+        self.assertEqual((rc, res), (0, []))
 
 
 if __name__ == "__main__":

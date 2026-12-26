@@ -1,19 +1,27 @@
 # Usage — backfill scripts
 
 Both scripts are Python 3 stdlib, non-interactive, safe by default (read-only unless the command
-is explicitly a write). Run them from anywhere; they resolve the repo from `--repo` (default `.`).
+is explicitly a write). Run them from anywhere; they resolve the workspace from
+`--workspace` (default `.`; the old name `--repo` still works).
+
+**Vault layout.** When `wiki/log.md` is not at the repo root but `<workspace>/vault/wiki/log.md` exists,
+both scripts switch into `<workspace>/vault` and continue (a notice goes to stderr; no file is moved).
+Output paths are then relative to `vault/`, so run the matching git commands with
+`git -C <workspace>/vault`. Pass `--no-vault` to turn this off. A log at the repo root always wins.
 
 ## `log_sections.py` — list log.md sections and their uncommitted files
 
 ```bash
 python3 <skills-dir>/change-management-5-backfill-list-of-files-n-references/scripts/log_sections.py \
-  --repo /path/to/vault-repo [--log wiki/log.md] [--status all|uncommitted|committed] [--format json|table|sections]
+  --workspace /path/to/workspace [--log wiki/log.md] [--status all|uncommitted|committed] [--format json|table|sections] [--no-vault]
 ```
 
 - `--format table` (default): one line per section — `index · date · committed|UNCOMMITTED · files n/m · title`.
   `n/m` = committed-files / total-known-files for that section.
 - `--format json`: array of sections, each with `index`, `date`, `title`, `header`, `body`,
-  `committed` (bool), `files` (`{committed: [...], uncommitted: [...]}`), `change_context`
+  `committed` (bool), `files` (`{committed: [...], uncommitted: [...], missing: [...]}`;
+  `missing` = named in the log but neither on disk nor tracked: check these before committing an
+  uncommitted section, they may be lost inputs), `change_context`
   (parsed block or `null`), `seed_names` (Created/Updated/Moved/Input values, expanded).
 - `--format sections`: raw markdown of each section (for reading the body).
 - `--status uncommitted` filters to sections with at least one not-yet-committed file.
@@ -21,14 +29,14 @@ python3 <skills-dir>/change-management-5-backfill-list-of-files-n-references/scr
 
 Section detection: `## [YYYY-MM-DD] operation | Title` headers (log.md convention). A section's
 known files come from (a) its parsed change-context block (`Created/Updated/Moved/Input:` lines)
-and (b) `[[wikilink]]`s in the body that resolve to tracked-or-untracked files under `wiki/`.
-Committed = file's latest change is in git history (`git log --follow --format=%H -n 1 -- file`).
+and (b) `[[wikilink]]`s in the body that resolve to tracked or untracked (non-ignored) files.
+Committed = tracked and identical to `HEAD` (one git snapshot per run, not one call per file).
 
 ## `resolve_files.py` — provenance of a file list (sources, raw, portal)
 
 ```bash
 python3 <skills-dir>/change-management-5-backfill-list-of-files-n-references/scripts/resolve_files.py \
-  --repo /path/to/vault-repo --files <f1.md,f2.md,…|@list.txt> [--log wiki/log.md] [--format json|table]
+  --workspace /path/to/workspace --files <f1.md,f2.md,…|@list.txt> [--log wiki/log.md] [--format json|table] [--no-vault]
 ```
 
 Given seed files it reports, per key:
