@@ -227,7 +227,7 @@ A multi-step workflow for staging, refactoring, and committing changes to git re
   ```
 - **[change-management-7-diff](./change-management-7-diff/)** — Export current changes (staged, else unstaged) to a `.patch` file; `--ext txt` (any extension) gives `.patch.txt`. See [`CHANGE_MANAGEMENT_REPO_PATH`](#patch-file-directory-change_management_repo_path).
 - **[change-management-8-apply](./change-management-8-apply/)** — Apply a patch file to the local repository.
-- **[change-management-9-log](./change-management-9-log/)** — Final step. Creates structured commit messages and appends to wiki/log.md.
+- **[change-management-9-log](./change-management-9-log/)** — Final step. Creates a structured commit message from the staged diff (the conversation only supplies the why) and appends to wiki/log.md.
 
 ### Knowledge Management (Second Brain)
 

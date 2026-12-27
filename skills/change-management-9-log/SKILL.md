@@ -1,9 +1,10 @@
 ---
 name: change-management-9-log
 description: >
-  Final step in change workflows. Creates a structured commit message, displays it
-  for user to copy, then appends to wiki/log.md. Use after staging or refactoring
-  when ready to document the change.
+  Final step in change workflows. Creates a structured commit message from the staged
+  changes (the conversation is only supporting context), displays it for user to copy,
+  then appends to wiki/log.md. Use after staging or refactoring when ready to document
+  the change, or when the user says "gen msg", "commit message".
 allowed-tools: Bash Read Edit Glob
 ---
 
@@ -18,7 +19,22 @@ Call this skill after:
 - `/change-management-2-refactor` has moved files
 - Any workflow that should be documented before commit
 
+## Source of Truth: the staged changes
+
+The message describes **what is in the git index**, compared with the last commit. Files are
+often edited, staged or unstaged by hand after the agent's work, so what the agent remembers
+doing may no longer be what gets committed.
+
+| Source | Use it for | Never for |
+| --- | --- | --- |
+| Staged diff (primary) | What changed: type, subject, file lists, every bullet | — |
+| Conversation and caller parameters (supporting) | Why: the trigger, the intent, a decision the diff can't show | Claiming a change that is not staged |
+
+When they disagree, the staged diff wins.
+
 ## Input Parameters
+
+All optional, supporting information: check them against the staged diff before using them.
 
 | Parameter       | Description                                         | Example                                          |
 | --------------- | --------------------------------------------------- | ------------------------------------------------ |
@@ -32,7 +48,32 @@ Call this skill after:
 
 ## Workflow
 
+### 0. Read the Staged Changes
+
+Every time, even right after `/change-management-1-stage`, or when a message was already
+generated earlier in the conversation:
+
+```bash
+git status --short                  # staged / unstaged / untracked
+git diff --cached --stat -M         # files and size
+git diff --cached --name-status -M  # A / M / D / R → Created / Updated / Deleted / Moved
+git diff --cached -M                # content: read it, don't guess it from the file names
+```
+
+For a large diff, read it file by file (`git diff --cached -- {path}`) rather than skipping
+part of it. Then check:
+
+- **Staged but unknown to you** (changed by hand): describe it from its diff.
+- **Known to you but not staged:** leave it out of the message.
+- **Partly staged** (`MM`, `AM`): describe the staged version only, and tell the user that
+  the file has later changes that are not staged.
+- **Intermediate states:** compare with the last commit, not with earlier drafts of the
+  session. Something added then removed before the commit is not a change.
+
 ### 1. Generate Commit Message
+
+Derive `type`, `subject` and the file lists from the staged diff; take `Trigger` from the
+user's instruction only if it matches what is staged. Leave out a line that has no content.
 
 Create a structured commit message following conventional format:
 
@@ -45,8 +86,11 @@ Trigger: {original user instruction}
 Input: {input_files as comma-separated list}
 Created: {created_files as comma-separated list}
 Updated: {updated_files as comma-separated list}
+Deleted: {deleted_files if any}
 Moved: {moved_files if any}
 ```
+
+Before displaying it, re-read each line: it must point to something in the staged diff.
 
 **Type mapping:**
 - `ingest` → `feat`
@@ -135,7 +179,11 @@ log.md manually or commit without the log entry.
 **No recent entry:** If log.md has no `## YYYY-MM-DD` entries, create a new one
 for today's date.
 
-**Empty operation:** If no files were changed, report "No changes to log" and skip.
+**Nothing staged:** Report "Nothing staged" with the list of unstaged files, and stop. Don't
+write a message from the conversation, and don't stage files unless the user asks.
+
+**Unrelated changes staged together:** Write one message covering all of them, and suggest a
+split if they would read better as separate commits.
 
 ## Integration
 

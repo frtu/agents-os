@@ -18,7 +18,7 @@ Orchestrates change management workflows by chaining sub-skills:
 | 2 — Refactor | `change-management-2-refactor` | Move/rename files via `git mv`                         |
 | 7 — Diff     | `change-management-7-diff`     | Export changes to a `.patch` file                      |
 | 8 — Apply    | `change-management-8-apply`    | Apply a `.patch` file to restore changes               |
-| 9 — Log      | `change-management-9-log`      | Generate commit message and append to log              |
+| 9 — Log      | `change-management-9-log`      | Generate commit message from the staged diff, then log |
 
 This router selects the appropriate phase(s) based on user intent.
 
