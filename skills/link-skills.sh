@@ -1,13 +1,15 @@
 #!/bin/bash
 
-# link-skills.sh - Symlink agent skills from this folder into an agent's skills directory
+# link-skills.sh - Symlink agent skills (from this folder, or any skill folder) into an agent's skills directory
 #
 # Usage:
-#   ./link-skills.sh [SKILL_NAME_PATTERN] [HARNESS | TARGET_SKILLS_DIR]
+#   ./link-skills.sh [SKILL_NAME_PATTERN | SKILL_DIR] [HARNESS | TARGET_SKILLS_DIR]
 #
 # Arguments:
 #   SKILL_NAME_PATTERN  - Name of skill(s) to link. Supports wildcards (e.g., "second-brain*")
 #                         If not provided, shows usage, harnesses and available skills.
+#   SKILL_DIR           - Or the path of one skill folder, anywhere (contains "/", or
+#                         starts with "~" or "."). Used as is, not looked up in this folder.
 #   HARNESS | TARGET_SKILLS_DIR
 #                       - (Optional) Where to link the skills:
 #                         * a directory path (contains "/", starts with "~" or ".",
@@ -21,6 +23,7 @@
 #   ./link-skills.sh "second-brain*" opencode
 #   ./link-skills.sh lint-unformat ~/custom/skills
 #   ./link-skills.sh "interview*" ./my-skills
+#   ./link-skills.sh /path/to/other-repo/my-skill opencode
 
 set -e
 
@@ -52,6 +55,14 @@ harness_dir() {
     esac
 }
 
+# Is this argument written as a path? (contains "/", or starts with "~" or ".")
+is_path() {
+    case "$1" in
+        */* | "~"* | .*) return 0 ;;
+        *)               return 1 ;;
+    esac
+}
+
 # Resolve the 2nd argument to a target directory.
 # Path-like or existing directory → path; known harness → its dir; else error.
 resolve_target() {
@@ -62,12 +73,10 @@ resolve_target() {
         return
     fi
 
-    case "$arg" in
-        */* | "~"* | .*)
-            echo "${arg/#\~/$HOME}"
-            return
-            ;;
-    esac
+    if is_path "$arg"; then
+        echo "${arg/#\~/$HOME}"
+        return
+    fi
 
     if [ -d "$arg" ]; then
         echo "$arg"
@@ -98,14 +107,16 @@ usage() {
     cat << EOF
 $(echo -e "${BLUE}Agent Skills Linker${NC}")
 
-Link skills from this folder into an agent's skills directory.
+Link skills from this folder, or any skill folder, into an agent's skills directory.
 
 $(echo -e "${YELLOW}Usage:${NC}")
-  ./link-skills.sh [SKILL_NAME_PATTERN] [HARNESS | TARGET_SKILLS_DIR]
+  ./link-skills.sh [SKILL_NAME_PATTERN | SKILL_DIR] [HARNESS | TARGET_SKILLS_DIR]
 
 $(echo -e "${YELLOW}Arguments:${NC}")
   SKILL_NAME_PATTERN  - Name of skill(s) to link. Supports wildcards (e.g., "second-brain*")
                         If not provided, shows available skills.
+  SKILL_DIR           - Or the path of one skill folder, anywhere. A path contains "/",
+                        or starts with "~" or ".".
   HARNESS | TARGET_SKILLS_DIR
                       - (Optional) A known harness name (see below) or a directory path.
                         A path contains "/", starts with "~" or ".", or already exists.
@@ -117,6 +128,7 @@ $(echo -e "${YELLOW}Examples:${NC}")
   ./link-skills.sh "second-brain*" opencode
   ./link-skills.sh lint-unformat ~/custom/skills
   ./link-skills.sh "interview*" ./my-skills
+  ./link-skills.sh /path/to/other-repo/my-skill opencode
 
 $(echo -e "${YELLOW}Known Harnesses:${NC}")
 EOF
@@ -164,6 +176,12 @@ create_symlink() {
         mkdir -p "$target_dir"
     fi
 
+    # The skill folder itself lives in the target directory: nothing to link
+    if [ ! -L "$target_link" ] && [ "$target_link" -ef "$skill_dir" ]; then
+        echo -e "${GREEN}✓ Already there: $skill_name${NC}"
+        return 0
+    fi
+
     # Remove existing symlink or file if it exists
     if [ -e "$target_link" ] || [ -L "$target_link" ]; then
         # Check if it's already a symlink pointing to the correct location
@@ -205,18 +223,26 @@ fi
 SKILL_PATTERN="$1"
 TARGET_DIR="$(resolve_target "${2:-}")" || exit 1
 
-# Expand the pattern to find matching skills
 matching_skills=()
-for skill_dir in "$SCRIPT_DIR"/*/; do
-    skill_name=$(basename "$skill_dir")
+if is_path "$SKILL_PATTERN"; then
+    # A path: that one folder. Made absolute (a relative symlink would break), with
+    # symlinks resolved and the trailing "/" that links made by name have.
+    skill_dir="${SKILL_PATTERN/#\~/$HOME}"
+    validate_skill_dir "$skill_dir" || exit 1
+    matching_skills+=("$(cd "$skill_dir" && pwd -P)/")
+else
+    # A name: expand the pattern to find matching skills of this folder
+    for skill_dir in "$SCRIPT_DIR"/*/; do
+        skill_name=$(basename "$skill_dir")
 
-    # Check if this skill matches the pattern (simple glob matching)
-    if [[ "$skill_name" == $SKILL_PATTERN ]]; then
-        if validate_skill_dir "$skill_dir"; then
-            matching_skills+=("$skill_dir")
+        # Check if this skill matches the pattern (simple glob matching)
+        if [[ "$skill_name" == $SKILL_PATTERN ]]; then
+            if validate_skill_dir "$skill_dir"; then
+                matching_skills+=("$skill_dir")
+            fi
         fi
-    fi
-done
+    done
+fi
 
 # Check if any skills matched
 if [ ${#matching_skills[@]} -eq 0 ]; then

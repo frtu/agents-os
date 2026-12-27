@@ -28,6 +28,9 @@ Use the included `link-skills.sh` script to symlink skills to your agent's skill
 
 # Link to a custom location
 ./link-skills.sh lint-unformat /path/to/custom/skills
+
+# Link a skill that lives outside this library, by its folder path
+./link-skills.sh /path/to/other-repo/my-skill
 ```
 
 Harness names and their skills directories are listed in [Agent-Specific Setup](#agent-specific-setup).
@@ -505,11 +508,13 @@ The root `.gitignore` ignores `SKILL.md`, so a new skill's `SKILL.md` has to be 
 ### link-skills.sh
 
 ```bash
-./link-skills.sh [SKILL_NAME_PATTERN] [HARNESS | TARGET_SKILLS_DIR]
+./link-skills.sh [SKILL_NAME_PATTERN | SKILL_DIR] [HARNESS | TARGET_SKILLS_DIR]
 
 Arguments:
   SKILL_NAME_PATTERN  - Name of skill(s) to link. Supports wildcards (e.g., "second-brain*")
                         No argument → prints usage, known harnesses and available skills.
+  SKILL_DIR           - Or the path of one skill folder, anywhere, used as is
+                        (a path contains "/", or starts with "~" or ".")
   HARNESS | TARGET_SKILLS_DIR
                       - (Optional) Where to link:
                         * a directory path → linked there, as usual
@@ -525,6 +530,7 @@ Examples:
   ./link-skills.sh "second-brain*" opencode
   ./link-skills.sh lint-unformat ~/custom/skills
   ./link-skills.sh "interview*" ./my-skills
+  ./link-skills.sh /path/to/other-repo/my-skill opencode
 ```
 
 Tests: `./test-link-skills.sh` (runs against a throwaway `HOME`; never touches your real skills dirs).
