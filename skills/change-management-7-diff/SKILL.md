@@ -5,6 +5,7 @@ description: >
   exist, otherwise exports unstaged changes. Use when the user says "create patch",
   "export diff", "save changes to patch", or wants to preserve local changes.
 allowed-tools: Bash Read
+version: 0.2.0
 ---
 
 # Change Management: Diff (export patch)
@@ -21,9 +22,10 @@ Call this skill when:
 
 ## Input Parameters
 
-| Parameter     | Description                                      | Required | Default                          |
-| ------------- | ------------------------------------------------ | -------- | -------------------------------- |
-| `output_path` | Directory path where patch file will be written  | No       | `$CHANGE_MANAGEMENT_REPO_PATH`, else `.` (cwd) |
+| Parameter     | Description                                                                                                        | Required | Default                                        |
+| ------------- | ------------------------------------------------------------------------------------------------------------------ | -------- | ---------------------------------------------- |
+| `output_path` | Directory path where the `.patch` file will be written                                                             | No       | `$CHANGE_MANAGEMENT_REPO_PATH`, else `.` (cwd) |
+| `extension`   | Extra extension added after `.patch`, any value (`txt` → `.patch.txt`). Only when the user explicitly asks for one | No       | none                                           |
 
 **Patch directory resolution** (precedence, highest first):
 
@@ -33,86 +35,58 @@ Call this skill when:
 
 ## Workflow
 
-### 0. Resolve Patch Directory
+### 1. Run the export script
 
-Apply the precedence above to pick the target directory, then ensure it exists:
-
-```bash
-PATCH_DIR="${output_path:-${CHANGE_MANAGEMENT_REPO_PATH:-.}}"
-mkdir -p "$PATCH_DIR"
-echo "Patch directory: $PATCH_DIR"
-```
-
-`${VAR:-...}` treats unset **and** empty as "not configured", so a blank env var
-correctly falls through to the next choice.
-
-### 1. Determine Diff Mode
-
-Check if staged changes exist:
+The script does the whole workflow — resolves the output directory, picks
+staged vs unstaged mode, writes `{timestamp}.patch`, validates it is
+non-empty, and prints the resolved path on its last line:
 
 ```bash
-git diff --cached --quiet
+<skills-dir>/change-management-7-diff/scripts/export_patch.sh [OUTPUT_DIR] [--repo DIR] [--ext EXT] [--dry-run]
 ```
 
-- Exit code 0 = no staged changes → use unstaged diff
-- Exit code 1 = staged changes exist → use `--staged`
+| Argument | Meaning |
+| --- | --- |
+| `OUTPUT_DIR` | Overrides the output directory for this run (default: `$CHANGE_MANAGEMENT_REPO_PATH`, else `.`) |
+| `--repo DIR` | Repository the diff is taken from (default: current directory) |
+| `--ext EXT` | Adds an extension after `.patch`, with or without its dot. Default: none |
+| `--dry-run` | Prints the mode and path, writes nothing |
 
-### 2. Generate Timestamp
+Exit codes: `0` patch written · `1` no changes to export · `2` bad usage, or git or the disk refused.
 
-Create filename with datetime:
+### 2. Report Results
 
-```bash
-date +%Y%m%d-%H%M%S
-```
-
-Format: `YYYYMMDD-HHMMSS.patch` (e.g., `20260904-143052.patch`)
-
-### 3. Export Diff
-
-**If staged changes exist:**
-```bash
-git diff --staged > $PATCH_DIR/{timestamp}.patch
-```
-
-**If no staged changes (use unstaged):**
-```bash
-git diff > $PATCH_DIR/{timestamp}.patch
-```
-
-### 4. Validate Patch
-
-Check that the patch file is non-empty:
-
-```bash
-if [ -s $PATCH_DIR/{timestamp}.patch ]; then
-    echo "Patch created successfully"
-else
-    echo "Warning: No changes to export"
-    rm $PATCH_DIR/{timestamp}.patch
-fi
-```
-
-### 5. Report Results
-
-Output summary:
+Quote the script's last line verbatim:
 
 ```
-Patch exported: $PATCH_DIR/{timestamp}.patch
+Patch exported: {the path the script printed}
 Mode: {staged | unstaged}
-Size: {file size}
+Size: {size the script printed}
 
 To apply later:
-  /change-management-8-apply $PATCH_DIR/{timestamp}.patch
-  
+  /change-management-8-apply {patch-file}
+
 To apply manually:
-  git apply $PATCH_DIR/{timestamp}.patch
+  git apply {patch-file}
 ```
+
+## Rules
+
+- **Never hand-write the export command.** Do not run `git diff > some/path`
+  yourself: typing the path is how the resolved directory gets replaced by the
+  repo folder and the patch lands in the wrong place. The script is the only
+  writer; run it again with an explicit `OUTPUT_DIR` argument if the user asks
+  for a different location.
+- **No extra extension by default.** Pass `--ext` only when the user names an
+  extension in the request; never infer one from the output folder or its files.
+- **Quote the path back from the script output**, not from what you expected
+  it to be. If it does not start with the requested directory, say so.
 
 ## Edge Cases
 
-**No changes:** If both staged and unstaged diffs are empty, report "No changes to export" and skip creating the patch file.
+**No changes:** The script exits 1 with "No changes to export" and writes nothing.
 
-**Output path doesn't exist:** Create the directory if it doesn't exist.
+**Output path doesn't exist:** The script creates it (`mkdir -p`).
 
 **Mixed staged/unstaged:** Only exports one type (staged takes precedence). If user has both and wants all changes, they should stage everything first or run the skill twice with different modes.
 
@@ -122,7 +96,7 @@ This skill pairs with `/change-management-8-apply`:
 
 ```
 /change-management-7-diff
-    ↓ (creates patch file)
+    ↓ (creates a .patch file)
 ... time passes, branch switches, etc ...
     ↓
 /change-management-8-apply {patch-file}
