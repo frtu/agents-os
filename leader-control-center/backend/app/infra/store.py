@@ -47,6 +47,11 @@ def uid(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:8]}"
 
 
+def clean_products(products: list[str] | None) -> list[str]:
+    """Trimmed names, without blanks or repeats (spec 011 FR-1)."""
+    return list(dict.fromkeys(" ".join(p.split()) for p in products or [] if p.strip()))
+
+
 def now(offset_ms: int = 0) -> str:
     """ISO-8601 UTC timestamp with a trailing Z, matching the frontend mock."""
     dt = datetime.now(timezone.utc) + timedelta(milliseconds=offset_ms)
@@ -167,7 +172,7 @@ class Store:
         workflow_definition_id: str | None = None,
         assignee: Assignee | None = None,
         id: str | None = None, source: str | None = None,
-        eta: str | None = None,
+        eta: str | None = None, products: list[str] | None = None,
     ) -> Initiative:
         """Create an initiative, with no epic (spec 008 FR-1).
         `id`/`source`: set for imported items (spec 007 FR-3)."""
@@ -178,7 +183,7 @@ class Store:
             order=len(self.initiatives),
             workflow_definition_id=workflow_definition_id,
             assignee=assignee, source=source,
-            eta=eta,
+            eta=eta, products=clean_products(products),
             created_at=now(), updated_at=now(),
         )
         self.initiatives[init_id] = initiative
@@ -189,13 +194,13 @@ class Store:
         self, initiative_id: str, title: str, description: str = "",
         priority: int | None = None, assignee: Assignee | None = None,
         id: str | None = None, source: str | None = None,
-        eta: str | None = None,
+        eta: str | None = None, products: list[str] | None = None,
     ) -> Epic:
         """Add an epic to an initiative (spec 008 FR-4, FR-7)."""
         epic = Epic(
             id=id or uid("epic"), initiative_id=initiative_id, title=title,
             description=description, priority=priority, assignee=assignee,
-            source=source, eta=eta, created_at=now(), updated_at=now(),
+            source=source, eta=eta, products=clean_products(products), created_at=now(), updated_at=now(),
         )
         self.epics[epic.id] = epic
         self.bus.emit(MessageType.STORY_UPDATED, initiative_id)
@@ -204,7 +209,7 @@ class Store:
     def update_initiative(
         self, initiative_id: str, title: str, description: str,
         workflow_definition_id: str | None = None,
-        assignee=KEEP,
+        assignee=KEEP, products=KEEP,
     ) -> Initiative:
         """Update an initiative's editable planning fields. Bumps version; leaves runtime aggregates untouched.
         `assignee`: KEEP = unchanged, None = cleared (spec 006 FR-3)."""
@@ -218,6 +223,8 @@ class Store:
         }
         if assignee is not KEEP:
             updates["assignee"] = assignee
+        if products is not KEEP:
+            updates["products"] = clean_products(products)
         updated = existing.model_copy(update=updates)
         self.initiatives[initiative_id] = updated
         self.bus.emit(MessageType.STORY_UPDATED, initiative_id)
@@ -278,7 +285,7 @@ class Store:
         scheduled_for: str | None = None,
         assignee: Assignee | None = None,
         id: str | None = None, source: str | None = None,
-        eta: str | None = None,
+        eta: str | None = None, products: list[str] | None = None,
     ) -> Story:
         """Create a Draft story on an epic (lands in the Todo column).
         `id`/`source`: set for imported items (spec 007 FR-3)."""
@@ -296,7 +303,7 @@ class Store:
             schedule_id=schedule_id,
             scheduled_for=scheduled_for,
             assignee=assignee, source=source,
-            eta=eta,
+            eta=eta, products=clean_products(products),
             created_at=now(), updated_at=now(),
         )
         self.stories[story_id] = story
@@ -307,7 +314,7 @@ class Store:
         self, story_id: str, name: str, description: str = "",
         priority: int | None = None, assignee: Assignee | None = None,
         id: str | None = None, source: str | None = None,
-        eta: str | None = None,
+        eta: str | None = None, products: list[str] | None = None,
     ) -> Task:
         """Append a Draft goal-oriented task to a story (spec 007 FR-5)."""
         siblings = [t.order for t in self.tasks.values() if t.story_id == story_id]
@@ -316,7 +323,7 @@ class Store:
             planning_mode="GoalOriented", status="Draft", goal=name,
             order=max(siblings, default=-1) + 1, description=description,
             priority=priority, assignee=assignee, source=source,
-            eta=eta,
+            eta=eta, products=clean_products(products),
             created_at=now(), updated_at=now(),
         )
         self.tasks[task.id] = task
@@ -326,7 +333,7 @@ class Store:
     def update_story(
         self, story_id: str, title: str, description: str,
         priority: int, acceptance_criteria: list[str] | None = None,
-        assignee=KEEP,
+        assignee=KEEP, products=KEEP,
     ) -> Story:
         """Update a story's editable planning fields. Acceptance criteria are
         replaced wholesale (re-issued fresh ids). Bumps version.
@@ -346,6 +353,8 @@ class Store:
         }
         if assignee is not KEEP:
             updates["assignee"] = assignee
+        if products is not KEEP:
+            updates["products"] = clean_products(products)
         updated = existing.model_copy(update=updates)
         self.stories[story_id] = updated
         self.bus.emit(MessageType.STORY_UPDATED, story_id)

@@ -10,7 +10,8 @@ Read-only: every call is an HTTP GET on the control-plane API (/api/v1). Concept
                epics       | epic ID          (zero or more per Initiative)
                stories     | story ID         (from the boards; initiative=ID narrows)
                tasks STORY_ID
-  Runtime      execution ID | timeline ID | decisions ID | decision-history ID
+               workspaces       (names workspace=NAME accepts: notes folders and products)
+  Runtime      executions (story=ID, status=Failed) | execution ID | timeline ID | decisions ID | decision-history ID
                artifacts STORY_ID | artifact ID
   Attention    attention | notifications
   Schedules    schedules | schedule ID | schedule-runs ID   (schedules: initiative=ID, archived=true)
@@ -18,6 +19,8 @@ Read-only: every call is an HTTP GET on the control-plane API (/api/v1). Concept
   Jira         jira (link/sync status) | jira-links KEY (items linked to a Jira key)
   Service      health | ready
   Escape hatch get PATH          (any GET under /api/v1, e.g. get /initiatives/i-1/board)
+
+workspace=NAME on any concept limits it to that workspace: a notes folder or a product.
 
 key=VALUE on a list keeps the items whose field equals VALUE (case-insensitive; dotted
 paths reach nested fields, e.g. story.status=Ready, execution.status=Failed; *VALUE*
@@ -78,6 +81,17 @@ def http_fetch(base_url: str, timeout: float) -> Fetch:
                            "./start.sh start in leader-control-center/") from err
         return json.loads(body) if body else None
     return fetch
+
+
+def in_workspace(fetch: Fetch, name: str) -> Fetch:
+    """Name the workspace on every API call; the service does the filtering."""
+    query = urllib.parse.urlencode({"workspace": name})
+
+    def scoped(path: str) -> Any:
+        if not path.startswith(API):
+            return fetch(path)
+        return fetch(f"{path}{'&' if '?' in path else '?'}{query}")
+    return scoped
 
 
 # --- concept helpers -------------------------------------------------------------------
@@ -161,6 +175,9 @@ def _concepts() -> dict[str, tuple[bool, Callable[[Fetch, str | None, dict], Any
                                             for s in _cards(b)]),
         "story": (True, lambda f, i, o: c_story(f, i, o.pop("initiative", None))),
         "tasks": (True, g("/stories/{id}/tasks")),
+        "workspaces": (False, lambda f, i, o: f(_q("/workspaces"))),
+        "executions": (False, lambda f, i, o: f(_q("/executions", storyId=o.pop("story", None),
+                                                   status=o.pop("status", None)))),
         "artifacts": (True, g("/stories/{id}/artifacts")),
         "artifact": (True, g("/artifacts/{id}")),
         "execution": (True, g("/executions/{id}")),
@@ -190,7 +207,7 @@ def _concepts() -> dict[str, tuple[bool, Callable[[Fetch, str | None, dict], Any
 
 
 CONCEPTS = _concepts()
-ALIASES = {"initiative-board": "board", "executions": "execution", "decision": "decisions",
+ALIASES = {"initiative-board": "board", "decision": "decisions",
            "workflow-definitions": "workflows", "activity-definitions": "activities",
            "human-requests": "attention", "runs": "schedule-runs"}
 
@@ -253,6 +270,9 @@ def run(concept: str, tokens: list[str], fetch: Fetch, fields: list[str] | None 
         raise ApiError(2, "bad_arguments", f"{name} takes exactly one ID")
     if not needs_id and positional:
         raise ApiError(2, "bad_arguments", f"{name} takes no ID (got {positional[0]!r})")
+    workspace = filters.pop("workspace", None)
+    if workspace:
+        fetch = in_workspace(fetch, workspace)
     data = handler(fetch, positional[0] if positional else None, filters)
     if isinstance(data, list):
         data = [d for d in data if all(matches(d, k, v) for k, v in filters.items())]

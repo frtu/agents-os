@@ -20,9 +20,9 @@ def _schedules(cc: ControlCenter = Depends(get_control_center)) -> ScheduleServi
 @router.get("/schedules", response_model=list[ScheduleView])
 async def list_schedules(
     initiative_id: str | None = None, include_archived: bool = False,
-    svc: ScheduleService = Depends(_schedules),
+    cc: ControlCenter = Depends(get_control_center),
 ):
-    return svc.list_schedules(initiative_id, include_archived)
+    return cc.get_schedules(initiative_id, include_archived)
 
 
 @router.post("/schedules/preview", response_model=SchedulePreview)

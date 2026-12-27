@@ -43,6 +43,7 @@ export interface SourceFields {
   source?: string | null; // e.g. "jira"
   eta?: string | null; // estimated time of arrival, YYYY-MM-DD
   externalLink?: ExternalLink | null;
+  products?: string[]; // spec 011 FR-1
 }
 
 export interface Initiative extends Resource, SourceFields {

@@ -377,11 +377,42 @@ class TestOrchestrator(TempVaultTestCase):
         self.assertTrue((self.notes / "product-seeds"
                          / "initiative-plan-a-garden.md").exists())
 
-    def test_product_line_refused_for_children(self):
-        with self.assertRaises(SystemExit) as caught, redirect_stderr(StringIO()):
-            self.run_main("Raised Beds", "--kind", "epic", "--parent", "Plan a Garden",
-                          "--product-line", "Seeds", "--vault", str(self.vault))
-        self.assertEqual(caught.exception.code, 2)
+    def test_product_is_written_inherited_and_changed(self):
+        (self.vault / ".obsidian").mkdir()
+        (self.vault / "Product - Seeds.md").write_text("# Seeds\n", encoding="utf-8")
+        common = ("--vault", str(self.vault), "--notes-dir", "projects")
+
+        def text(stem):
+            return next(self.vault.rglob(f"{stem}.md")).read_text(encoding="utf-8")
+
+        self.run_main("Plan a Garden", "--product-line", "Seeds", *common)
+        self.run_main("Raised Beds", "--kind", "epic", "--parent", "Plan a Garden", *common)
+        self.run_main("Dig, then Rest", "--kind", "story", "--parent", "Raised Beds",
+                      "--product-line", "Tools, Hand", "--product-line", "Seeds", *common)
+        for stem in ("initiative-plan-a-garden", "epic-raised-beds"):
+            self.assertIn('Product: ["[[Product - Seeds|Seeds]]"]\n', text(stem))
+            self.assertIn("Tags: [project/active/seeds]\n", text(stem))
+        # an epic keeps its own folder: only a project is placed by product
+        self.assertTrue((self.notes / "epic-raised-beds" / "epic-raised-beds.md").exists())
+        story = "story-dig,-then-rest"
+        self.assertEqual(lib.products_of(text(story)), ["Tools, Hand", "Seeds"])
+        self.run_main(story, "--set", "Product=Paths", "--set", "Product=Seeds",
+                      "--vault", str(self.vault))
+        self.assertEqual(lib.products_of(text(story)), ["Paths", "Seeds"])
+        self.run_main(story, "--set", "Product=", "--vault", str(self.vault))
+        self.assertEqual(lib.products_of(text(story)), [])
+        self.assertIn("Product: []\n", text(story))
+
+    def test_products_read_every_way_they_are_written(self):
+        for value, want in {
+            "[]": [], "": [], "Seeds": ["Seeds"], "[Seeds, Paths]": ["Seeds", "Paths"],
+            "[]              # product line note(s)": [],
+            '["[[wiki/Product - Seeds]]", "A, B"]': ["Seeds", "A, B"],
+            "[[Seeds|My Seeds]]": ["My Seeds"], "C# Tools": ["C# Tools"],
+            '\n  - "[[Product - Seeds]]"\n  - Paths': ["Seeds", "Paths"],
+        }.items():
+            with self.subTest(value=value):
+                self.assertEqual(lib.products_of(f"---\nProduct: {value}\nDomain: [x]\n---\n"), want)
 
     def test_owner_is_written_on_create_for_every_kind(self):
         parent = {"epic": "Plan a Garden", "story": "Raised Beds", "bug": "Raised Beds",

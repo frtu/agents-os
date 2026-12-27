@@ -177,6 +177,26 @@ class Routes(unittest.TestCase):
                          "/api/v1/schedules?initiative_id=ini_garden&include_archived=true")
         self.assertEqual(out["data"], [{"id": "sch_old"}])
 
+    def test_workspace_goes_on_every_call(self):
+        fetch = FakeFetch()
+        fetch_in = q.in_workspace(lambda p: fetch.calls.append(p) or [], "My Seeds")
+        for path in ("/api/v1/initiatives", "/api/v1/tasks?storyId=a", "/health"):
+            fetch_in(path)
+        self.assertEqual(fetch.calls, ["/api/v1/initiatives?workspace=My+Seeds",
+                                       "/api/v1/tasks?storyId=a&workspace=My+Seeds", "/health"])
+
+    def test_workspace_is_a_scope_not_a_field_filter(self):
+        seen = []
+
+        def fetch(path):
+            seen.append(path)
+            return [{"id": "x", "status": "Failed"}]
+
+        rows = q.run("executions", ["workspace=Seeds", "status=Failed", "story=s1"], fetch)
+        self.assertEqual([r["id"] for r in rows], ["x"])
+        self.assertEqual(seen, ["/api/v1/executions?storyId=s1&status=Failed&workspace=Seeds"])
+        self.assertEqual(len(q.run("workspaces", [], fetch)), 1)
+
     def test_alias_and_escape_hatch(self):
         _, out, _ = call("human-requests")
         self.assertEqual(out["data"][0]["id"], "hr_1")

@@ -52,21 +52,29 @@ def write_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+def place(notes_dir: Path, kind: str, stem: str, parent_path: Path | None,
+          products: list[str] | None) -> Path:
+    """Folder of a new page: only a project is placed by its (first) product line."""
+    line = products[0] if products and kind == "project" else ""
+    return lib.placement(notes_dir, kind, stem, parent_path, line)
+
+
 def scaffold_page(notes_dir: Path, name: str, force: bool, kind: str = "project",
                   parent: str = "", project: str = "", parent_path: Path | None = None,
                   base_name: str = DEFAULT_BASE_NAME, owner: str = "",
-                  product: str = "") -> dict:
+                  products: list[str] | None = None) -> dict:
     """Create one page of the given kind, placed per the placement convention;
     return a status dict."""
     stem = lib.prefixed_stem(kind, name)
     if not stem.removeprefix(f"{lib.KIND_PREFIXES[kind]}-").strip("- "):
         return {"name": name, "status": "error", "detail": "empty name after sanitising"}
-    folder = lib.placement(notes_dir, kind, stem, parent_path, product)
+    folder = place(notes_dir, kind, stem, parent_path, products)
     path = folder / f"{stem}.md"
     if path.exists() and not force:
         return {"name": stem, "status": "skipped-exists", "path": str(path)}
     text = lib.page(stem, kind, parent, project, base_name,
-                    lib.owner_value(owner, notes_dir), title=name)
+                    lib.owner_value(owner, notes_dir), title=name, products=products,
+                    product=lib.product_value(products or [], notes_dir))
     problems = lib.validate_page(text)
     if problems and not force:
         return {"name": stem, "status": "error", "detail": "; ".join(problems)}
@@ -85,6 +93,8 @@ def change_page(vault: Path, name: str, values: dict[str, str], kind: str = "",
     if values.get("Owner"):
         owner = lib.owner_value(json.loads(values["Owner"]), path.parent)
         values = {**values, "Owner": lib.property_line("Owner", owner)[0]}
+    if "Product" in values:
+        values = {**values, "Product": lib.product_value(json.loads(values["Product"]), path.parent)}
     text = path.read_bytes().decode("utf-8")
     new = lib.set_properties(text, values)
     if new == text:
@@ -169,7 +179,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", dest="changes",
                     help="change a property of the named existing pages (repeatable; empty "
                          "value clears it): "
-                         + ", ".join(lib.PLAIN_PROPERTIES + lib.TEXT_PROPERTIES))
+                         + ", ".join(lib.PLAIN_PROPERTIES + lib.TEXT_PROPERTIES + lib.LIST_PROPERTIES)
+                         + ". Several products: repeat Product=")
     ap.add_argument("--delete", action="store_true",
                     help="soft-delete the named existing pages: set `Deleted: true`, keep the "
                          "file. The bases hide them. Undo: remove the property")
@@ -181,9 +192,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="parent note name; required for epic (project), story and bug "
                          "(epic or project) and task (story or bug). Prefixed stems "
                          "(epic-raised-beds) and plain names (Raised Beds) both work")
-    ap.add_argument("--product-line", default="",
-                    help="place the new projects in product-{line}/ instead of "
-                         "initiative-*/ (and tag them project/active/{line})")
+    ap.add_argument("--product-line", action="append", default=[], metavar="LINE",
+                    help="product line of the new pages, written to Product (a link when "
+                         "the vault has a page for it) and to Tags (repeatable). A project "
+                         "also goes to product-{line}/ instead of initiative-*/. Default: "
+                         "the parent's products")
     ap.add_argument("--owner", default="",
                     help="accountable person or team, written to Owner of the new pages, "
                          "as a link when the wiki has a member page for that name "
@@ -218,7 +231,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
             rendered, problem = lib.property_line(key.strip(), value)
             if not equals or problem:
                 ap.error(problem or f"--set takes KEY=VALUE, not {change!r}")
-            args.values[key.strip()] = rendered
+            key = key.strip()
+            if key in lib.LIST_PROPERTIES and key in args.values:  # repeated: one more value
+                rendered = json.dumps(json.loads(args.values[key]) + json.loads(rendered),
+                                      ensure_ascii=False)
+            args.values[key] = rendered
         return args
     args.kind = args.kind or "project"
     allowed = lib.ALLOWED_PARENTS[args.kind]
@@ -226,8 +243,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ap.error(f"--kind {args.kind} needs --parent ({' or '.join(allowed)})")
     if args.parent and not allowed:
         ap.error("a project is top level: --parent is not allowed")
-    if args.product_line and (args.kind != "project" or args.parent):
-        ap.error("--product-line applies to projects only (no --parent)")
+    args.product_line = [line.strip() for line in args.product_line if line.strip()]
     return args
 
 
@@ -250,6 +266,8 @@ def main(argv: list[str] | None = None) -> int:
             results = [{"name": n, "status": "error", "detail": problem} for n in args.names]
             print_report(results, args.json, args.quiet)
             return 1
+        if not args.product_line:  # a child belongs to its parent's products
+            args.product_line = lib.products_of(parent_path.read_text(encoding="utf-8"))
 
     base = scaffold_base(notes_dir, args.base_name, args.force, dry_run=args.dry_run)
     results.append(base)
@@ -259,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     for name in args.names:
         if args.dry_run:
             stem = lib.prefixed_stem(args.kind, name)
-            folder = lib.placement(notes_dir, args.kind, stem, parent_path, args.product_line)
+            folder = place(notes_dir, args.kind, stem, parent_path, args.product_line)
             path = folder / f"{stem}.md"
             status = "skipped-exists" if path.exists() else "dry-run"
             results.append({"name": stem, "status": status, "path": str(path)})

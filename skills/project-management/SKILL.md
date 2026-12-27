@@ -13,7 +13,7 @@ description: >
   scaffolds a running PM system) and /bootstrap-python (creates a code
   project, not a PM system).
 allowed-tools: Bash Read Glob Grep Write Edit Skill
-version: 0.7.0
+version: 0.8.0
 ---
 
 # Project Management — Obsidian project pages + one-big-base dashboard
@@ -74,6 +74,11 @@ folder.
      item imported from an external tracker, its **assignee** is the `Owner`:
      always carry it over; leave it empty when the item is unassigned.
      Pass the plain name: the script links it to the member page when there is one.
+   - **Product line** — the product the item belongs to (`--product-line`), when known.
+     Tools filter by it, so for items imported from an external tracker always give
+     one: the product the user names, else the tracker project's name. A child
+     gets its parent's when you give none. This skill takes a product, not a
+     workspace: when another skill hands over a workspace name, that is the value.
    - **Tracker pages** — a workspace `README.md` (`--portfolio`) or a product
      page (`--product`), when the user wants trackers embedded there.
    - **Vault root** — the folder containing `.obsidian/`; default `.`.
@@ -109,6 +114,7 @@ folder.
 
    ```bash
    …/project-management.sh "<Name>" --set "Status=in progress" --set "Owner=<who>"
+   …/project-management.sh "<Name>" --set "Product=<Line>"   # repeat for several
    …/project-management.sh "<Name>" --delete      # Deleted: true, the file stays
    ```
 

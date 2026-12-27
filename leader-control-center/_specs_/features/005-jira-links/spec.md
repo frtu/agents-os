@@ -276,6 +276,27 @@ Acceptance criteria (offline, against a fake Jira):
 - [x] AC-24 Credentials never appear in any response, report or log line
       (FR-14).
 
+## Amendment 2026-12-27 — import without credentials, optional project key
+
+A person's agent can often read Jira through its own browser login, when the Control
+Center has no token. And most operations never needed the project key.
+
+- **FR-24 (import):** A leader's agent MUST be able to hand over issues it has read
+  itself. They are reconciled exactly like a pull of those issues, with dry run and
+  preference, and only the base URL configured. Linked items whose issue was not handed
+  over are left alone. An issue without its key, summary or last-update time MUST be
+  refused, naming it, before anything changes.
+- **FR-25 (project key):** The project key MUST NOT be required to sync (amends FR-14,
+  FR-20). It is needed only (a) to pull a whole scope, unless a JQL scope is set or the
+  request names a project; (b) to create an issue whose parent does not tell the
+  project. Then the refusal MUST say what to give.
+
+- [x] AC-25 Imported issues create and update items like a pull, without credentials, and
+      leave other linked items alone; an incomplete issue is refused (FR-24).
+- [x] AC-26 Without a project key: one issue and a named project can be pulled, a linked
+      item pushed, a new Story created in its Epic's project; an unscoped pull and an
+      unplaceable new issue say what is missing (FR-25).
+
 ## Open Questions
 
 - ~~Q-1 One key per item, or several?~~ Resolved 2026-12-25: one key per item.

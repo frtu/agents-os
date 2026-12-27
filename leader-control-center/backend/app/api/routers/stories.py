@@ -1,13 +1,24 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
 
 from app.api.deps import get_control_center
 from app.api.schemas import CreateStoryBody, DraftStoryBody, UpdateStoryBody, sent
 from app.application.service import ControlCenter
-from app.domain.models import Artifact, Story, StoryDraft, StoryExecution, Task
+from app.domain.models import Artifact, Story, StoryCardView, StoryDraft, StoryExecution, Task
 
 router = APIRouter(tags=["stories"])
+
+
+@router.get("/stories", response_model=list[StoryCardView])
+async def list_stories(
+    initiative_id: Annotated[str | None, Query(alias="initiativeId")] = None,
+    initiative: Annotated[str | None, Query(description="Synonym of initiativeId")] = None,
+    cc: ControlCenter = Depends(get_control_center),
+):
+    return cc.get_stories(initiative_id or initiative)  # spec 010 FR-1
 
 
 @router.post("/stories", response_model=Story, status_code=201)
@@ -16,6 +27,7 @@ async def create_story(body: CreateStoryBody, cc: ControlCenter = Depends(get_co
         body.epic_id, body.title, body.description,
         body.priority, body.acceptance_criteria,
         body.workflow_definition_id, body.template_input, body.assignee,
+        products=body.products,
     )
 
 
@@ -27,6 +39,7 @@ async def update_story(
     return cc.update_story(
         story_id, body.title, body.description,
         body.priority, body.acceptance_criteria, sent(body, "assignee"),
+        products=sent(body, "products"),
     )
 
 

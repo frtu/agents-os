@@ -9,6 +9,7 @@ they are given:
 - page()          — render one note of any kind from its page template
 - set_properties() — change frontmatter properties, leaving the rest of the note as is
 - owner_value()   — the Owner of a note: a link to the member page when there is one
+- product_value() — the Product list of a note, linked to the product pages; products_of() reads it
 - find_page()     — locate one existing note by name
 - base_yaml()     — render the dashboard .base file from the base template
 - scan_vault()    — find existing notes that carry a `kind` property
@@ -54,6 +55,7 @@ PRIORITY_VALUES = ["high", "medium", "low"]
 # Kind, Parent, Project and the dates are managed by the script, lists by hand.
 PLAIN_PROPERTIES = ["Priority", "Effort", "Status", "Due-date"]
 TEXT_PROPERTIES = ["Owner", "Ref link", "Doc link", "Description"]
+LIST_PROPERTIES = ["Product"]  # one --set per value
 # Soft delete: `Deleted: true`. Absent means not deleted, so SCHEMA does not list it.
 DELETED = "Deleted"
 # Member pages of a wiki: one per person, named in kebab case.
@@ -181,15 +183,17 @@ def link(name: str) -> str:
 
 
 def page(name: str, kind: str = "project", parent: str = "", project: str = "",
-         base_name: str = "project management", owner: str = "", title: str = "") -> str:
+         base_name: str = "project management", owner: str = "", title: str = "",
+         products: list[str] | None = None, product: str = "") -> str:
     """Render one note: schema frontmatter + the body skeleton of its kind.
 
     `name` is the note stem (prefixed per the convention); `parent` and
     `project` are the stems to link. The body title stays the human name
     (`title`, default the stem): the prefix is for the file and the ids, not
     the reader. A project links to itself in Project. Created and Last Updated
-    are set to today. Owner stays empty when not given. The bug-only block of
-    the story template is kept for a bug only.
+    are set to today. Owner stays empty when not given. `products` are the
+    product line names, for the tags; `product` is their rendered `Product`
+    value. The bug-only block of the story template is kept for a bug only.
     """
     section = _strip_template_prose(load_template(PAGE_TEMPLATES[kind]),
                                     "## Body skeleton (fenced)")
@@ -208,6 +212,9 @@ def page(name: str, kind: str = "project", parent: str = "", project: str = "",
               "Created": today, "Last Updated": today}
     if owner.strip():
         schema["Owner"] = property_line("Owner", owner)[0]
+    if products:
+        schema["Product"] = product or product_value(products)
+        schema["Tags"] = "[" + ", ".join(f"project/active/{slug(p)}" for p in products) + "]"
     return f"{frontmatter_block(schema)}\n\n{body}"
 
 
@@ -260,10 +267,12 @@ def add_tracker(text: str, tracker: str, base_name: str = "project management") 
 
 def property_line(key: str, value: str) -> tuple[str, str]:
     """Return (rendered value, problem) for one settable property; '' clears it."""
-    if key not in PLAIN_PROPERTIES + TEXT_PROPERTIES:
-        return "", (f"cannot set {key!r}: one of "
-                    f"{', '.join(PLAIN_PROPERTIES + TEXT_PROPERTIES)}")
+    settable = PLAIN_PROPERTIES + TEXT_PROPERTIES + LIST_PROPERTIES
+    if key not in settable:
+        return "", f"cannot set {key!r}: one of {', '.join(settable)}"
     value = value.strip()
+    if key in LIST_PROPERTIES:
+        return product_value([value]), ""
     if key in TEXT_PROPERTIES:
         # A JSON string is a valid YAML double-quoted one: any text stays on one line.
         return json.dumps(value, ensure_ascii=False), ""
@@ -438,6 +447,63 @@ def owner_value(name: str, folder: Path) -> str:
         if found:
             return f"[[{found[0]}|{name}]]" if len(found) == 1 else name
     return name
+
+
+# --------------------------------------------------------------------------- #
+# Product line
+# --------------------------------------------------------------------------- #
+
+def products_of(text: str) -> list[str]:
+    """Product line names of a note, from an inline or a block list, or one
+    value. A link gives its label, else its note name; `Product - ` is dropped."""
+    match = re.search(r"^Product:[ \t]*(.*)((?:\n[ \t]*-[ \t].*)*)",
+                      frontmatter_block_of(text) or "", re.M | re.I)
+    if not match:
+        return []
+    lines = [re.sub(r"(^|\])\s*#.*$", r"\1", match.group(1))]
+    lines += [line.strip()[1:] for line in match.group(2).splitlines() if line.strip()]
+    names: list[str] = []
+    for token in re.findall(r'"(?:[^"\\]|\\.)*"|\'[^\']*\'|\[\[[^\]]*\]\]|[^,\[\]"\']+',
+                            "\n".join(lines)):
+        for value in ([token] if token[0] in "\"'[" else token.splitlines()):
+            value = value.strip()
+            if value.startswith('"'):
+                try:
+                    value = json.loads(value)
+                except ValueError:
+                    value = value.strip('"')
+            value = value.strip("'").strip()
+            linked = re.fullmatch(r"\[\[([^\]|]*)(?:\|([^\]]*))?\]\]", value)
+            if linked:
+                page_name = linked.group(1).rsplit("/", 1)[-1].removesuffix(".md")
+                value = (linked.group(2) or page_name).strip()
+            value = re.sub(r"^Product - ", "", value)
+            if value and value not in names:
+                names.append(value)
+    return names
+
+
+def product_value(names: list[str], folder: Path | None = None) -> str:
+    """Rendered `Product` list. A name becomes `[[page|name]]` when the vault
+    around `folder` has one page for it: `{name}` or `Product - {name}`, not a
+    work item. The product tracker lists the notes that link to its page."""
+    names = [n.strip() for n in names if n.strip()]
+    root = None
+    if folder is not None and names:
+        root = next((up for up in (folder.resolve(), *folder.resolve().parents)
+                     if (up / ".git").exists() or (up / ".obsidian").exists()), None)
+    pages = [] if root is None else [
+        p for p in sorted(root.rglob("*.md"))
+        if not any(part.startswith(".") for part in p.relative_to(root).parts)]
+
+    def value(name: str) -> str:
+        keys = {slug(name), f"product-{slug(name)}"} - {"", "product-"}
+        found = [] if re.search(r"[\[\]|\r\n]", name) else [
+            p.stem for p in pages if slug(p.stem) in keys
+            and not property_of(p.read_text(encoding="utf-8", errors="replace"), "Kind")]
+        return f"[[{found[0]}|{name}]]" if len(found) == 1 else name
+
+    return json.dumps([value(n) for n in names], ensure_ascii=False)
 
 
 def parent_candidates(name: str) -> set[str]:

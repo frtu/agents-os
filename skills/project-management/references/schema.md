@@ -22,7 +22,7 @@ below; each has its own dashboard view, except `idea`.
 | `Project` | link | owning project (self-reference on the project note) | embedded per-project views |
 | `Category` | text | page type: `project` | trackers filtering on category |
 | `Tags` | list | `project/active/{product-name}`, plus free tags | tag pane, search |
-| `Product` | list of links | product line(s) the project belongs to | grouping |
+| `Product` | list of links or text | product line(s) the item belongs to; `[[page\|Name]]` when a product page exists | grouping, product tracker, workspace filter in tools |
 | `Domain` | list | business or technical domain(s) | grouping |
 | `Effort` | text | 1-Small, 2-Medium, 3-Large, 4-XL | views, sort |
 | `Owner` | text or link | accountable person or team; `[[page\|Name]]` when a member page exists | display |

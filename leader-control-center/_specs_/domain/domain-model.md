@@ -129,6 +129,11 @@ Imported items use the Jira key as id, with `source` set to `jira`
 ([spec 007](../features/007-planning-source-fields/spec.md)).
 
 ### Obsidian Workspace (amended 2026-12-27, spec 009)
+Initiatives, Epics, Stories and Tasks name the **products** they belong to
+([spec 011](../features/011-product-workspaces/spec.md)); without any, they belong to
+their parent's. A product outlives its Initiatives, and works as a workspace: a filter
+on every view.
+
 With the Obsidian extension, planning items are notes: a workspace is a Portfolio,
 a note of kind `project` an Initiative, `epic` an Epic, `story` or `bug` a Story,
 `task` a Task. The id is the note's name and `source` is `obsidian`

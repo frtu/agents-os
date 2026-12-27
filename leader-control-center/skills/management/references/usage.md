@@ -34,6 +34,8 @@ and no epic route: the runner reads the `epics` list of each Initiative (zero or
 | `tasks` | story id | `GET /stories/{id}/tasks` | the story's tasks |
 | `artifacts` | story id | `GET /stories/{id}/artifacts` | the story's artifacts |
 | `artifact` | artifact id | `GET /artifacts/{id}` | one artifact |
+| `workspaces` | — | `GET /workspaces` | `[{name, type: folder \| product}]` |
+| `executions` | `story=ID`, `status=…` | `GET /executions` | story executions, newest first |
 | `execution` | execution id | `GET /executions/{id}` | story execution + task executions |
 | `timeline` | execution id | `GET /executions/{id}/timeline` | timeline events |
 | `decisions` | execution id | `GET /executions/{id}/decisions` | open human requests of that execution |
@@ -50,12 +52,16 @@ and no epic route: the runner reads the `epics` list of each Initiative (zero or
 | `health`, `ready` | — | `GET /health`, `GET /ready` | liveness / readiness (outside `/api/v1`) |
 | `get` | path | `GET /api/v1{path}` | escape hatch for any other read route |
 
-Aliases: `human-requests` → `attention`, `executions` → `execution`, `decision` → `decisions`,
+Aliases: `human-requests` → `attention`, `decision` → `decisions`,
 `workflow-definitions` → `workflows`, `activity-definitions` → `activities`,
 `runs` → `schedule-runs`, `initiative-board` → `board`.
 
 The wire format is camelCase (`epicId`, `storyId`, `openHumanRequests`): use those names in
 filters and `--fields`.
+
+`workspace=NAME` on any concept is sent to the service, which limits the answer to that
+notes folder or product (spec 011); an unknown name is `not_found`. Initiatives, epics, stories
+and tasks carry `products`.
 
 Initiatives, epics, stories and tasks carry `jiraKey` and `jiraUrl` (spec 005; null when
 unlinked, and `jiraUrl` is also null when `JIRA_BASE_URL` is unset). Initiatives, epics and

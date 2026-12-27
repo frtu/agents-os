@@ -68,6 +68,7 @@ def sandbox(tmp_path: Path) -> dict:
         "PORT": str(_free_port()),
         "STOP_TIMEOUT": "2",
         "DATABASE_URL": "",  # never inherit a real DSN; tests opt in
+        "LCC_EXTENSION": "",  # nor the developer's .env choice
     }
     return {"env": env, "stack": stack, "calls": calls, "run_dir": run_dir, "bin": bin_dir,
             "uv_calls": uv_calls}
@@ -246,3 +247,29 @@ def test_start_when_already_running_is_a_noop(sandbox: dict) -> None:
             assert "Already running" in again.stderr
         finally:
             run(sandbox, "stop", "--no-docker")
+
+
+@pytest.mark.parametrize(("args", "setting", "module"), [
+    ((), "", "app.main:app"),
+    (("--extension", "jira"), "", "app.extensions.jira.main:app"),
+    ((), "obsidian", "app.extensions.obsidian.main:app"),
+    (("-x", "core"), "obsidian", "app.main:app"),
+    (("-x", "obsidian,jira"), "", "app.extensions.together.main:app"),
+    ((), "jira,obsidian", "app.extensions.together.main:app"),
+])
+def test_extension_selects_the_app_ac4(sandbox: dict, args, setting: str, module: str) -> None:
+    # spec 010 AC-4: the option wins over the setting; the default is the core.
+    res = run(sandbox, "start", "--skip-sync", "--no-docker", *args, LCC_EXTENSION=setting)
+    try:
+        assert res.returncode == 0, res.stderr
+        assert [c for c in _uv_calls(sandbox) if f"uvicorn {module} " in c]
+    finally:
+        run(sandbox, "stop", "--no-docker")
+
+
+def test_unknown_extension_starts_nothing_ac5(sandbox: dict) -> None:
+    # spec 010 AC-5
+    res = run(sandbox, "start", "--skip-sync", "--extension", "bogus")
+    assert res.returncode == 2
+    assert "core, jira, obsidian or obsidian,jira" in res.stderr
+    assert _uv_calls(sandbox) == [] and docker_calls(sandbox) == []

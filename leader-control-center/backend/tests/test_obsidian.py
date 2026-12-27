@@ -459,6 +459,52 @@ def test_fields_status_and_column_follow_the_dictionary_ac8(client, base):
     assert (story["priority"], story["eta"], story["assignee"]) == (2, None, None)
 
 
+def test_story_list_reads_the_named_workspace_spec010_ac3(client):
+    # spec 010 AC-3
+    tree(client)
+    columns = client.get(f"{BASE}/initiatives/{GARDEN}/board").json()["columns"]
+    cards = [c for cs in columns.values() for c in cs]
+    assert cards and client.get(f"{BASE}/stories").json() == cards
+    assert client.get(f"{BASE}/stories", params={"initiative": GARDEN}).json() == cards
+    assert client.get(f"{BASE}/stories", params={"workspace": "house"}).json() == []
+
+
+def test_products_live_in_the_note_spec011_ac7(client, base):
+    # spec 011 AC-7
+    def text(stem):
+        return next(base.rglob(f"{stem}.md")).read_text(encoding="utf-8")
+
+    ini = post(client, "/initiatives", {"title": "Plan a Garden", "products": ["Seeds", "A, B"]})
+    assert ini["products"] == ["Seeds", "A, B"]
+    assert 'Product: ["Seeds", "A, B"]\n' in text(GARDEN)
+    epic = post(client, "/obsidian/epics", {"initiativeId": GARDEN, "title": "Raised Beds"})
+    assert epic["products"] == ["Seeds", "A, B"]  # its parent's
+    story = post(client, "/stories", {"epicId": BEDS, "title": "Build the First Bed",
+                                      "products": ["Paths"]})
+    assert story["products"] == ["Paths"]
+    url = f"{BASE}/stories/{BED}"
+    r = client.patch(url, json={"title": BED, "products": ["house", "Tools"]}).json()
+    assert r["products"] == ["house", "Tools"] and 'Product: ["house", "Tools"]\n' in text(BED)
+    before = files(base)
+    client.patch(url, json={"title": BED, "products": ["house", "Tools"]}).raise_for_status()
+    assert files(base) == before  # the same products write nothing
+
+    def stories(**params):
+        return [c["story"]["id"] for c in client.get(f"{BASE}/stories", params=params).json()]
+
+    assert stories(workspace="tools") == [BED]
+    assert stories(workspace="house") == []  # the folder wins over the product
+    assert stories(workspace="seeds") == []
+    listed = client.get(f"{BASE}/obsidian/epics", params={"workspace": "seeds"}).json()
+    assert [e["id"] for e in listed] == [BEDS]
+    made = post(client, "/obsidian/tasks", {"storyId": BED, "name": "Saw"}, workspace="tools")
+    assert made["products"] == ["tools"]
+    names = client.get(f"{BASE}/workspaces").json()
+    assert [n["name"] for n in names if n["type"] == "folder"] == ["garden", "house"]
+    assert {"name": "Seeds", "type": "product"} in names
+    assert client.patch(url, json={"title": BED, "products": None}).json()["products"] == []
+
+
 # --- AC-9 interface --------------------------------------------------------------------------------------
 def test_core_interface_is_unchanged_ac9(client):
     # spec 009 AC-9

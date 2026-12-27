@@ -182,6 +182,18 @@ def main():
           code11 == 0 and 'Owner: "[[alice-martin|Alice Martin]]"\n'
           in files11[GARDEN], "")
 
+    # E11 k-product-line-on-every-kind — written on the project, taken by its children
+    with tempfile.TemporaryDirectory() as tmp:
+        vault = Path(tmp) / "vault"
+        (vault / "wiki" / "projects").mkdir(parents=True)
+        run("Plan a Garden", "--product-line", "Seeds", vault=vault)
+        code12, _, files12 = run("Raised Beds", "--kind", "epic", "--parent", "Plan a Garden",
+                                 vault=vault)
+    notes12 = [t for p, t in files12.items() if p.endswith(".md")]
+    check("E11 k-product-line-on-every-kind",
+          code12 == 0 and len(notes12) == 2
+          and all('Product: ["Seeds"]\n' in t for t in notes12), "")
+
     print(f"\n{sum(results)}/{len(results)} evals passed")
     return 0 if all(results) else 1
 

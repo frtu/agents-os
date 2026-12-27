@@ -3,7 +3,7 @@ serialize to camelCase so the JSON matches the frontend contract exactly
 (frontend/src/types/domain.ts). The domain layer has no FastAPI/HTTP imports."""
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
@@ -99,6 +99,7 @@ class Initiative(Resource):
     assignee: Assignee | None = None  # spec 006 FR-1
     source: str | None = None  # spec 007 FR-1: tracker it was imported from
     eta: Eta = None
+    products: list[str] = []  # spec 011 FR-1
     external_link: ExternalLink | None = None  # spec 007 FR-4
 
 
@@ -116,6 +117,7 @@ class Epic(Resource):
     assignee: Assignee | None = None
     source: str | None = None
     eta: Eta = None
+    products: list[str] = []  # spec 011 FR-1
     external_link: ExternalLink | None = None
 
 
@@ -140,6 +142,7 @@ class Story(Resource):
     assignee: Assignee | None = None  # spec 006 FR-1
     source: str | None = None  # spec 007 FR-1: tracker it was imported from
     eta: Eta = None
+    products: list[str] = []  # spec 011 FR-1
     external_link: ExternalLink | None = None  # spec 007 FR-4
 
 
@@ -167,6 +170,7 @@ class Task(Resource):
     assignee: Assignee | None = None
     source: str | None = None  # spec 007 FR-1: tracker it was imported from
     eta: Eta = None
+    products: list[str] = []  # spec 011 FR-1
     external_link: ExternalLink | None = None  # spec 007 FR-4
 
 
@@ -286,6 +290,13 @@ class ScheduleRun(Schema):
     error: str | None = None
     settled_at: str | None = None  # set once the run's terminal outcome was processed
     outcome: StoryExecutionStatus | None = None
+
+
+class WorkspaceRef(Schema):
+    """spec 011 FR-9: a name `?workspace=` accepts."""
+
+    name: str
+    type: Literal["folder", "product"]
 
 
 class ScheduleView(Schema):

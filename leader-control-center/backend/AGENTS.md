@@ -30,6 +30,7 @@ uv run uvicorn app.main:app --reload --port 8010 # API at /api/v1, docs at /api
 uv sync --extra dev && uv run pytest             # tests
 ./start.sh                                       # docker stack + backend, foreground (Ctrl+C)
 ./start.sh start|stop|restart|status|logs        # background lifecycle (pid/log in .run/)
+./start.sh start --extension obsidian            # extension: jira | obsidian | obsidian,jira (or LCC_EXTENSION)
 ./start.sh --no-docker                           # backend only; --help for all options
 ../start.sh                                      # whole stack (+ frontend)
 ../postgresql_bootstrap.sh                       # switch to PostgreSQL (.env + role/db + migrations)

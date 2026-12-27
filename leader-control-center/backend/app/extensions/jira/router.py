@@ -9,7 +9,9 @@ Thin (P3): each handler is one JiraControlCenter call. Handlers are `async`
 so sync's store mutations stay on the event loop (see plan.md Risks)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
 
 from app.api.deps import get_control_center
 from app.api.schemas import (
@@ -22,6 +24,8 @@ from app.api.schemas import (
 )
 from app.extensions.jira.control_center import JiraControlCenter
 from app.extensions.jira.models import (
+    JiraEpic,
+    JiraImportBody,
     JiraInitiative,
     JiraInitiativeBoardView,
     JiraInitiativeSummary,
@@ -31,6 +35,7 @@ from app.extensions.jira.models import (
     JiraPushBody,
     JiraStatus,
     JiraStory,
+    JiraStoryCardView,
     JiraSyncBody,
     JiraTask,
     SyncReport,
@@ -64,9 +69,15 @@ async def detach_jira_key(collection: str, item_id: str, cc: JiraControlCenter =
     cc.jira_links.detach(collection, item_id)  # FR-4
 
 
+@jira_router.post("/jira/import", response_model=SyncReport)
+async def import_from_jira(body: JiraImportBody, cc: JiraControlCenter = CC):
+    return cc.import_issues(body.issues, body.dry_run, body.prefer, body.product)  # FR-24
+
+
 @jira_router.post("/jira/pull", response_model=SyncReport)
 async def pull_from_jira(body: JiraPullBody, cc: JiraControlCenter = CC):
-    return cc.jira_sync.pull(body.key, body.dry_run, body.prefer)  # FR-15
+    return cc.jira_sync.pull(body.key, body.dry_run, body.prefer,
+                             body.project_key, body.product)  # FR-15
 
 
 @jira_router.post("/jira/push/{collection}/{item_id}", response_model=SyncReport)
@@ -79,7 +90,8 @@ async def push_to_jira(collection: str, item_id: str, body: JiraPushBody | None 
 @jira_router.post("/jira/sync", response_model=SyncReport)
 async def sync_with_jira(body: JiraSyncBody, cc: JiraControlCenter = CC):
     return cc.jira_sync.sync(body.direction, body.dry_run, body.prefer,  # FR-17
-                             body.push_new, body.initiative_id)
+                             body.push_new, body.initiative_id,
+                             body.project_key, body.product)
 
 
 # --- extended core planning routes (same paths, extended models) -------------------------
@@ -92,14 +104,15 @@ async def list_initiatives(cc: JiraControlCenter = CC):
                       status_code=status.HTTP_201_CREATED)
 async def create_initiative(body: CreateInitiativeBody, cc: JiraControlCenter = CC):
     return cc.create_initiative(body.title, body.description, body.workflow_definition_id,
-                                body.assignee)
+                                body.assignee, products=body.products)
 
 
 @planning_router.patch("/initiatives/{initiative_id}", response_model=JiraInitiative)
 async def update_initiative(initiative_id: str, body: UpdateInitiativeBody,
                             cc: JiraControlCenter = CC):
     return cc.update_initiative(initiative_id, body.title, body.description,
-                                body.workflow_definition_id, sent(body, "assignee"))
+                                body.workflow_definition_id, sent(body, "assignee"),
+                                products=sent(body, "products"))
 
 
 @planning_router.post("/initiatives/reorder", response_model=list[JiraInitiativeSummary])
@@ -118,17 +131,44 @@ async def get_board(initiative_id: str, cc: JiraControlCenter = CC):
     return cc.get_board(initiative_id)
 
 
+@planning_router.get("/epics", response_model=list[JiraEpic])
+async def list_epics(
+    initiative_id: Annotated[str | None, Query(alias="initiativeId")] = None,
+    cc: JiraControlCenter = CC,
+):
+    return cc.get_epics(initiative_id)
+
+
+@planning_router.get("/tasks", response_model=list[JiraTask])
+async def list_tasks(
+    story_id: Annotated[str | None, Query(alias="storyId")] = None,
+    initiative_id: Annotated[str | None, Query(alias="initiativeId")] = None,
+    cc: JiraControlCenter = CC,
+):
+    return cc.get_tasks(story_id, initiative_id)
+
+
+@planning_router.get("/stories", response_model=list[JiraStoryCardView])
+async def list_stories(
+    initiative_id: Annotated[str | None, Query(alias="initiativeId")] = None,
+    initiative: Annotated[str | None, Query(description="Synonym of initiativeId")] = None,
+    cc: JiraControlCenter = CC,
+):
+    return cc.get_stories(initiative_id or initiative)  # spec 010 FR-3
+
+
 @planning_router.post("/stories", response_model=JiraStory, status_code=201)
 async def create_story(body: CreateStoryBody, cc: JiraControlCenter = CC):
     return cc.create_story(body.epic_id, body.title, body.description, body.priority,
                            body.acceptance_criteria, body.workflow_definition_id,
-                           body.template_input, body.assignee)
+                           body.template_input, body.assignee, products=body.products)
 
 
 @planning_router.patch("/stories/{story_id}", response_model=JiraStory)
 async def update_story(story_id: str, body: UpdateStoryBody, cc: JiraControlCenter = CC):
     return cc.update_story(story_id, body.title, body.description, body.priority,
-                           body.acceptance_criteria, sent(body, "assignee"))
+                           body.acceptance_criteria, sent(body, "assignee"),
+                           products=sent(body, "products"))
 
 
 @planning_router.get("/stories/{story_id}/tasks", response_model=list[JiraTask])

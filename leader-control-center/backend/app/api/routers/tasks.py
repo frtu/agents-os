@@ -1,11 +1,23 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
 
 from app.api.deps import get_control_center
 from app.application.service import ControlCenter
+from app.domain.models import Task
 
 router = APIRouter(tags=["tasks"])
+
+
+@router.get("/tasks", response_model=list[Task])
+async def list_tasks(
+    story_id: Annotated[str | None, Query(alias="storyId")] = None,
+    initiative_id: Annotated[str | None, Query(alias="initiativeId")] = None,
+    cc: ControlCenter = Depends(get_control_center),
+):
+    return cc.get_tasks(story_id, initiative_id)  # spec 010 FR-7
 
 
 @router.post("/tasks/{task_id}/ready", status_code=status.HTTP_204_NO_CONTENT)

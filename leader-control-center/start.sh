@@ -30,6 +30,8 @@ Options:
     -p, --port PORT            Backend API port (default: 8010)
     -h, --host HOST            Backend bind address (default: 127.0.0.1)
     -f, --frontend-port PORT   Frontend dev server port (default: 5173)
+    -x, --extension NAME       Backend extension: core (default), jira, obsidian or
+                               obsidian,jira (the first is the primary)
     --temporal                 Also start Temporal (default: on, or WITH_TEMPORAL)
     --no-temporal              Do not start Temporal
     --keep-temporal            Leave Temporal running after Ctrl+C
@@ -37,7 +39,7 @@ Options:
     --help                     Show this help message
 
 Environment variables (or backend/.env):
-    PORT, HOST, FRONTEND_PORT, WITH_TEMPORAL=1, TEMPORAL_GRPC_PORT (default 7233),
+    PORT, HOST, LCC_EXTENSION, FRONTEND_PORT, WITH_TEMPORAL=1, TEMPORAL_GRPC_PORT (default 7233),
     CORS_ORIGINS, SQLITE_PATH, SIMULATION_TICK_SECONDS  (see backend/.env.example)
 
 Each part can also run alone: backend/start.sh --help, frontend/start.sh --help.
@@ -55,6 +57,7 @@ while [[ $# -gt 0 ]]; do
         -p|--port) lcc_need_value "$@"; PORT="$2"; shift 2 ;;
         -h|--host) lcc_need_value "$@"; BACKEND_ARGS+=(--host "$2"); shift 2 ;;
         -f|--frontend-port) lcc_need_value "$@"; FRONTEND_PORT="$2"; shift 2 ;;
+        -x|--extension) lcc_need_value "$@"; BACKEND_ARGS+=(--extension "$2"); shift 2 ;;
         --temporal) WITH_TEMPORAL=1; shift ;;
         --no-temporal) WITH_TEMPORAL=0; shift ;;
         --keep-temporal) BACKEND_ARGS+=(--keep-docker); shift ;;

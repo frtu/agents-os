@@ -29,6 +29,7 @@ class CreateInitiativeBody(Schema):
     description: str = ""
     workflow_definition_id: str | None = None
     assignee: Assignee | None = None  # spec 006 FR-2
+    products: list[str] = []  # spec 011 FR-1
 
 
 class UpdateInitiativeBody(Schema):
@@ -36,6 +37,7 @@ class UpdateInitiativeBody(Schema):
     description: str = ""
     workflow_definition_id: str | None = None
     assignee: Assignee | None = None  # spec 006 FR-3: omitted = unchanged, null = cleared
+    products: list[str] | None = None  # spec 011 FR-1: same rule
 
 
 class ReorderInitiativesBody(Schema):
@@ -51,6 +53,7 @@ class CreateStoryBody(Schema):
     workflow_definition_id: str | None = None
     template_input: dict | None = None
     assignee: Assignee | None = None  # spec 006 FR-2
+    products: list[str] = []  # spec 011 FR-1
 
 
 class UpdateStoryBody(Schema):
@@ -59,6 +62,7 @@ class UpdateStoryBody(Schema):
     priority: int = 1
     acceptance_criteria: list[str] = []
     assignee: Assignee | None = None  # spec 006 FR-3: omitted = unchanged, null = cleared
+    products: list[str] | None = None  # spec 011 FR-1: same rule
 
 
 def sent(body: Schema, name: str):

@@ -12,6 +12,7 @@ in-memory fake. Local writes go through the core Store's public commands plus
 the item's external link (spec 007); the assignee is the core field (spec 006)."""
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -19,8 +20,9 @@ from typing import Protocol
 from app.application.errors import InvariantError, NotFoundError
 from app.domain.enums import PlanningStatus
 from app.domain.models import Epic, Story, Task
-from app.extensions.jira.config import JiraConfig
+from app.extensions.jira.config import JiraConfig, project_jql
 from app.extensions.jira.links import (
+    KEY_RE,
     PUSHED,
     SOURCE,
     SYNCED,
@@ -81,6 +83,7 @@ class IssueFields:
     set_assignee: bool = False
     assignee_id: str | None = None
     parent_key: str | None = None
+    project_key: str | None = None  # where to create it (FR-25)
 
 
 class JiraError(Exception):
@@ -111,12 +114,26 @@ class JiraPort(Protocol):
     def update(self, key: str, fields: IssueFields) -> None: ...
 
 
+class _Given:
+    """JiraPort over issues the caller has read (FR-24): nothing to call, nothing to write."""
+
+    def __init__(self, issues: list[JiraIssue]) -> None:
+        self._issues = {i.key: i for i in issues}
+
+    def search(self, jql: str) -> list[JiraIssue]:
+        return list(self._issues.values())
+
+    def get(self, key: str) -> JiraIssue | None:
+        return self._issues.get(key)
+
+
 # --- run state --------------------------------------------------------------------
 @dataclass
 class _Run:
     direction: SyncDirection
     dry_run: bool
     prefer: SyncPreference | None
+    product: str | None = None  # spec 011 FR-7
     items: list[SyncItem] = field(default_factory=list)
     issues: dict[str, JiraIssue] = field(default_factory=dict)  # fetched this run
     planned: set[str] = field(default_factory=set)  # keys a dry run would import
@@ -143,13 +160,41 @@ class JiraSyncService:
         self.port = port
 
     # -- commands ---------------------------------------------------------------------
+    def import_issues(self, issues: list[JiraIssue], dry_run: bool = False,
+                      prefer: SyncPreference | None = None,
+                      product: str | None = None) -> SyncReport:
+        """FR-24: reconcile issues read by the caller. Only the base URL is needed."""
+        if not self.config.base_url:
+            raise InvariantError("Jira import is not configured: set JIRA_BASE_URL")
+        for issue in issues:
+            lacking = [name for name, value in (
+                ("summary", issue.summary), ("updated", issue.updated),
+                ("issuetype", issue.issue_type)) if not value]
+            if not KEY_RE.match(issue.key) or lacking:
+                raise InvariantError(f"Issue {issue.key!r} cannot be imported: "
+                                     f"{'missing ' + ', '.join(lacking) if lacking else 'invalid key'}")
+        given = JiraSyncService(self.store, self.links, self.config, _Given(issues))
+        run = _Run(SyncDirection.PULL, dry_run, prefer, product)
+        run.issues = {i.key: i for i in issues}
+        for issue in sorted(run.issues.values(), key=given._import_order):
+            linked = given._links_for_key(issue.key)
+            if len(linked) > 1:
+                given._ambiguous(run, linked)
+            elif linked and linked[0].id not in run.done:
+                given._pair(run, linked[0], issue)
+            elif not linked and issue.key not in run.planned:
+                given._create_local(run, issue)
+        return run.report()
+
     def pull(self, key: str | None = None, dry_run: bool = False,
-             prefer: SyncPreference | None = None) -> SyncReport:
+             prefer: SyncPreference | None = None, project_key: str | None = None,
+             product: str | None = None) -> SyncReport:
         """FR-15: one issue by key, or every issue in the JQL scope."""
         self._require()
         if not key:
-            return self.sync(SyncDirection.PULL, dry_run, prefer)
-        run = _Run(SyncDirection.PULL, dry_run, prefer)
+            return self.sync(SyncDirection.PULL, dry_run, prefer, project_key=project_key,
+                             product=product)
+        run = _Run(SyncDirection.PULL, dry_run, prefer, product)
         issue = self._fetch(run, key.strip(), whole_run=True)
         if issue is None:
             raise NotFoundError(f"Jira issue not found: {key}")
@@ -195,16 +240,18 @@ class JiraSyncService:
 
     def sync(self, direction: SyncDirection = SyncDirection.BOTH, dry_run: bool = False,
              prefer: SyncPreference | None = None, push_new: bool = False,
-             initiative_id: str | None = None) -> SyncReport:
+             initiative_id: str | None = None, project_key: str | None = None,
+             product: str | None = None) -> SyncReport:
         """FR-17: reconcile linked pairs, import new issues in scope, and push new
         local items when asked."""
         self._require()
         if initiative_id and initiative_id not in self.store.initiatives:
             raise NotFoundError(f"Initiative not found: {initiative_id}")
-        run = _Run(direction, dry_run, prefer)
+        run = _Run(direction, dry_run, prefer, product)
         if direction != SyncDirection.PUSH:
+            scope = self._scope(project_key)
             try:
-                for issue in self.port.search(self.config.scope_jql):
+                for issue in self.port.search(scope):
                     run.issues[issue.key] = issue
             except JiraError as exc:
                 raise UpstreamError(f"Jira search failed: {exc.message}") from exc
@@ -238,8 +285,7 @@ class JiraSyncService:
             linked_keys = {l.key for l in synced}
             fresh = [i for i in run.issues.values()
                      if i.key not in linked_keys and i.key not in run.planned]
-            # epics, then stories, then sub-tasks: parents come first
-            fresh.sort(key=lambda i: (2 if i.is_subtask else int(not self._is_epic(i)), i.key))
+            fresh.sort(key=self._import_order)
             for issue in fresh:
                 if issue.key in run.planned or self._links_for_key(issue.key):
                     continue  # imported meanwhile as a parent epic
@@ -346,6 +392,11 @@ class JiraSyncService:
     # -- create on either side ---------------------------------------------------------
     def _create_local(self, run: _Run, issue: JiraIssue) -> None:
         """FR-15: import one unlinked issue."""
+        notes = self.links.elsewhere(issue.key) if self.links.prefer_elsewhere else []
+        if notes:  # spec 010 FR-9
+            run.add(notes[0].collection, SyncAction.SKIPPED, notes[0].item_id, issue.key,
+                    issue.summary, detail=f"already planned as the note {notes[0].item_id}")
+            return
         if issue.is_subtask:
             self._create_task(run, issue)
             return
@@ -359,7 +410,7 @@ class JiraSyncService:
                 run.add("epics", SyncAction.CREATED_LOCAL, key=issue.key, title=issue.summary)
                 return
             epic = self.store.create_epic(
-                initiative_id, id=issue.key, source=SOURCE,
+                initiative_id, id=issue.key, source=SOURCE, products=self._products(run, issue),
                 **self._fields_from_issue("epics", issue))
             self._baseline("epics", epic.id, issue.key, issue.updated, epic.version)
             run.add("epics", SyncAction.CREATED_LOCAL, epic.id, issue.key, epic.title)
@@ -374,7 +425,7 @@ class JiraSyncService:
         story = self.store.create_story(
             parent_id, fields["title"], fields["description"], fields.get("priority", 1),
             assignee=fields["assignee"], id=issue.key, source=SOURCE,
-            eta=fields["eta"])
+            eta=fields["eta"], products=self._products(run, issue))
         self._baseline("stories", story.id, issue.key, issue.updated, story.version)
         run.add("stories", SyncAction.CREATED_LOCAL, story.id, issue.key, story.title, note)
 
@@ -402,7 +453,8 @@ class JiraSyncService:
         if story is None or story.status == PlanningStatus.DELETED:
             return skip(f"parent {issue.parent_key} has no live local story")
         fields = self._fields_from_issue("tasks", issue)
-        task = self.store.create_task(story.id, id=issue.key, source=SOURCE, **fields)
+        task = self.store.create_task(story.id, id=issue.key, source=SOURCE,
+                                      products=self._products(run, issue), **fields)
         self._baseline("tasks", task.id, issue.key, issue.updated, task.version)
         run.add("tasks", SyncAction.CREATED_LOCAL, task.id, issue.key, task.name)
 
@@ -457,7 +509,8 @@ class JiraSyncService:
                 run.add("initiatives", SyncAction.CREATED_LOCAL, key=key, title=title)
             return None
         self.store.create_initiative(title, f"Imported from Jira project {key}.",
-                                     id=key, source=SOURCE)
+                                     id=key, source=SOURCE,
+                                     products=self._products(run, issue))
         run.add("initiatives", SyncAction.CREATED_LOCAL, key, key, title)
         return key
 
@@ -492,6 +545,10 @@ class JiraSyncService:
                 fields.parent_key = link.key
             elif epic and not epic.source and link_id("epics", epic.id) not in run.done:
                 fields.parent_key = self._push_new(run, "epics", epic.id)
+        fields.project_key = self._target_project(collection, item, fields)
+        if not fields.project_key:
+            raise JiraError("no Jira project to create the issue in: set JIRA_PROJECT_KEY, or "
+                            "put the item under an Epic or Initiative that is in Jira")
         if run.dry_run:
             run.add(collection, SyncAction.CREATED_REMOTE, item_id, title=item.title, detail=note)
             return None
@@ -531,6 +588,36 @@ class JiraSyncService:
         return fields, note
 
     # -- helpers --------------------------------------------------------------------------
+    def _import_order(self, issue: JiraIssue) -> tuple:
+        """Epics, then stories, then sub-tasks: parents come first."""
+        return (2 if issue.is_subtask else int(not self._is_epic(issue)), issue.key)
+
+    def _scope(self, project_key: str | None) -> str:
+        """FR-25: what a whole pull covers."""
+        if project_key:
+            if not re.fullmatch(r"[A-Z][A-Z0-9_]+", project_key):
+                raise InvariantError(f"Invalid Jira project key: {project_key!r}")
+            return project_jql(project_key)
+        if not self.config.scope_jql:
+            raise InvariantError("Nothing says what to pull: give projectKey or one issue key, "
+                                 "or set JIRA_PROJECT_KEY or JIRA_JQL")
+        return self.config.scope_jql
+
+    def _target_project(self, collection: str, item, fields: IssueFields) -> str | None:
+        """FR-25: the parent's Jira project, else the configured one."""
+        if fields.parent_key:
+            return fields.parent_key.rsplit("-", 1)[0]
+        parent = item.initiative_id if collection == "epics" else \
+            self.store.initiative_id_of(item.epic_id)
+        initiative = self.store.initiatives.get(parent)
+        if not self.config.project_key and initiative and initiative.source == SOURCE:
+            return initiative.id  # an imported Initiative is a Jira project (spec 008)
+        return self.config.project_key or None
+
+    @staticmethod
+    def _products(run: _Run, issue: JiraIssue) -> list[str]:
+        return [run.product or issue.project_name or _project(issue)]  # spec 011 FR-7
+
     def _require(self) -> None:
         missing = self.config.missing_for_sync()
         if missing:  # FR-20

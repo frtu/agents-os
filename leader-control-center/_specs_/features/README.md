@@ -42,6 +42,8 @@ _specs_/features/
 | [007-planning-source-fields](./007-planning-source-fields/spec.md) | Implemented | Source, estimated time of arrival and tracker link stored on planning items; query columns on `aggregates` (PostgreSQL); Jira keys as ids; Jira sub-tasks as Tasks. |
 | [008-initiative-epic-hierarchy](./008-initiative-epic-hierarchy/spec.md) | Implemented | An Initiative holds zero or more Epics; a Story's parent is an Epic or its Initiative; Jira project → Initiative, Jira Epic → Epic; parent moves pulled. |
 | [009-obsidian-workspaces](./009-obsidian-workspaces/spec.md) | Implemented | Planning on Obsidian workspaces through the `project-management` skill: create, retrieve, modify, soft delete (`Deleted: true`); what the skill lacks (rename, start…) is Not available. |
+| [010-story-list-and-extension-start](./010-story-list-and-extension-start/spec.md) | Implemented | Lists of Stories, Epics, Tasks, Executions, Artifacts, Decisions; `start.sh --extension jira\|obsidian\|jira,obsidian`; Jira and Obsidian together; usual API docs addresses redirect. |
+| [011-product-workspaces](./011-product-workspaces/spec.md) | Implemented | `products` on planning items (`Product` on notes), recorded on import; `?workspace=` narrows every list to a notes folder or a product. |
 
 ## Before this model (area specs only)
 

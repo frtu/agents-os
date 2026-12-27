@@ -13,6 +13,10 @@ class JiraConfigError(ValueError):
     """Invalid Jira settings: stops startup, naming the setting (FR-2, P9)."""
 
 
+def project_jql(key: str) -> str:
+    return f'project = "{key}"'
+
+
 @dataclass(frozen=True)
 class JiraConfig:
     base_url: str = ""
@@ -71,15 +75,14 @@ class JiraConfig:
 
     @property
     def scope_jql(self) -> str:
-        return self.jql or (f'project = "{self.project_key}"' if self.project_key else "")
+        return self.jql or (project_jql(self.project_key) if self.project_key else "")
 
     def missing_for_sync(self) -> list[str]:
-        """FR-20: the settings sync needs that are not set."""
+        """FR-20: the settings sync needs that are not set. The project key is not
+        one of them (FR-25)."""
         missing = []
         if not self.base_url:
             missing.append("JIRA_BASE_URL")
-        if not self.project_key:
-            missing.append("JIRA_PROJECT_KEY")
         if not self.api_token:
             missing.append("JIRA_API_TOKEN")
         if self.deployment == "cloud" and not self.email:

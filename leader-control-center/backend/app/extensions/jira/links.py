@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from typing import Callable
 
 from app.application.errors import InvariantError, NotFoundError
 from app.domain.enums import PlanningStatus
@@ -40,6 +41,9 @@ class JiraLinks:
     def __init__(self, store: Store, config: JiraConfig) -> None:
         self.store = store
         self.config = config
+        # Items of another source linked to a key (spec 010 FR-9); none by default.
+        self.elsewhere: Callable[[str], list[JiraLinkView]] = lambda key: []
+        self.prefer_elsewhere = False  # that source is the primary one (FR-11)
 
     @property
     def links(self) -> dict[str, JiraLink]:
@@ -51,6 +55,7 @@ class JiraLinks:
     def status(self) -> JiraStatus:
         return JiraStatus(
             links_enabled=bool(self.config.base_url),
+            import_enabled=bool(self.config.base_url),  # FR-24: no credentials needed
             sync_enabled=not self.config.missing_for_sync(),
             host=self.config.host, deployment=self.config.deployment,
             project_key=self.config.project_key or None,
@@ -128,24 +133,27 @@ class JiraLinks:
             if item is None or getattr(item, "status", None) == PlanningStatus.DELETED:
                 continue
             views.append(self._view(link, getattr(item, "title", None) or getattr(item, "name", None)))
-        return views
+        others = self.elsewhere(key)
+        if others and views:  # both hold it: the primary's only (spec 010 FR-11)
+            return others if self.prefer_elsewhere else views
+        return others or views
 
-    def _jira(self, collection: str, item_id: str) -> dict:
-        link = self.get(collection, item_id)
-        key = link.key if link else None
+    def _jira(self, item) -> dict:
+        ext = item.external_link
+        key = ext.key if ext and ext.source == SOURCE else None
         return {"jira_key": key, "jira_url": self.config.url_for(key)}
 
     def initiative(self, item: Initiative) -> JiraInitiative:
-        return JiraInitiative(**item.model_dump(), **self._jira("initiatives", item.id))
+        return JiraInitiative(**item.model_dump(), **self._jira(item))
 
     def epic(self, item: Epic) -> JiraEpic:
-        return JiraEpic(**item.model_dump(), **self._jira("epics", item.id))
+        return JiraEpic(**item.model_dump(), **self._jira(item))
 
     def story(self, item: Story) -> JiraStory:
-        return JiraStory(**item.model_dump(), **self._jira("stories", item.id))
+        return JiraStory(**item.model_dump(), **self._jira(item))
 
     def task(self, item: Task) -> JiraTask:
-        return JiraTask(**item.model_dump(), **self._jira("tasks", item.id))
+        return JiraTask(**item.model_dump(), **self._jira(item))
 
     def _view(self, link: JiraLink, title: str | None) -> JiraLinkView:
         return JiraLinkView(collection=link.collection, item_id=link.item_id, title=title,

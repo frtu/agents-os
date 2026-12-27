@@ -11,7 +11,7 @@ description: >
   go through the console or the API's commands. Not for editing the Control Center's code.
 allowed-tools: Bash(python3 *management/scripts/lcc_query.py*)
 metadata:
-  version: "0.2.0"
+  version: "0.3.0"
 ---
 
 # Control Center queries
@@ -49,6 +49,8 @@ $Q get /any/read/route                # escape hatch, GET under /api/v1
 | epic | `epics`, `epic ID` |
 | story, card, item on the board | `stories [filters]`, `story ID` |
 | task, step of a story | `tasks STORY_ID` (or `story ID`) |
+| product, workspace, "only for X" | `workspace=NAME` on any concept; `workspaces` lists the names |
+| all runs, "what failed" | `executions`, `executions status=Failed` |
 | run, execution, progress of a story | `execution ID` (the id is in the story's `execution`) |
 | what happened, history, log of a run | `timeline EXEC_ID`, `decision-history EXEC_ID` |
 | waiting for me, needs approval, pending decisions | `attention` (all) or `decisions EXEC_ID` |
@@ -74,6 +76,21 @@ title. Two consequences of the same convention:
   matches id `epic-weave` (step 2 below).
 - Parent fallbacks line up: the note's `Parent`, else its `Project`; the
   API's `epicId` on a Story is its Epic or, without one, its Initiative.
+
+## Workspace: this skill names it, `project-management` takes a product
+
+**Same name, two words:** the workspace here is the product there. `workspace=seeds` in this
+skill shows what `/project-management` recorded with `--product-line "seeds"`.
+
+`workspace=NAME` limits any query to one workspace. `workspaces` gives the names and their type:
+
+- `product`: the items that belong to that product (their own `products`, else their parent's);
+- `folder`: a notes workspace (Obsidian extension). It wins over a product of the same name.
+
+When the user goes on to create or import notes with `/project-management`, that skill knows no
+workspace, only a product. Resolve the name here first, then pass it on: type `product` →
+`--product-line "NAME"`; type `folder` → that folder as `--vault`, with the product the user names.
+A name that is not listed yet is a new product: confirm the spelling, then pass it the same way.
 
 ## Process
 
@@ -106,7 +123,7 @@ title. Two consequences of the same convention:
 
 - Read-only. This skill never starts, approves, retries, creates or edits anything. When the user
   wants a change, say which console action or API command does it; don't call it. That includes
-  Jira: attaching keys and pull / push / sync are API commands (`/jira-links/…`, `/jira/pull`,
+  Jira: attaching keys and import / pull / push / sync are API commands (`/jira-links/…`, `/jira/pull`,
   `/jira/push/…`, `/jira/sync`, with `dryRun` first), not this skill.
 - Planning (initiatives, epics, stories, tasks) states intent; runtime (executions, timeline,
   decisions) is what ran. Say which one an answer comes from when it matters ("planned: Ready,

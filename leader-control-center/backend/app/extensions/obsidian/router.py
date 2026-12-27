@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, status
 
+from app.api.deps import get_control_center
 from app.api.schemas import sent
 from app.domain.models import Epic, Initiative, Story, Task
 from app.extensions.obsidian.control_center import ObsidianControlCenter
@@ -25,16 +26,7 @@ router = APIRouter(prefix="/obsidian", tags=["obsidian"])
 Item = Initiative | Epic | Story | Task
 
 
-def workspace_control_center(
-    request: Request,
-    workspace: Annotated[str | None, Query(
-        description="Workspace of this call; default: OBSIDIAN_WORKSPACE_DEFAULT")] = None,
-) -> ObsidianControlCenter:
-    """The control center on the workspace named by the request (FR-2)."""
-    return request.app.state.control_center.in_workspace(workspace)
-
-
-CC = Depends(workspace_control_center)
+CC = Depends(get_control_center)  # on the workspace the call names (FR-2)
 
 
 @router.get("/status", response_model=ObsidianStatus)
@@ -45,7 +37,7 @@ async def obsidian_status(cc: ObsidianControlCenter = CC):
 @router.post("/epics", response_model=Epic, status_code=status.HTTP_201_CREATED)
 async def create_epic(body: CreateEpicBody, cc: ObsidianControlCenter = CC):
     return cc.create_epic(body.initiative_id, body.title, body.description, body.priority,
-                          body.assignee, body.eta)
+                          body.assignee, body.eta, products=body.products)
 
 
 @router.patch("/epics/{epic_id}", response_model=Epic)
@@ -61,7 +53,7 @@ async def delete_epic(epic_id: str, cc: ObsidianControlCenter = CC):
 @router.post("/tasks", response_model=Task, status_code=status.HTTP_201_CREATED)
 async def create_task(body: CreateTaskBody, cc: ObsidianControlCenter = CC):
     return cc.create_task(body.story_id, body.name, body.description, body.priority,
-                          body.assignee, body.eta)
+                          body.assignee, body.eta, products=body.products)
 
 
 @router.patch("/tasks/{task_id}", response_model=Task)
@@ -79,9 +71,9 @@ async def delete_task(task_id: str, cc: ObsidianControlCenter = CC):
 async def list_items(collection: str,
                      parent_id: Annotated[str | None, Query(alias="parentId")] = None,
                      cc: ObsidianControlCenter = CC):
-    return cc.planning.list(collection, parent_id)
+    return cc.list_items(collection, parent_id)
 
 
 @router.get("/{collection}/{item_id}", response_model=Item)
 async def get_item(collection: str, item_id: str, cc: ObsidianControlCenter = CC):
-    return cc.planning.get(collection, item_id)
+    return cc.get_item(collection, item_id)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Response, status
 
-from app.api.deps import get_control_center
+from app.api.deps import root_control_center
 from app.api.schemas import DependencyCheck, Liveness, Readiness
 from app.application.service import ControlCenter
 
@@ -22,7 +22,7 @@ async def health() -> Liveness:
     response_model=Readiness,
     responses={503: {"model": Readiness, "description": "A dependency check failed"}},
 )
-async def ready(response: Response, cc: ControlCenter = Depends(get_control_center)) -> Readiness:
+async def ready(response: Response, cc: ControlCenter = Depends(root_control_center)) -> Readiness:
     # spec 003 FR-2, FR-3: 503 when any check fails; each check names its cause.
     checks = [
         DependencyCheck(name=name, status="ok" if ok else "fail", detail=detail)

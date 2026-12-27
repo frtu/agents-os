@@ -65,6 +65,7 @@ export interface JiraLinkView {
 
 export interface JiraStatus {
   linksEnabled: boolean;
+  importEnabled: boolean; // spec 005 FR-24
   syncEnabled: boolean;
   host?: string | null;
   deployment: string;

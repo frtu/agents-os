@@ -97,8 +97,19 @@ class JiraLinkBody(Schema):
     key: str
 
 
+class JiraImportBody(Schema):
+    """spec 005 FR-24: issues as Jira's REST API returns them."""
+
+    issues: list[dict]
+    product: str | None = None  # spec 011 FR-7; default: the Jira project's name
+    dry_run: bool = False
+    prefer: SyncPreference | None = None
+
+
 class JiraPullBody(Schema):
     key: str | None = None
+    project_key: str | None = None  # spec 005 FR-25
+    product: str | None = None
     dry_run: bool = False
     prefer: SyncPreference | None = None
 
@@ -114,6 +125,8 @@ class JiraSyncBody(Schema):
     prefer: SyncPreference | None = None
     push_new: bool = False
     initiative_id: str | None = None
+    project_key: str | None = None  # spec 005 FR-25
+    product: str | None = None  # spec 011 FR-7
 
 
 class JiraLinkView(Schema):
@@ -126,6 +139,7 @@ class JiraLinkView(Schema):
 
 class JiraStatus(Schema):
     links_enabled: bool
+    import_enabled: bool = False  # spec 005 FR-24
     sync_enabled: bool
     host: str | None = None
     deployment: str

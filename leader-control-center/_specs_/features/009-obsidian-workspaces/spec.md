@@ -30,7 +30,8 @@ reported as *Not available*, never imitated.
 - Synchronising notes with the Control Center's own store.
 - Running Stories or Tasks kept in notes, or scheduling them: Schedules keep
   working on the Control Center's own Initiatives.
-- Using the Jira and Obsidian extensions in the same process.
+- ~~Using the Jira and Obsidian extensions in the same process~~ (removed 2026-12-27:
+  supported, [spec 010](../010-story-list-and-extension-start/spec.md) FR-8).
 
 ## User Scenarios
 
@@ -54,7 +55,8 @@ reported as *Not available*, never imitated.
 - **FR-2:** Every planning call MUST target one workspace: the one named by the
   call, else the one given when the service was built. With neither, the call
   MUST be refused. A workspace MUST be a direct child folder of the base path;
-  any other name is *not found*.
+  any other name is a product filter on the default workspace, else *not found*
+  (amended 2026-12-27, [spec 011](../011-product-workspaces/spec.md) FR-3, FR-5).
 - **FR-3:** Notes MUST be written and read only through the skill.
 - **FR-4:** Creating an Initiative, Epic, Story or Task MUST be delegated to the
   skill, and return the item as read back from its note.
@@ -97,6 +99,8 @@ reported as *Not available*, never imitated.
   the label from the request. Without one, or when several match equally,
   `Owner` is the plain display name. Reading MUST return the label, never the
   page's name, when the link has one. The skill does the matching.
+- **FR-16:** (2026-12-27) The products of an item and the note's `Product` MUST stay in
+  step on create, modify and read ([spec 011](../011-product-workspaces/spec.md) FR-8).
 
 ## Key Entities & Concepts
 
@@ -109,6 +113,8 @@ reported as *Not available*, never imitated.
 | parent | `Parent`, else `Project` |
 | assignee, ETA, priority, description | `Owner`, `Due-date`, `Priority`, `Description` |
 | source | `obsidian` |
+| products | `Product` |
+| tracker link | `Ref link`, when it is a Jira issue |
 
 | Note status | Planning state | Board column |
 | --- | --- | --- |

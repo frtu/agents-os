@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 
 from app.api import ws
 from app.api.errors import register_error_handlers
@@ -38,6 +39,12 @@ if TYPE_CHECKING:
 
 _API_PREFIX = "/api/v1"
 CONSOLE_PATH = "/ui"  # spec 002 FR-1
+# spec 010 FR-6: usual API description addresses -> where it is served.
+_DOCS_REDIRECTS = {
+    "/docs": "/api",
+    "/api/openapi.json": "/openapi.json",
+    f"{_API_PREFIX}/openapi.json": "/openapi.json",
+}
 
 # Log under uvicorn's own logger so our lines share its formatting and level.
 log = logging.getLogger("uvicorn.error")
@@ -108,6 +115,12 @@ async def lifespan(app: FastAPI):
             db.close()
 
 
+def _redirect(target: str):
+    async def handler() -> RedirectResponse:
+        return RedirectResponse(target)
+    return handler
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="Leader Control Center",
@@ -144,6 +157,10 @@ def create_app() -> FastAPI:
         ws.router,
     ):
         app.include_router(router, prefix=_API_PREFIX)
+
+    for path, target in _DOCS_REDIRECTS.items():
+        app.add_api_route(path, _redirect(target),
+                          include_in_schema=False, response_class=RedirectResponse)
 
     # spec 002 FR-1: mount the Gradio console last, under its own prefix, so it
     # never shadows /api (Swagger) or /api/v1 (REST + WebSocket).

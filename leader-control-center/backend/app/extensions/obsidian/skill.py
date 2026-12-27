@@ -1,10 +1,11 @@
 """Adapter to the `project-management` skill (spec 009 FR-3): the only module
 that knows its scripts.
 
-create      : scripts/project-management.sh NAME --kind --parent --owner
+create      : scripts/project-management.sh NAME --kind --parent --owner --product-line
 modify      : … NAME --set KEY=VALUE   (FR-12)
 soft delete : … NAME --delete          (FR-13: `Deleted: true`, the file stays)
-retrieve    : scripts/pm_lib.py, scan_vault(), property_of(), label_of() and is_deleted()"""
+retrieve    : scripts/pm_lib.py, scan_vault(), property_of(), label_of(),
+              products_of() and is_deleted()"""
 from __future__ import annotations
 
 import importlib.util
@@ -18,7 +19,7 @@ from app.extensions.obsidian.config import ObsidianConfig
 OPERATIONS = {"create": True, "retrieve": True, "modify": True, "softDelete": True}
 
 PROPERTIES = ("Kind", "Project", "Parent", "Priority", "Status", "Due-date",
-              "Owner", "Description", "Created", "Last Updated")
+              "Owner", "Description", "Created", "Last Updated", "Ref link")
 
 
 class NotAvailableError(Exception):
@@ -55,7 +56,8 @@ class ProjectManagementSkill:
                 text = path.read_text(encoding="utf-8")
                 notes.append({"name": path.stem, "deleted": lib.is_deleted(text),
                               **{key: lib.property_of(text, key) for key in PROPERTIES},
-                              "Owner": lib.label_of(text, "Owner")})  # spec 009 FR-15
+                              "Owner": lib.label_of(text, "Owner"),  # spec 009 FR-15
+                              "Products": lib.products_of(text)})  # spec 011 FR-8
         except (OSError, UnicodeDecodeError) as exc:
             raise SkillError(f"Cannot read the notes of {workspace.name}: "
                              f"{type(exc).__name__}: {exc}") from exc
@@ -76,14 +78,15 @@ class ProjectManagementSkill:
 
     # -- create -------------------------------------------------------------------
     def create(self, workspace: Path, kind: str, name: str, parent: str,
-               taken: set[str], owner: str = "") -> str:
+               taken: set[str], owner: str = "", products: list[str] | None = None) -> str:
         """Create one note and return its name, as cleaned by the skill. `taken`
         holds the names in use anywhere in the workspace: links are by name."""
         if not name.strip():
             raise InvariantError("A title is required")
         options = ["--vault=.", f"--notes-dir={self.config.notes_dir}", f"--kind={kind}",
                    *([f"--parent={parent}"] if parent else []),
-                   *([f"--owner={owner}"] if owner else [])]  # spec 009 FR-14
+                   *([f"--owner={owner}"] if owner else []),  # spec 009 FR-14
+                   *(f"--product-line={p}" for p in products or [])]  # spec 011 FR-8
         clean = self._run(workspace, name, *options, "--dry-run")["name"]
         if not clean or clean.startswith("."):
             raise InvariantError(f"Not usable as a note name: {name!r}")
@@ -93,8 +96,11 @@ class ProjectManagementSkill:
         return clean
 
     # -- modify, soft delete ----------------------------------------------------------
-    def modify(self, workspace: Path, kind: str, name: str, changes: dict[str, str]) -> None:
-        self._change(workspace, kind, name, *(f"--set={k}={v}" for k, v in changes.items()))
+    def modify(self, workspace: Path, kind: str, name: str, changes: dict[str, str | list[str]]) -> None:
+        """A list is one --set per value; an empty one clears the property."""
+        self._change(workspace, kind, name, *(
+            f"--set={k}={v}" for k, value in changes.items()
+            for v in (value or [""] if isinstance(value, list) else [value])))
 
     def soft_delete(self, workspace: Path, kind: str, name: str) -> None:
         self._change(workspace, kind, name, "--delete")

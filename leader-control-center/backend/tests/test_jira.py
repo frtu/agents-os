@@ -596,3 +596,67 @@ def test_extension_swaps_in_a_control_center_subclass(client) -> None:
     assert ext.schedules is not None and ext.schedules.tick  # core services shared
     s = story(client)
     assert {"assignee", "jiraKey", "jiraUrl"} <= set(s)
+
+
+# --- amendment 2026-12-28: import, optional project key ----------------------------------
+def test_import_needs_no_credentials_and_acts_like_a_pull_ac25(client) -> None:
+    # spec 005 AC-25
+    from tests.test_workspaces import issue
+
+    assert "JIRA_BASE_URL" in client.post(
+        f"{BASE}/jira/import", json={"issues": []}).json()["detail"]
+    cc(client).configure_jira(JiraConfig(base_url="https://jira.example.com"))
+    status = client.get(f"{BASE}/jira/status").json()
+    assert status["importEnabled"] and not status["syncEnabled"]
+
+    def send(*issues, **extra) -> dict:
+        r = client.post(f"{BASE}/jira/import", json={"issues": list(issues), **extra})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    epic, first, second = issue("PROJ-1", "Epic"), issue("PROJ-2", parent="PROJ-1"), issue("PROJ-4")
+    planned = send(second, first, epic, dryRun=True)
+    assert "PROJ-1" not in cc(client).store.epics
+    created = send(second, first, epic)
+    assert planned["counts"] == created["counts"] == {"created-local": 4}
+    assert cc(client).store.stories["PROJ-2"].epic_id == "PROJ-1"
+
+    changed = issue("PROJ-2", parent="PROJ-1", summary="Renamed",
+                    updated="2026-12-27T10:00:00.000+0000")
+    report = send(changed)  # PROJ-1 and PROJ-4 are linked but not handed over
+    assert actions(report) == [("updated-local", "PROJ-2")]
+    assert cc(client).store.stories["PROJ-2"].title == "Renamed"
+    assert actions(send(changed)) == [("unchanged", "PROJ-2")]
+
+    before = dict(cc(client).store.stories)
+    for bad, word in ((issue("PROJ-9", updated=None), "updated"), (issue("proj9"), "proj9"),
+                      ({"fields": {}}, "issues[1]")):
+        r = client.post(f"{BASE}/jira/import", json={"issues": [issue("PROJ-8"), bad]})
+        assert r.status_code == 422 and word in r.json()["detail"]
+    assert cc(client).store.stories == before
+
+
+def test_project_key_is_optional_ac26(client) -> None:
+    # spec 005 AC-26
+    fake = FakeJira()
+    cc(client).configure_jira(replace(SYNC, project_key=""), fake)
+    assert client.get(f"{BASE}/jira/status").json()["syncEnabled"]
+    refused = client.post(f"{BASE}/jira/pull", json={})
+    assert refused.status_code == 422 and "projectKey" in refused.json()["detail"]
+    assert client.post(f"{BASE}/jira/pull", json={"projectKey": 'P" OR 1=1'}).status_code == 422
+    assert fake.calls == []
+
+    fake.add("ABC-1", "Epic")
+    client.post(f"{BASE}/jira/pull", json={"key": "ABC-1"}).raise_for_status()
+    client.post(f"{BASE}/jira/pull", json={"projectKey": "ABC"}).raise_for_status()
+    assert ("search", 'project = "ABC"') in fake.calls
+
+    def push(parent: str) -> dict:
+        made = client.post(f"{BASE}/stories", json={"epicId": parent, "title": "New"}).json()
+        return client.post(f"{BASE}/jira/push/stories/{made['id']}", json={}).json()["items"][-1]
+
+    for parent in ("ABC-1", "ABC"):  # under the Epic, or directly under its project
+        assert push(parent)["action"] == "created-remote"
+        assert fake.writes()[-1][2].project_key == "ABC"
+    lost = push(INITIATIVE)
+    assert lost["action"] == "error" and "JIRA_PROJECT_KEY" in lost["detail"]

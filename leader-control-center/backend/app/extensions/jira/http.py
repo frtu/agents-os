@@ -105,7 +105,7 @@ class HttpJira:
     def create(self, kind: str, fields: IssueFields) -> str:
         payload = self._payload(fields)
         issue_type = self.config.epic_issue_type if kind == "epic" else self.config.story_issue_type
-        payload.update({"project": {"key": self.config.project_key},
+        payload.update({"project": {"key": fields.project_key or self.config.project_key},
                         "issuetype": {"name": issue_type}})
         if kind == "epic" and self.config.epic_name_field:
             payload[self.config.epic_name_field] = fields.summary
@@ -141,25 +141,30 @@ class HttpJira:
         return payload
 
     def _issue(self, raw: dict) -> JiraIssue:
-        f = raw.get("fields") or {}
-        itype = f.get("issuetype") or {}
-        assignee = f.get("assignee") or {}
-        parent = (f.get("parent") or {}).get("key")
-        if not parent and self.config.epic_link_field:
-            parent = f.get(self.config.epic_link_field)
-        description = f.get("description") or ""
-        if not isinstance(description, str):  # v3-style document: keep text nodes only
-            description = _adf_text(description)
-        return JiraIssue(  # emailAddress is deliberately not read (FR-21)
-            key=raw["key"], issue_type=itype.get("name", ""),
-            is_subtask=bool(itype.get("subtask")), summary=f.get("summary") or "",
-            description=description, updated=f.get("updated") or "",
-            assignee_id=assignee.get("accountId") or assignee.get("name"),
-            assignee_name=assignee.get("displayName"),
-            priority=(f.get("priority") or {}).get("name"), parent_key=parent,
-            project_name=(f.get("project") or {}).get("name"),
-            due_date=f.get("duedate") or None,  # spec 007 FR-7
-        )
+        return parse_issue(raw, self.config)
+
+
+def parse_issue(raw: dict, config: JiraConfig) -> JiraIssue:
+    """One issue as Jira's REST API returns it."""
+    f = raw.get("fields") or {}
+    itype = f.get("issuetype") or {}
+    assignee = f.get("assignee") or {}
+    parent = (f.get("parent") or {}).get("key")
+    if not parent and config.epic_link_field:
+        parent = f.get(config.epic_link_field)
+    description = f.get("description") or ""
+    if not isinstance(description, str):  # v3-style document: keep text nodes only
+        description = _adf_text(description)
+    return JiraIssue(  # emailAddress is deliberately not read (FR-21)
+        key=raw["key"], issue_type=itype.get("name", ""),
+        is_subtask=bool(itype.get("subtask")), summary=f.get("summary") or "",
+        description=description, updated=f.get("updated") or "",
+        assignee_id=assignee.get("accountId") or assignee.get("name"),
+        assignee_name=assignee.get("displayName"),
+        priority=(f.get("priority") or {}).get("name"), parent_key=parent,
+        project_name=(f.get("project") or {}).get("name"),
+        due_date=f.get("duedate") or None,  # spec 007 FR-7
+    )
 
 
 def _adf_text(node) -> str:

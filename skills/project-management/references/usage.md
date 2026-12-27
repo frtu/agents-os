@@ -30,11 +30,11 @@ Requires `python3` (stdlib only). No venv, no third-party packages.
 | `names...` | none | One page per name. Required unless `--portfolio` or `--product` is given |
 | `--portfolio README` | none | Add or refresh the portfolio tracker in a workspace README (vault-relative, repeatable) |
 | `--product PAGE` | none | Add or refresh the product tracker in a product page (vault-relative, repeatable) |
-| `--set KEY=VALUE` | none | Change a property of the named **existing** pages (repeatable; an empty value clears it): `Priority`, `Effort`, `Status`, `Due-date`, `Owner`, `Ref link`, `Doc link`, `Description`. Also sets `Last Updated` |
+| `--set KEY=VALUE` | none | Change a property of the named **existing** pages (repeatable; an empty value clears it): `Priority`, `Effort`, `Status`, `Due-date`, `Owner`, `Ref link`, `Doc link`, `Description`, `Product` (one `--set` per product; replaces the list). Also sets `Last Updated` |
 | `--delete` | off | Soft-delete the named existing pages: `Deleted: true`, the file stays. Undo by removing the property |
 | `--kind KIND` | `project` | `project` (or `initiative`), `epic`, `story`, `bug`, `task`. With `--set` / `--delete`: optional, only match pages of that kind |
 | `--parent NAME` | none | Parent note; required for every kind except `project`; `Project` is filled from it. The prefixed stem (`epic-raised-beds`) or the plain name (`Raised Beds`) |
-| `--product-line LINE` | none | Projects only: place them in `product-{line}/` instead of `initiative-*/` |
+| `--product-line LINE` | the parent's | Product line of the new pages, written to `Product` and `Tags` (repeatable). A project also goes to `product-{line}/` instead of `initiative-*/` |
 | `--owner NAME` | none | Accountable person or team, written to `Owner` of every new page in the run. On existing pages use `--set Owner=NAME` |
 | `--vault DIR` | `.` | Vault root (the folder holding `.obsidian/`) |
 | `--notes-dir DIR` | `vault/wiki/projects` if it exists, else `projects` | Where pages and the base file are written (vault-relative) |
@@ -56,6 +56,13 @@ the name you gave.
   scoped page `{name}-ref-{topic}`.
 - No match, or several at the same level: the plain name. A link you pass is kept as is.
 - Existing pages keep their plain name until `Owner` is set again.
+
+## Product links
+
+`Product` holds one entry per product line. A name becomes `[[page|Name]]` when the repository
+or vault around the notes has exactly one page named `Name` or `Product - Name` that is not a
+work item; otherwise it stays plain text. The product tracker (`--product`) lists the notes that
+link to its page, so create the product page first. `Tags` are set on create only.
 
 ## Output contract (`--json`)
 

@@ -3,15 +3,34 @@ open Human Request on an execution; each action resolves it and records an
 immutable Decision. Paths mirror specs/api/rest-api.md."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, status
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query, status
 
 from app.api.deps import get_control_center
 from app.api.schemas import ClarifyBody, CustomBody, RejectBody, SelectBody
 from app.application.service import ControlCenter
-from app.domain.enums import DecisionKind
+from app.domain.enums import DecisionKind, StoryExecutionStatus
 from app.domain.models import Decision, HumanRequest, StoryExecution, TimelineEvent
 
 router = APIRouter(tags=["executions"])
+
+
+@router.get("/executions", response_model=list[StoryExecution])
+async def list_executions(
+    story_id: Annotated[str | None, Query(alias="storyId")] = None,
+    status: StoryExecutionStatus | None = None,
+    cc: ControlCenter = Depends(get_control_center),
+):
+    return cc.get_executions(story_id, status)  # spec 010 FR-7
+
+
+@router.get("/decisions", response_model=list[Decision])
+async def list_decisions(
+    story_id: Annotated[str | None, Query(alias="storyId")] = None,
+    cc: ControlCenter = Depends(get_control_center),
+):
+    return cc.get_decisions(story_id)  # spec 010 FR-7
 
 
 @router.get("/executions/{execution_id}", response_model=StoryExecution)

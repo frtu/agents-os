@@ -21,7 +21,8 @@ Base path: `/api/v1`
 - **Spec owns the contract.** A new or changed endpoint is added to this file
   (and to the feature `plan.md` interface table) *before* it is coded; the
   backend `models.py` and frontend `types/domain.ts` change in the same change.
-- **OpenAPI is generated, not authored.** FastAPI publishes it at `/api`; this
+- **OpenAPI is generated, not authored.** FastAPI publishes it at `/api` (JSON:
+  `/openapi.json`; `/docs`, `/api/openapi.json` and `/api/v1/openapi.json` redirect); this
   file states intent and rules, OpenAPI states exact shapes.
 - **Traceability.** Route handlers for feature endpoints cite the requirement
   they implement (`# spec NNN FR-N`).
@@ -191,7 +192,13 @@ POST   /executions/{id}/decisions/{decisionId}/custom      { "actionName": "..."
 ```
 GET    /initiatives                 list initiative summaries (order + counts)
 GET    /initiatives/{id}/board      per-initiative Kanban view
-GET    /executions                  list executions (filterable)
+GET    /stories?initiativeId=       board cards of all Initiatives, or of one
+GET    /epics?initiativeId=         Epics
+GET    /tasks?storyId=&initiativeId=   Tasks of the boards' Stories
+GET    /artifacts?storyId=          all Artifacts, newest first
+GET    /decisions?storyId=          all recorded Decisions, newest first
+GET    /workspaces                  names `?workspace=` accepts [{ name, type: folder | product }]
+GET    /executions?storyId=&status= list executions, newest first
 GET    /executions/{id}             execution detail + live status
 GET    /executions/{id}/timeline    append-only timeline
 GET    /stories/{id}/artifacts      artifacts (latest versions)
@@ -210,6 +217,22 @@ GET    /attention                   Attention Queue (cross-initiative)
 > columns on demand via `GET /initiatives/{id}/board`. Initiatives are returned
 > in ascending `order`; drag-to-reorder persists the new order atomically via
 > `POST /initiatives/reorder` (`{ initiativeIds: [...] }`, order = list index).
+
+> **Story list (amended 2026-12-28, [spec 010](../features/010-story-list-and-extension-start/spec.md)).**
+> `GET /stories` returns the boards' cards as one flat list (`{ story, column,
+> execution, openHumanRequests }`), in Initiative order, then column, then priority.
+> `initiativeId` (synonym: `initiative`) limits it to one Initiative; unknown → `404`.
+> With the Jira extension the Stories carry `jiraKey` / `jiraUrl`; with the Obsidian
+> extension `?workspace=` applies.
+
+> **Workspace (amended 2026-12-28, [spec 011](../features/011-product-workspaces/spec.md)).**
+> Planning items carry `products: string[]`, accepted on create and update (omitted =
+> unchanged, `null` = cleared). Every route under `/api/v1` takes `?workspace=NAME`: the
+> notes folder of that name (Obsidian extension), else the items of that product,
+> ignoring case. It narrows the planning lists, `/attention`, `/executions`,
+> `/artifacts`, `/decisions` and `/schedules`; an item without products belongs to its
+> parent's. Creating in a product workspace records the product. An unknown name is
+> `404`. Catalog, definitions, notifications and reads by id are not narrowed.
 
 > **Create Story.** The Todo column of each board ends with an add-story card (a
 > centered `+`) that opens a right-hand drawer scoped to that initiative's epic.
@@ -232,9 +255,9 @@ That app also serves the planning routes `GET/POST /initiatives`,
 `PATCH /initiatives/{id}`, `/initiatives/reorder`, `/initiatives/{id}/delete`,
 `/initiatives/{id}/board`, `POST /stories`, `PATCH /stories/{id}` and
 `/stories/{id}/tasks` with extended response models (`jiraKey`, `jiraUrl`;
-the bodies, including `assignee`, are the core ones). The core app's contract is unchanged. Links need only `JIRA_BASE_URL`; pull, push and sync also need the project key
+the bodies, including `assignee`, are the core ones). The core app's contract is unchanged. Links need only `JIRA_BASE_URL`; pull, push and sync also need the
 and credentials (FR-14, FR-20), otherwise they return `422` naming the missing
-settings. `{collection}` is `initiatives`, `epics`,
+settings; import needs neither (FR-24), and the project key is optional (FR-25). `{collection}` is `initiatives`, `epics`,
 `stories` or `tasks`.
 
 ```
@@ -242,9 +265,10 @@ GET    /jira/status                       links/sync enabled, host, deployment, 
 GET    /jira-links?key=PROJ-1             items a key is attached to [{collection, itemId, title, key, url}]
 PUT    /jira-links/{collection}/{itemId}  attach or replace { key }; 422 invalid key, 404 unknown item
 DELETE /jira-links/{collection}/{itemId}  detach (idempotent, 204)
-POST   /jira/pull                         { key?, dryRun?, prefer? } import one issue or the JQL scope -> SyncReport
+POST   /jira/import                       { issues: [Jira REST issues], product?, dryRun?, prefer? } reconcile issues the caller read -> SyncReport
+POST   /jira/pull                         { key?, projectKey?, product?, dryRun?, prefer? } import one issue or the JQL scope -> SyncReport
 POST   /jira/push/{collection}/{itemId}   { dryRun?, prefer? } create or update the issue of an Epic or Story -> SyncReport
-POST   /jira/sync                         { direction?: pull|push|both, dryRun?, prefer?: local|remote, pushNew?, initiativeId? } -> SyncReport
+POST   /jira/sync                         { direction?: pull|push|both, dryRun?, prefer?: local|remote, pushNew?, initiativeId?, projectKey?, product? } -> SyncReport
 ```
 
 `SyncReport = { direction, dryRun, items: [{collection, itemId, key, title, action, detail}], counts }`,
@@ -260,8 +284,13 @@ Jira at all is `502` (P9).
 Amended 2026-12-27 by [009-obsidian-workspaces](../features/009-obsidian-workspaces/spec.md).
 Served only by the **Obsidian extension** app (`app.extensions.obsidian.main:app`).
 There, the planning routes above keep their paths, bodies and responses, but work
-on notes through the `project-management` skill. Every call takes an optional
-`?workspace=<name>`; the default is `OBSIDIAN_WORKSPACE_DEFAULT`.
+on notes through the `project-management` skill. The default workspace is
+`OBSIDIAN_WORKSPACE_DEFAULT`; `?workspace=` names another folder, or a product.
+
+With `app.extensions.together.main:app` both extensions run
+([spec 010](../features/010-story-list-and-extension-start/spec.md) FR-8): the first one
+named in `LCC_EXTENSION` is the primary. Lists hold its items first; an issue on both
+sides appears once, as the primary's; a command goes to the side that holds the item.
 
 ```
 GET    /obsidian/status                    enabled, missing settings, default workspace, workspaces, operations

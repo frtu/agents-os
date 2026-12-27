@@ -65,6 +65,10 @@ DOCKER_READY_CMD="${DOCKER_READY_CMD:-}"
 # Optional web UI port of the stack, printed with the endpoints.
 DOCKER_UI_PORT="${DOCKER_UI_PORT:-}"
 
+# App to serve: core | jira | obsidian | obsidian,jira (spec 010 FR-4). With both,
+# the first is the primary (FR-8): the app reads this variable.
+LCC_EXTENSION="${LCC_EXTENSION:-core}"
+
 WITH_DOCKER=1
 KEEP_DOCKER=0
 SKIP_SYNC=false
@@ -93,6 +97,8 @@ Options:
     -p, --port PORT       Backend API port (default: 8010)
     -h, --host HOST       Backend bind address (default: 127.0.0.1; 0.0.0.0
                           exposes the unauthenticated API to the network)
+    -x, --extension NAME  core (default), jira (spec 005), obsidian (spec 009) or
+                          both: obsidian,jira (the first is the primary)
     --no-docker           Backend only (simulation engine, no Docker)
     --keep-docker         Leave the docker stack running when the backend stops
     --no-reload           Run uvicorn without --reload
@@ -101,7 +107,7 @@ Options:
     --help                Show this help message
 
 Environment variables (or backend/.env):
-    PORT, HOST, DOCKER_COMPOSE (docker compose file/folder), DOCKER_PORTS
+    PORT, HOST, LCC_EXTENSION, DOCKER_COMPOSE (docker compose file/folder), DOCKER_PORTS
     (host ports to check), DOCKER_READY_CMD (run once healthy), DOCKER_UI_PORT
     (stack web UI, printed after start), STOP_TIMEOUT, DATABASE_URL (PostgreSQL
     store, spec 004 — pending migrations are applied on start), CORS_ORIGINS,
@@ -129,6 +135,7 @@ while [[ $# -gt 0 ]]; do
         logs) COMMAND="logs"; shift ;;
         -p|--port) lcc_need_value "$@"; PORT="$2"; shift 2 ;;
         -h|--host) lcc_need_value "$@"; HOST="$2"; shift 2 ;;
+        -x|--extension) lcc_need_value "$@"; LCC_EXTENSION="$2"; shift 2 ;;
         --no-docker) WITH_DOCKER=0; shift ;;
         --keep-docker) KEEP_DOCKER=1; shift ;;
         --no-reload) RELOAD=false; shift ;;
@@ -139,7 +146,16 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-export PORT HOST
+case "$LCC_EXTENSION" in
+    core) APP_MODULE="app.main:app" ;;
+    jira|obsidian) APP_MODULE="app.extensions.$LCC_EXTENSION.main:app" ;;
+    jira,obsidian|obsidian,jira) APP_MODULE="app.extensions.together.main:app" ;;
+    *)  # spec 010 FR-5
+        echo "Unknown extension: $LCC_EXTENSION (use core, jira, obsidian or obsidian,jira)" >&2
+        exit 2 ;;
+esac
+
+export PORT HOST LCC_EXTENSION
 # Allow the vite dev server on its default port unless configured otherwise.
 FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 export CORS_ORIGINS="${CORS_ORIGINS:-http://localhost:$FRONTEND_PORT,http://127.0.0.1:$FRONTEND_PORT}"
@@ -337,7 +353,7 @@ do_start() {
 
     warn_if_exposed
     log "Starting backend on http://localhost:$PORT (API docs: http://localhost:$PORT/api)..."
-    UVICORN_ARGS=(app.main:app --host "$HOST" --port "$PORT")
+    UVICORN_ARGS=("$APP_MODULE" --host "$HOST" --port "$PORT")
     [[ "$RELOAD" == true ]] && UVICORN_ARGS+=(--reload)
 
     if [[ "$FOREGROUND" == true ]]; then

@@ -7,9 +7,10 @@ import re
 
 from app.application.errors import ConflictError, InvariantError, NotFoundError
 from app.domain.enums import BoardColumn, PlanningMode, PlanningStatus, TaskPlanningStatus
-from app.domain.models import KEEP, Assignee, Epic, Initiative, Story, Task
+from app.domain.models import KEEP, Assignee, Epic, ExternalLink, Initiative, Story, Task
 from app.extensions.obsidian.config import ObsidianConfig
 from app.extensions.obsidian.skill import NotAvailableError, ProjectManagementSkill
+from app.infra.store import clean_products
 
 SOURCE = "obsidian"
 DEFAULT_PRIORITY = 1  # the skill writes `Priority: medium`
@@ -21,6 +22,9 @@ _SINGULAR = {"initiatives": "Initiative", "epics": "Epic", "stories": "Story", "
 _COLUMN = {"unstarted": BoardColumn.READY, "in progress": BoardColumn.RUNNING,
            "blocked": BoardColumn.BLOCKED, "completed": BoardColumn.COMPLETED}
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+# A tracker link to one Jira issue (spec 010 FR-9).
+_JIRA_ISSUE = re.compile(r"^https?://\S+/browse/([A-Z][A-Z0-9_]+-[0-9]+)/?$")
 
 Note = dict  # name, deleted, and the skill's properties as text
 Item = Initiative | Epic | Story | Task
@@ -88,10 +92,11 @@ class ObsidianPlanning:
     def create(self, collection: str, title: str, parent_id: str = "",
                workspace: str | None = None, **fields) -> Item:
         """`fields`: whatever else the request carries. The skill creates a note
-        from a name, a kind, a parent and an owner (FR-14), so any other value is
-        refused, not dropped."""
+        from a name, a kind, a parent, an owner (FR-14) and products (FR-16), so any
+        other value is refused, not dropped."""
         folder = self.config.workspace_dir(workspace or self.workspace)
         owner = _owner(fields.pop("assignee", None))
+        products = clean_products(fields.pop("products", None))
         if fields.get("priority") == DEFAULT_PRIORITY:
             fields.pop("priority")
         unsupported = sorted(k for k, v in fields.items() if v not in (None, "", [], {}))
@@ -103,7 +108,7 @@ class ObsidianPlanning:
             raise NotFoundError(f"Parent not found: {parent_id}")
         name = self.skill.create(folder, _KINDS[collection][0], title, parent_id,
                                  {n["name"] for n in notes},  # a deleted note keeps its name
-                                 owner)
+                                 owner, products)
         return self.get(collection, name, workspace)
 
     # -- modify (FR-12) -----------------------------------------------------------------
@@ -112,7 +117,7 @@ class ObsidianPlanning:
         """Change the fields that differ from the note; KEEP = unchanged. A field
         the skill cannot change is refused before anything is written."""
         item, note = self._find(collection, item_id, workspace)
-        changes: dict[str, str] = {}
+        changes: dict[str, str | list[str]] = {}
         unsupported = [] if title is KEEP or title == item_id else ["title (the note's name)"]
         for field, value in fields.items():
             if value is KEEP or value == getattr(item, field, None):
@@ -128,6 +133,9 @@ class ObsidianPlanning:
             elif field == "assignee":  # FR-14: only the display name counts
                 if _owner(value) != _owner(item.assignee):
                     changes["Owner"] = _owner(value)
+            elif field == "products":  # spec 009 FR-16
+                if clean_products(value) != item.products:
+                    changes["Product"] = clean_products(value)
             elif value not in (None, "", [], {}):
                 unsupported.append(field)
         if unsupported:
@@ -142,7 +150,7 @@ class ObsidianPlanning:
         if self._column(note) == BoardColumn.TODO:
             self._change(note, workspace, {"Status": "unstarted"})
 
-    def _change(self, note: Note, workspace: str | None, changes: dict[str, str]) -> None:
+    def _change(self, note: Note, workspace: str | None, changes: dict[str, str | list[str]]) -> None:
         self.skill.modify(self.config.workspace_dir(workspace or self.workspace),
                           note["Kind"].lower(), note["name"], changes)
 
@@ -161,12 +169,16 @@ class ObsidianPlanning:
     def _item(self, collection: str, workspace: str, note: Note, order: int) -> Item:
         ready = self._column(note) != BoardColumn.TODO
         priority = _PRIORITY.get(note["Priority"].lower())
+        issue = _JIRA_ISSUE.match(note["Ref link"])
         owner = note["Owner"]  # the label of a link (FR-15)
         common = {
             "id": note["name"], "description": note["Description"], "source": SOURCE,
             "status": PlanningStatus.READY if ready else PlanningStatus.DRAFT,
             "assignee": Assignee(display_name=owner) if owner else None,
             "eta": note["Due-date"] if _DATE.match(note["Due-date"]) else None,
+            "products": note["Products"],
+            "external_link": ExternalLink(source="jira", key=issue.group(1),
+                                          linked_at=note["Created"]) if issue else None,
             "created_at": note["Created"],
             "updated_at": note["Last Updated"] or note["Created"],
         }

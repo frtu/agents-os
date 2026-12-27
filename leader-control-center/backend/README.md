@@ -241,21 +241,28 @@ The API exposes **business commands**, not CRUD. All paths are prefixed with
 | | `POST /initiatives` | create initiative |
 | | `POST /initiatives/reorder` | reorder initiatives |
 | | `GET /initiatives/{id}/board` | full Kanban projection |
-| Stories | `POST /stories` | create story |
+| Stories | `GET /stories?initiativeId=` | board cards of all initiatives, or of one ([spec 010](../_specs_/features/010-story-list-and-extension-start/spec.md)) |
+| | `POST /stories` | create story |
 | | `POST /stories/draft` | LLM-assisted draft prefill (heuristic in MVP) |
 | | `GET /stories/{id}/tasks` | tasks for a story |
 | | `GET /stories/{id}/artifacts` | artifacts for a story |
 | | `POST /stories/{id}/start` | start a Story Execution |
-| Tasks | `POST /tasks/{id}/ready` | mark task Ready |
+| Epics | `GET /epics?initiativeId=` | epics of all initiatives, or of one |
+| Workspaces | `GET /workspaces` · `?workspace=NAME` on any call | names in use; limit a call to a notes folder or a product ([spec 011](../_specs_/features/011-product-workspaces/spec.md)) |
+| Tasks | `GET /tasks?storyId=&initiativeId=` | tasks of the boards' stories |
+| | `POST /tasks/{id}/ready` | mark task Ready |
 | | `POST /tasks/{id}/start` | start a single Task Execution |
-| Executions | `GET /executions/{id}` | execution detail |
+| Executions | `GET /executions?storyId=&status=` | newest first |
+| | `GET /executions/{id}` | execution detail |
 | | `GET /executions/{id}/timeline` | append-only event history |
 | | `POST /executions/{id}/cancel` · `/retry` | runtime commands |
 | | `GET /executions/{id}/decisions` | open decisions-to-make |
 | | `GET /executions/{id}/decisions/history` | immutable decision audit trail |
 | | `POST /executions/{id}/decisions/{decisionId}/{action}` | resolve a request — `approve`, `reject`, `clarify`, `continue`, `abort`, `retry`, `select`, `custom` |
+| | `GET /decisions?storyId=` | recorded decisions, newest first |
 | Attention | `GET /attention` | global open Human Requests |
-| Artifacts | `GET /artifacts/{id}` | artifact (with content) |
+| Artifacts | `GET /artifacts?storyId=` | newest first |
+| | `GET /artifacts/{id}` | artifact (with content) |
 | Catalog | `GET /capabilities` · `GET /providers` | capability/provider catalog |
 | Activity definitions | `GET/POST /activity-definitions` · `GET/PATCH/DELETE /activity-definitions/{id}` | UI "Tasks": reusable bash / webhook building blocks (see [`_specs_/execution/activity-definitions.md`](../_specs_/execution/activity-definitions.md)) |
 | | `POST /activity-definitions/{id}/render` · `/test` | preview with parameters; send a webhook once (secrets from `${env:NAME}`) |
@@ -264,6 +271,7 @@ The API exposes **business commands**, not CRUD. All paths are prefixed with
 | | `POST /schedules/{id}/pause` · `/resume` · `/trigger` · `/archive` | lifecycle commands; `trigger` = Run now |
 | Jira extension ([spec 005](../_specs_/features/005-jira-links/spec.md)) | `GET /jira/status` · `GET /jira-links?key=` | only with `app.extensions.jira.main:app` (see [Jira extension](#jira-extension-spec-005)): config summary (no secrets); items linked to a key |
 | | `PUT/DELETE /jira-links/{collection}/{itemId}` | attach / detach a Jira key (initiatives, epics, stories, tasks) |
+| | `POST /jira/import` | reconcile issues the caller has read (no Jira credentials here); `product`, `dryRun`, `prefer` |
 | | `POST /jira/pull` · `POST /jira/push/{collection}/{itemId}` · `POST /jira/sync` | import from Jira, push one item, two-way sync; `dryRun`, `prefer=local\|remote`, `pushNew` |
 | Obsidian extension ([spec 009](../_specs_/features/009-obsidian-workspaces/spec.md)) | `GET /obsidian/status` · `GET /obsidian/{collection}[/{id}]` · `POST /obsidian/epics` · `/obsidian/tasks` · `PATCH/DELETE …/{id}` | only with `app.extensions.obsidian.main:app` (see [Obsidian extension](#obsidian-extension-spec-009)); planning routes work on notes |
 | Notifications | `GET /notifications` | open notifications |
@@ -275,17 +283,39 @@ The API exposes **business commands**, not CRUD. All paths are prefixed with
 Jira links and two-way sync (including the core assignee, spec 006) ship as an optional extension in
 `app/extensions/jira/`. It leaves the core untouched: it extends
 `ControlCenter` (`JiraControlCenter`) and the wire models (`JiraStory(Story)`,
-…), replaces the 9 planning routes whose response shape grows, and keeps its
+…), replaces the 12 planning routes whose response shape grows, and keeps its
 links on the planning items themselves (spec 007). Run the extended app instead of the core one:
 
 ```bash
+./start.sh start --extension jira             # or LCC_EXTENSION=jira in .env
 uv run uvicorn app.extensions.jira.main:app --host 127.0.0.1 --port 8010
 ```
 
-`./start.sh` keeps running the core app (`app.main:app`). Settings are the
+Without the option, `./start.sh` runs the core app (`app.main:app`), where `/jira/*` is `404`. Settings are the
 `JIRA_*` rows in [Configuration](#configuration). Contract:
 [`rest-api.md` → Jira links & sync](../_specs_/api/rest-api.md#jira-links--sync-spec-005).
 Try a sync with `{"dryRun": true}` first.
+
+**Without a token.** An agent with its own Jira login (for example an Atlassian MCP
+server, which signs in through the browser) can read the issues and hand them over:
+`POST /jira/import {"issues": [...]}`, each as Jira's REST API returns it, with the fields
+`summary, description, issuetype, parent, assignee, priority, updated, duedate, project`.
+Only `JIRA_BASE_URL` is needed. `JIRA_PROJECT_KEY` is optional everywhere: pull with
+`{"projectKey": "PROJ"}` or `{"key": "PROJ-1"}` instead.
+
+## Jira and Obsidian together (spec 010)
+
+`LCC_EXTENSION=obsidian,jira` (or `./start.sh start -x obsidian,jira`) runs
+`app/extensions/together/`. **The first one named is the primary:**
+
+| | `obsidian,jira` | `jira,obsidian` |
+| --- | --- | --- |
+| Listed first, and gets new initiatives | notes | stored items |
+| Issue that is both a note (`Ref link`) and a stored item | the note shows | the stored item shows |
+| Jira pull / import of an issue that is a note | skipped | creates the stored item |
+
+The other copy is only hidden from the planning lists, never changed; swap the order to see
+it. A command goes to the side that holds the item.
 
 ## Obsidian extension (spec 009)
 
@@ -294,11 +324,13 @@ instead of the store. It delegates to the `project-management` skill
 (`../../skills/project-management`), which owns the note format:
 
 ```bash
+./start.sh start --extension obsidian         # or LCC_EXTENSION=obsidian in .env
 OBSIDIAN_WORKSPACES_PATH=~/Workspaces OBSIDIAN_WORKSPACE_DEFAULT=garden \
   uv run uvicorn app.extensions.obsidian.main:app --host 127.0.0.1 --port 8010
 ```
 
-- **Workspace:** `?workspace=<name>` on any call, else `OBSIDIAN_WORKSPACE_DEFAULT`. In
+- **Workspace:** `?workspace=<name>` on any call, else `OBSIDIAN_WORKSPACE_DEFAULT`. A name
+  that is no folder is a product: the notes whose `Product` has it, in the default workspace. In
   Python: `ObsidianPlanning(config, workspace="garden")`, or `workspace=` per call.
 - **Available:** create, retrieve, modify (description, priority, assignee, ETA) and
   soft-delete Initiatives, Epics, Stories and Tasks; mark a Task ready. The id
@@ -347,6 +379,7 @@ Precedence in `start.sh`: CLI flags > shell environment > `backend/.env` > defau
 | -------- | ------- | ------- |
 | `HOST` | `127.0.0.1` | backend bind address (`start.sh -h`); `0.0.0.0` exposes the unauthenticated API and logs a warning ([spec 003](../_specs_/features/003-runtime-health-and-local-bind/spec.md)) |
 | `PORT` | `8010` | backend port (`start.sh -p`); `start.sh` points the vite `/api` proxy at it |
+| `LCC_EXTENSION` | `core` | app `start.sh` serves (`-x`, `--extension`): `core`, `jira`, `obsidian`, or both as `obsidian,jira`, the first being the primary ([spec 010](../_specs_/features/010-story-list-and-extension-start/spec.md)) |
 | `FRONTEND_PORT` | `5173` | vite dev server port (`start.sh -f`) |
 | `WITH_TEMPORAL` | `0` | `1` makes `start.sh` start and stop Temporal (see [Dependencies](#dependencies)) |
 | `SQLITE_PATH` | `../data/leader-control-center.db` | SQLite file path (project-root `data/`); dir is created on startup |
@@ -361,7 +394,7 @@ Precedence in `start.sh`: CLI flags > shell environment > `backend/.env` > defau
 | `CONSOLE_UI_ENABLED` | `true` | mount the Gradio console at `/ui` (spec 002) |
 | `JIRA_BASE_URL` | *(unset)* | Jira extension only. Jira base URL (https; context path allowed). Turns on links (`{base}/browse/{KEY}`); invalid → startup fails ([spec 005](../_specs_/features/005-jira-links/spec.md)) |
 | `JIRA_DEPLOYMENT` | `cloud` | `cloud` (search `/search/jql`, Basic email:token, assignee by accountId) or `server` (Data Center: `/search`, Bearer PAT, assignee by name) |
-| `JIRA_PROJECT_KEY` | *(unset)* | project new issues are created in; default sync scope `project = KEY` |
+| `JIRA_PROJECT_KEY` | *(unset)* | optional: default scope of a pull (`project = KEY`), and project of new issues whose parent is not in Jira |
 | `JIRA_JQL` | *(unset)* | sync scope override (JQL) |
 | `JIRA_EMAIL` · `JIRA_API_TOKEN` | *(unset)* | credentials: cloud = account email + API token; server = PAT in `JIRA_API_TOKEN`. Never logged or returned |
 | `JIRA_EPIC_ISSUE_TYPE` · `JIRA_STORY_ISSUE_TYPE` | `Epic` · `Story` | issue types for Initiatives / Stories |

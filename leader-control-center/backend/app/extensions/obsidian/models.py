@@ -11,6 +11,7 @@ class CreateEpicBody(Schema):
     priority: int | None = None
     assignee: Assignee | None = None
     eta: Eta = None
+    products: list[str] = []  # spec 011 FR-1
 
 
 class CreateTaskBody(Schema):
@@ -20,6 +21,7 @@ class CreateTaskBody(Schema):
     priority: int | None = None
     assignee: Assignee | None = None
     eta: Eta = None
+    products: list[str] = []  # spec 011 FR-1
 
 
 class UpdateEpicBody(Schema):
@@ -30,6 +32,7 @@ class UpdateEpicBody(Schema):
     priority: int | None = None
     assignee: Assignee | None = None
     eta: Eta = None
+    products: list[str] | None = None
 
 
 class UpdateTaskBody(Schema):
@@ -40,6 +43,7 @@ class UpdateTaskBody(Schema):
     priority: int | None = None
     assignee: Assignee | None = None
     eta: Eta = None
+    products: list[str] | None = None
 
 
 class ObsidianStatus(Schema):

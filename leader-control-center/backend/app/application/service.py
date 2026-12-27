@@ -10,12 +10,14 @@ from app.domain.enums import (
     NotificationStatus,
     PlanningStatus,
     ScheduleStatus,
+    StoryExecutionStatus,
 )
 from app.domain.events import MessageType
 from app.domain.models import (
     Artifact,
     Capability,
     Decision,
+    Epic,
     HumanRequest,
     Initiative,
     InitiativeBoardView,
@@ -25,10 +27,12 @@ from app.domain.models import (
     Story,
     StoryCardView,
     StoryDraft,
+    ScheduleView,
     StoryExecution,
     Task,
     TimelineEvent,
     WorkflowDefinition,
+    WorkspaceRef,
 )
 from typing import TYPE_CHECKING
 
@@ -166,10 +170,92 @@ class ControlCenter:
             open_human_requests=open_total,
         )
 
+    def get_stories(self, initiative_id: str | None = None) -> list[StoryCardView]:
+        """The boards' cards as one list (spec 010 FR-1, FR-2). Built on get_board,
+        so an extension that overrides the board gets the matching list (FR-3)."""
+        ids = [initiative_id] if initiative_id else [
+            s.initiative.id for s in self.get_initiatives()]
+        return [card for i in ids for cards in self.get_board(i).columns.values()
+                for card in cards]
+
+    def get_epics(self, initiative_id: str | None = None) -> list[Epic]:
+        """spec 010 FR-7."""
+        if initiative_id:
+            return list(self.get_board(initiative_id).epics)
+        return [e for s in self.get_initiatives() for e in s.epics]
+
+    def get_tasks(self, story_id: str | None = None,
+                  initiative_id: str | None = None) -> list[Task]:
+        """Tasks of the boards' Stories (spec 010 FR-7)."""
+        ids = [c.story.id for c in self.get_stories(initiative_id)]
+        if story_id:
+            if story_id not in ids:
+                raise NotFoundError(f"Story not found: {story_id}")
+            ids = [story_id]
+        return self.tasks_of(ids)
+
+    def tasks_of(self, story_ids: list[str]) -> list[Task]:
+        return [t for i in story_ids for t in self.get_story_tasks(i)]
+
+    def get_executions(self, story_id: str | None = None,
+                       status: StoryExecutionStatus | None = None) -> list[StoryExecution]:
+        """Newest first, history included (spec 010 FR-7)."""
+        found = [e for e in self.store.executions.values()
+                 if (story_id is None or e.story_id == story_id)
+                 and (status is None or e.status == status)]
+        return sorted(found, key=lambda e: e.started_at or "", reverse=True)
+
+    def get_all_artifacts(self, story_id: str | None = None) -> list[Artifact]:
+        """Newest first (spec 010 FR-7)."""
+        found = [a for key, items in self.store.artifacts_by_story.items()
+                 if story_id in (None, key) for a in items]
+        return sorted(found, key=lambda a: a.created_at, reverse=True)
+
+    def get_decisions(self, story_id: str | None = None) -> list[Decision]:
+        """Recorded Decisions, newest first (spec 010 FR-7)."""
+        found = [d for d in self.store.decisions.values()
+                 if story_id in (None, self.story_of_decision(d))]
+        return sorted(found, key=lambda d: d.created_at, reverse=True)
+
+    def story_of_decision(self, decision: Decision) -> str | None:
+        request = self.store.human_requests.get(decision.human_request_id)
+        return request.story_id if request else None
+
+    def get_schedules(self, initiative_id: str | None = None,
+                      include_archived: bool = False) -> list[ScheduleView]:
+        assert self.schedules is not None, "ScheduleService not wired"
+        return self.schedules.list_schedules(initiative_id, include_archived)
+
+    # -- workspaces (spec 011) ------------------------------------------------
+    def in_workspace(self, name: str | None) -> "ControlCenter":
+        """This control center limited to one product; itself when none is named."""
+        from app.application.workspaces import ProductWorkspace
+
+        if not name:
+            return self
+        view = ProductWorkspace(self, name)
+        if not view.get_initiatives():  # FR-5
+            raise NotFoundError(f"Workspace not found: {name}")
+        return view  # type: ignore[return-value]  # same interface, by delegation
+
+    def get_workspaces(self) -> list[WorkspaceRef]:
+        """Products in use, under their first spelling (FR-9)."""
+        from app.application.workspaces import product_key
+
+        names: dict[str, str] = {}
+        items = [i for s in self.get_initiatives() for i in (s.initiative, *s.epics)]
+        items += [c.story for c in self.get_stories()]
+        items += self.tasks_of([c.story.id for c in self.get_stories()])
+        for item in items:
+            for product in item.products:
+                names.setdefault(product_key(product), product)
+        return [WorkspaceRef(name=names[k], type="product") for k in sorted(names)]
+
     def create_initiative(
         self, title: str, description: str,
         workflow_definition_id: str | None = None,
         assignee: Assignee | None = None,
+        products: list[str] | None = None,
     ) -> Initiative:
         if (
             workflow_definition_id is not None
@@ -179,13 +265,13 @@ class ControlCenter:
                 f"Workflow definition not found: {workflow_definition_id}"
             )
         return self.store.create_initiative(
-            title, description, workflow_definition_id, assignee
+            title, description, workflow_definition_id, assignee, products=products
         )
 
     def update_initiative(
         self, initiative_id: str, title: str, description: str,
         workflow_definition_id: str | None = None,
-        assignee=KEEP,
+        assignee=KEEP, products=KEEP,
     ) -> Initiative:
         from app.infra.store import MISC_INITIATIVE_ID
 
@@ -202,7 +288,7 @@ class ControlCenter:
                 f"Workflow definition not found: {workflow_definition_id}"
             )
         return self.store.update_initiative(
-            initiative_id, title, description, workflow_definition_id, assignee
+            initiative_id, title, description, workflow_definition_id, assignee, products
         )
 
     def delete_initiative(self, initiative_id: str) -> list[InitiativeSummary]:
@@ -226,6 +312,7 @@ class ControlCenter:
         workflow_definition_id: str | None = None,
         template_input: dict | None = None,
         assignee: Assignee | None = None,
+        products: list[str] | None = None,
     ) -> Story:
         # spec 008 FR-2: the parent is an Epic or an Initiative.
         parent = self.store.epics.get(epic_id) or self.store.initiatives.get(epic_id)
@@ -240,19 +327,19 @@ class ControlCenter:
             self._validate_template_input(wd, template_input or {})
         return self.store.create_story(
             epic_id, title, description, priority, acceptance_criteria,
-            workflow_definition_id, template_input, assignee=assignee,
+            workflow_definition_id, template_input, assignee=assignee, products=products,
         )
 
     def update_story(
         self, story_id: str, title: str, description: str = "",
         priority: int = 1, acceptance_criteria: list[str] | None = None,
-        assignee=KEEP,
+        assignee=KEEP, products=KEEP,
     ) -> Story:
         story = self.store.stories.get(story_id)
         if not story or story.status == PlanningStatus.DELETED:
             raise NotFoundError(f"Story not found: {story_id}")
         return self.store.update_story(
-            story_id, title, description, priority, acceptance_criteria, assignee
+            story_id, title, description, priority, acceptance_criteria, assignee, products
         )
 
     def delete_story(self, story_id: str) -> None:
