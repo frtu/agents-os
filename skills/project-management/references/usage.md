@@ -6,9 +6,10 @@ output contract, statuses and the agent view.
 ## Quick start
 
 ```bash
-scripts/project-management.sh "Plan a Garden"                 # page + dashboard base
+scripts/project-management.sh "Plan a Garden"                 # initiative-* page + dashboard base
 scripts/project-management.sh "Plan a Garden" "Paint a Fence"
 scripts/project-management.sh "Plan a Garden" --dry-run       # paths + statuses only
+scripts/project-management.sh "Plan a Garden" --product-line "Seeds"   # product-*/ placement
 scripts/project-management.sh "Raised Beds" --kind epic --parent "Plan a Garden"
 scripts/project-management.sh "Build the First Bed" --kind story --parent "Raised Beds"
 scripts/project-management.sh "Buy Planks" --kind task --parent "Build the First Bed"
@@ -32,7 +33,8 @@ Requires `python3` (stdlib only). No venv, no third-party packages.
 | `--set KEY=VALUE` | none | Change a property of the named **existing** pages (repeatable; an empty value clears it): `Priority`, `Effort`, `Status`, `Due-date`, `Owner`, `Ref link`, `Doc link`, `Description`. Also sets `Last Updated` |
 | `--delete` | off | Soft-delete the named existing pages: `Deleted: true`, the file stays. Undo by removing the property |
 | `--kind KIND` | `project` | `project` (or `initiative`), `epic`, `story`, `bug`, `task`. With `--set` / `--delete`: optional, only match pages of that kind |
-| `--parent NAME` | none | Parent note, looked up by name in the whole vault. Required for every kind except `project`; `Project` is filled from it |
+| `--parent NAME` | none | Parent note; required for every kind except `project`; `Project` is filled from it. The prefixed stem (`epic-raised-beds`) or the plain name (`Raised Beds`) |
+| `--product-line LINE` | none | Projects only: place them in `product-{line}/` instead of `initiative-*/` |
 | `--owner NAME` | none | Accountable person or team, written to `Owner` of every new page in the run. On existing pages use `--set Owner=NAME` |
 | `--vault DIR` | `.` | Vault root (the folder holding `.obsidian/`) |
 | `--notes-dir DIR` | `vault/wiki/projects` if it exists, else `projects` | Where pages and the base file are written (vault-relative) |
@@ -61,9 +63,9 @@ the name you gave.
 {"summary": {},
  "results": [
    {"name": "project management", "status": "base-written", "path": "wiki/projects/project management.base"},
-   {"name": "Plan a Garden", "status": "written", "path": "wiki/projects/Plan a Garden.md",
+   {"name": "initiative-plan-a-garden", "status": "written", "path": "wiki/projects/initiative-plan-a-garden/initiative-plan-a-garden.md",
     "properties": ["Category", "Collaborators", "Created", "Description", "Doc link", "Domain", "Due-date", "Effort", "Kind", "Last Updated", "Owner", "Parent", "Priority", "Product", "Project", "Ref link", "Source links", "Status", "Tags"]},
-   {"name": "vault-scan", "status": "ok", "kind_notes": 2, "detail": "Paint a Fence.md, Plan a Garden.md"}]}
+   {"name": "vault-scan", "status": "ok", "kind_notes": 2, "detail": "initiative-paint-a-fence.md, initiative-plan-a-garden.md"}]}
 ```
 
 Status vocabulary: `written`, `skipped-exists`, `base-written`, `base-exists`,
@@ -96,3 +98,12 @@ any page named in the same run).
 Pages written before the embed base existed point at `{name}.base#Project Embed`.
 That view is no longer in the template: keep it in an existing dashboard, or
 re-point those pages.
+
+## Names and placement (v0.7.0)
+
+Notes are named `{prefix}-{slug}.md` and placed per the placement convention
+(`references/dictionary.md`): initiatives and epics get their own subfolder,
+leaves sit next to their parent. The `name` in the report is the stem
+(`initiative-plan-a-garden`); `--set`/`--delete` and `--parent` accept the
+plain name too and resolve it to the page wherever it sits. Pages from before
+the convention keep working — nothing moves them automatically.

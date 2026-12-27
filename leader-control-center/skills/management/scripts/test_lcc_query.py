@@ -24,7 +24,21 @@ ROUTES = {
          "storyCount": 2, "openHumanRequests": 1},
         {"initiative": INI("ini_library", "Library"), "epicId": "ini_library", "epics": [],
          "storyCount": 1, "openHumanRequests": 0},
+        # an Obsidian-backed workspace (spec 009): ids are the notes' stems,
+        # prefixed per the project-management skill's placement convention
+        {"initiative": INI("initiative-loom", "Loom"), "epicId": "initiative-loom",
+         "epics": [{"id": "epic-weave", "title": "Weaving", "status": "Ready"}],
+         "storyCount": 1, "openHumanRequests": 0},
     ],
+    "/api/v1/initiatives/initiative-loom/board": {
+        "initiative": INI("initiative-loom", "Loom"), "epicId": "initiative-loom",
+         "epics": [{"id": "epic-weave", "title": "Weaving", "status": "Ready"}],
+        "openHumanRequests": 0,
+        "columns": {
+            "Ready": [{"story": STORY("story-shuttle", "epic-weave", "Pass the shuttle"),
+                       "column": "Ready", "execution": None, "openHumanRequests": 0}],
+        },
+    },
     "/api/v1/initiatives/ini_garden/board": {
         "initiative": INI("ini_garden", "Garden club"), "epicId": "ini_garden",
          "epics": [{"id": "epic_garden", "title": "Spring", "status": "Ready"}],
@@ -80,7 +94,7 @@ class Planning(unittest.TestCase):
     def test_epics_listed_with_their_initiative(self):
         code, out, _ = call("epics")
         self.assertEqual(code, 0)
-        self.assertEqual(out["count"], 1)
+        self.assertEqual(out["count"], 2)
         self.assertEqual(out["data"][0], {"id": "epic_garden", "title": "Spring",
                                           "initiativeId": "ini_garden",
                                           "initiativeTitle": "Garden club", "status": "Ready",
@@ -100,8 +114,19 @@ class Planning(unittest.TestCase):
 
     def test_stories_span_every_board(self):
         _, out, fetch = call("stories")
-        self.assertEqual([s["id"] for s in out["data"]], ["st_seeds", "st_plan", "st_shelf"])
+        self.assertEqual([s["id"] for s in out["data"]],
+                         ["st_seeds", "st_plan", "st_shelf", "story-shuttle"])
         self.assertIn("/api/v1/initiatives/ini_library/board", fetch.calls)
+
+    def test_note_name_ids_work_as_is(self):
+        # spec 009 + the placement convention: a `{kind}-` id is the id itself
+        _, out, fetch = call("epic", "epic-weave")
+        self.assertEqual(fetch.calls[0], "/api/v1/initiatives")
+        self.assertEqual([s["id"] for s in out["data"]["stories"]], ["story-shuttle"])
+        _, out, _ = call("stories", "initiative=initiative-loom")
+        self.assertEqual([s["id"] for s in out["data"]], ["story-shuttle"])
+        _, out, _ = call("epics", "title=*weav*")  # bare title matches too
+        self.assertEqual(out["data"][0]["id"], "epic-weave")
 
     def test_stories_initiative_narrows_to_one_board(self):
         _, out, fetch = call("stories", "initiative=ini_library")
@@ -133,7 +158,7 @@ class Filtering(unittest.TestCase):
 
     def test_null_field_matches_null(self):
         _, out, _ = call("stories", "execution=null")
-        self.assertEqual([s["id"] for s in out["data"]], ["st_seeds", "st_shelf"])
+        self.assertEqual([s["id"] for s in out["data"]], ["st_seeds", "st_shelf", "story-shuttle"])
 
     def test_fields_and_limit(self):
         _, out, _ = call("--fields", "id,execution.status", "--limit", "1", "stories",

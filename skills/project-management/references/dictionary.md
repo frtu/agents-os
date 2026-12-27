@@ -21,11 +21,11 @@ Portfolio (a workspace)
 | Term | Also called | Meaning | In the vault | Parent | Template |
 | --- | --- | --- | --- | --- | --- |
 | **Portfolio** | Workspace | Top-level boundary that owns initiatives | The workspace folder holding the vault. Its page is the workspace `README.md`; no `Kind` | none | `portfolio-page.md` (tracker section) |
-| **Initiative** | Project | A business outcome. The object leaders follow; groups epics, decisions and history | `Kind: project` | Portfolio (implied by the folder) | `project-page.md` |
-| **Epic** | | Planning container for stories serving one initiative; about one month | `Kind: epic` | Initiative | `epic-page.md` |
-| **Story** | Deliverable | A business deliverable, with acceptance criteria | `Kind: story` | Epic, or Initiative when there is no epic | `story-page.md` |
-| **Bug** | Defect | A story that corrects a defect | `Kind: bug` | Same as a story | `story-page.md` |
-| **Task** | Sub-task | A unit of planned work: what, never how | `Kind: task` | Story or bug | `task-page.md` |
+| **Initiative** | Project | A business outcome. The object leaders follow; groups epics, decisions and history | `Kind: project`, note `initiative-{slug}.md` in its own folder (or `product-{line}/` with `--product-line`) | Portfolio (implied by the folder) | `project-page.md` |
+| **Epic** | | Planning container for stories serving one initiative; about one month | `Kind: epic`, note `epic-{slug}.md` in its own folder | Initiative | `epic-page.md` |
+| **Story** | Deliverable | A business deliverable, with acceptance criteria | `Kind: story`, note `story-{slug}.md` next to its parent | Epic, or Initiative when there is no epic | `story-page.md` |
+| **Bug** | Defect | A story that corrects a defect | `Kind: bug`, note `bug-{slug}.md` next to its parent | Same as a story | `story-page.md` |
+| **Task** | Sub-task | A unit of planned work: what, never how | `Kind: task`, note `task-{slug}.md` next to its parent | Story or bug | `task-page.md` |
 | **Idea** | | A notion not planned yet; becomes an initiative by changing its `Kind`. Not in the domain model | `Kind: idea` | none | none |
 
 **Project or Initiative?** Same thing. Say *initiative* when talking about the
@@ -46,6 +46,24 @@ The script accepts `--kind initiative` and writes `Kind: project`.
 
 An external tracker maps the same way: its project is an Initiative, its epic
 an Epic, its sub-task a Task, and any other issue a Story (or a Bug).
+
+## Placement convention
+
+The wiki schema's `projects/` folders name pages after their kind; the parent
+decides the folder. `scripts/pm_lib.py` implements it (`KIND_PREFIXES`,
+`prefixed_stem()`, `placement()`); the orchestrator applies it on every create.
+
+| Kind | Prefix | Folder |
+| --- | --- | --- |
+| project (initiative) | `initiative-` | its own: `initiative-{slug}/initiative-{slug}.md`; `product-{slug}/` with `--product-line` |
+| epic | `epic-` | its own: `epic-{slug}/epic-{slug}.md` |
+| story / bug | `story-` / `bug-` | next to the parent note (the epic's folder, else the initiative's) |
+| task | `task-` | next to the parent note (the story's or bug's folder) |
+
+The slug is the kebab-case name; a page keeps links by stem, so `Parent` and
+`Project` hold the prefixed stems of the parent and initiative. Pages written
+before the convention (plain names, one flat folder) still resolve: `--set`,
+`--delete` and `--parent` accept either form.
 
 ## Status
 

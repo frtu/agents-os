@@ -11,7 +11,7 @@ description: >
   go through the console or the API's commands. Not for editing the Control Center's code.
 allowed-tools: Bash(python3 *management/scripts/lcc_query.py*)
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Control Center queries
@@ -61,6 +61,20 @@ $Q get /any/read/route                # escape hatch, GET under /api/v1
 
 Portfolio has no API route: there is a single default portfolio (`portfolioId` on each initiative).
 
+## Ids: opaque at the core, note names on a workspace
+
+Ids are opaque strings — never parse them. On an Obsidian-backed portfolio
+(spec 009) an id **is the planning note's name**, and the `project-management`
+skill's placement convention names notes `{kind}-{slug}` (`initiative-…`,
+`epic-…`, `story-…`/`bug-…`, `task-…`). There, a user naming "epic-onboarding"
+means `epic epic-onboarding` — pass it as the id itself, do not resolve the
+title. Two consequences of the same convention:
+
+- A bare title also matches the slug after the `{kind}-` prefix: "Weaving"
+  matches id `epic-weave` (step 2 below).
+- Parent fallbacks line up: the note's `Parent`, else its `Project`; the
+  API's `epicId` on a Story is its Epic or, without one, its Initiative.
+
 ## Process
 
 1. **Reach the service:** `health`. Exit `3`: it isn't running. Offer to start the backend
@@ -68,8 +82,9 @@ Portfolio has no API route: there is a single default portfolio (`portfolioId` o
    `./start.sh` in `leader-control-center/`); run it only on a yes. Another host or port: `--url` or `LCC_API_URL`.
 2. **Resolve names to ids.** Users name things by title ("the promotion initiative", "the diagrams
    story"). List the parent concept with `--fields id,title` (for stories: `stories
-   title=*word*`) and match. One match: use it. Several: ask which one, listing the candidates.
-   None: say so and show the closest titles.
+   title=*word*`) and match the title **or the slug after the id's `{kind}-` prefix**. One
+   match: use it, and show the id. Several: ask which one, listing the candidates **with their
+   ids**. None: say so and show the closest titles.
 3. **Ask only for what is missing.** If the question needs a scope you can't infer (which
    initiative? which story?), ask one question naming the candidates. Never guess an id.
 4. **Query narrowly:** filter (`column=Blocked`, `execution.status=Failed`, `type=Approval`) and

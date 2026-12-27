@@ -42,6 +42,9 @@ def run(*args, vault=None):
             tmp.cleanup()
 
 
+GARDEN = "wiki/projects/initiative-plan-a-garden/initiative-plan-a-garden.md"
+
+
 def main():
     results = []
 
@@ -52,7 +55,7 @@ def main():
     # E1 a-create-project-pages-and-dashboard
     code, report, files = run("Plan a Garden", "Paint a Fence")
     statuses = [r["status"] for r in report["results"]]
-    page_text = files.get("wiki/projects/Plan a Garden.md", "")
+    page_text = files.get(GARDEN, "")
     base_text = files.get("wiki/projects/project management.base", "")
     embed_text = files.get("wiki/projects/project management embed.base", "")
     check("E1 a-create-project-pages-and-dashboard",
@@ -88,7 +91,8 @@ def main():
           code4 == 1 and any(r["status"] == "error" for r in report4["results"]),
           "")
 
-    # E5 e-full-hierarchy — initiative > epic > story / bug > task
+    # E5 e-full-hierarchy — initiative > epic > story / bug > task, each placed
+    # in its parent's folder per the placement convention
     tmp = tempfile.TemporaryDirectory()
     try:
         vault = Path(tmp.name) / "vault"
@@ -98,19 +102,22 @@ def main():
                  run("Build the First Bed", "--kind", "story", "--parent", "Raised Beds", vault=vault)[0],
                  run("Bed Leaks Soil", "--kind", "bug", "--parent", "Plan a Garden", vault=vault)[0]]
         code5, _, files5 = run("Buy Planks", "--kind", "task", "--parent", "Build the First Bed", vault=vault)
-        task = files5.get("wiki/projects/Buy Planks.md", "")
+        task = files5.get("wiki/projects/epic-raised-beds/task-buy-planks.md", "")
         check("E5 e-full-hierarchy",
               codes == [0, 0, 0, 0] and code5 == 0
-              and 'Parent: "[[Build the First Bed]]"' in task
-              and 'Project: "[[Plan a Garden]]"' in task
-              and "Kind: project" in files5["wiki/projects/Plan a Garden.md"],
+              and 'Parent: "[[story-build-the-first-bed]]"' in task
+              and 'Project: "[[initiative-plan-a-garden]]"' in task
+              and "Kind: project" in files5.get(GARDEN, "")
+              and "wiki/projects/epic-raised-beds/story-build-the-first-bed.md" in files5
+              and "wiki/projects/initiative-plan-a-garden/bug-bed-leaks-soil.md" in files5,
               f"codes={codes + [code5]}")
 
         # E6 f-wrong-parent-refused — a task directly under a project writes nothing
         code6, report6, files6 = run("Stray Task", "--kind", "task", "--parent", "Plan a Garden", vault=vault)
         check("E6 f-wrong-parent-refused",
               code6 == 1 and report6["results"][0]["status"] == "error"
-              and "wiki/projects/Stray Task.md" not in files6,
+              and "wiki/projects/Stray Task.md" not in files6
+              and "task-stray-task" not in " ".join(files6),
               report6["results"][0].get("detail", ""))
     finally:
         tmp.cleanup()
@@ -141,12 +148,12 @@ def main():
     try:
         vault = Path(tmp.name) / "vault"
         (vault / "wiki" / "projects").mkdir(parents=True)
-        before = run("Plan a Garden", vault=vault)[2]["wiki/projects/Plan a Garden.md"]
+        before = run("Plan a Garden", vault=vault)[2][GARDEN]
         code8, report8, files8 = run("Plan a Garden", "--set", "Status=in progress",
                                      "--set", "Owner=Sam", vault=vault)
-        changed = files8["wiki/projects/Plan a Garden.md"]
+        changed = files8[GARDEN]
         code9, report9, files9 = run("Plan a Garden", "--delete", vault=vault)
-        gone = files9["wiki/projects/Plan a Garden.md"]
+        gone = files9[GARDEN]
         base = files9["wiki/projects/project management.base"]
         check("E8 h-modify-and-soft-delete",
               code8 == code9 == 0
@@ -162,7 +169,7 @@ def main():
     # E9 i-owner-on-create — the assignee of the item lands in Owner
     code10, _, files10 = run("Plan a Garden", "--owner", "Alice")
     check("E9 i-owner-on-create",
-          code10 == 0 and 'Owner: "Alice"\n' in files10["wiki/projects/Plan a Garden.md"], "")
+          code10 == 0 and 'Owner: "Alice"\n' in files10[GARDEN], "")
 
     # E10 j-owner-links-to-member-page — page from the wiki, label from the parameter
     with tempfile.TemporaryDirectory() as tmp:
@@ -173,7 +180,7 @@ def main():
         code11, _, files11 = run("Plan a Garden", "--owner", "Alice Martin", vault=vault)
     check("E10 j-owner-links-to-member-page",
           code11 == 0 and 'Owner: "[[alice-martin|Alice Martin]]"\n'
-          in files11["wiki/projects/Plan a Garden.md"], "")
+          in files11[GARDEN], "")
 
     print(f"\n{sum(results)}/{len(results)} evals passed")
     return 0 if all(results) else 1

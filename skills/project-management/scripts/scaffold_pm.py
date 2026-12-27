@@ -53,22 +53,25 @@ def write_atomic(path: Path, text: str) -> None:
 
 
 def scaffold_page(notes_dir: Path, name: str, force: bool, kind: str = "project",
-                  parent: str = "", project: str = "",
-                  base_name: str = DEFAULT_BASE_NAME, owner: str = "") -> dict:
-    """Create one page of the given kind; return a status dict."""
-    safe = lib._safe_name(name)
-    if not safe:
+                  parent: str = "", project: str = "", parent_path: Path | None = None,
+                  base_name: str = DEFAULT_BASE_NAME, owner: str = "",
+                  product: str = "") -> dict:
+    """Create one page of the given kind, placed per the placement convention;
+    return a status dict."""
+    stem = lib.prefixed_stem(kind, name)
+    if not stem.removeprefix(f"{lib.KIND_PREFIXES[kind]}-").strip("- "):
         return {"name": name, "status": "error", "detail": "empty name after sanitising"}
-    path = notes_dir / f"{safe}.md"
+    folder = lib.placement(notes_dir, kind, stem, parent_path, product)
+    path = folder / f"{stem}.md"
     if path.exists() and not force:
-        return {"name": safe, "status": "skipped-exists", "path": str(path)}
-    text = lib.page(safe, kind, parent, project, base_name,
-                    lib.owner_value(owner, notes_dir))
+        return {"name": stem, "status": "skipped-exists", "path": str(path)}
+    text = lib.page(stem, kind, parent, project, base_name,
+                    lib.owner_value(owner, notes_dir), title=name)
     problems = lib.validate_page(text)
     if problems and not force:
-        return {"name": safe, "status": "error", "detail": "; ".join(problems)}
+        return {"name": stem, "status": "error", "detail": "; ".join(problems)}
     write_atomic(path, text)
-    return {"name": safe, "status": "written", "path": str(path),
+    return {"name": stem, "status": "written", "path": str(path),
             "properties": sorted(lib.SCHEMA)}
 
 
@@ -176,7 +179,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          "With --set or --delete: only match pages of this kind")
     ap.add_argument("--parent", default="",
                     help="parent note name; required for epic (project), story and bug "
-                         "(epic or project) and task (story or bug)")
+                         "(epic or project) and task (story or bug). Prefixed stems "
+                         "(epic-raised-beds) and plain names (Raised Beds) both work")
+    ap.add_argument("--product-line", default="",
+                    help="place the new projects in product-{line}/ instead of "
+                         "initiative-*/ (and tag them project/active/{line})")
     ap.add_argument("--owner", default="",
                     help="accountable person or team, written to Owner of the new pages, "
                          "as a link when the wiki has a member page for that name "
@@ -219,6 +226,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         ap.error(f"--kind {args.kind} needs --parent ({' or '.join(allowed)})")
     if args.parent and not allowed:
         ap.error("a project is top level: --parent is not allowed")
+    if args.product_line and (args.kind != "project" or args.parent):
+        ap.error("--product-line applies to projects only (no --parent)")
     return args
 
 
@@ -233,9 +242,10 @@ def main(argv: list[str] | None = None) -> int:
         print_report(results, args.json, args.quiet)
         return 1 if any(r["status"] == "error" for r in results) else 0
 
-    project = ""
+    project, parent_stem, parent_path = "", "", None
     if args.parent:
-        project, problem = lib.resolve_parent(Path(args.vault), args.kind, args.parent)
+        project, parent_stem, parent_path, problem = lib.resolve_parent(
+            Path(args.vault), args.kind, args.parent)
         if problem:
             results = [{"name": n, "status": "error", "detail": problem} for n in args.names]
             print_report(results, args.json, args.quiet)
@@ -248,13 +258,15 @@ def main(argv: list[str] | None = None) -> int:
 
     for name in args.names:
         if args.dry_run:
-            safe = lib._safe_name(name)
-            path = notes_dir / f"{safe}.md"
+            stem = lib.prefixed_stem(args.kind, name)
+            folder = lib.placement(notes_dir, args.kind, stem, parent_path, args.product_line)
+            path = folder / f"{stem}.md"
             status = "skipped-exists" if path.exists() else "dry-run"
-            results.append({"name": safe, "status": status, "path": str(path)})
+            results.append({"name": stem, "status": status, "path": str(path)})
             continue
         results.append(scaffold_page(notes_dir, name, args.force, args.kind,
-                                     args.parent, project, args.base_name, args.owner))
+                                     parent_stem or args.parent, project, parent_path,
+                                     args.base_name, args.owner, args.product_line))
 
     for tracker, pages in (("portfolio", args.portfolio), ("product", args.product)):
         for page in pages:

@@ -57,36 +57,73 @@ class TestProjectPage(unittest.TestCase):
 
 class TestKinds(TempVaultTestCase):
     def note(self, name, kind, parent="", project=""):
-        (self.notes / f"{name}.md").write_text(lib.page(name, kind, parent, project),
-                                               encoding="utf-8")
+        stem = lib.prefixed_stem(kind, name)
+        folder = lib.placement(self.notes, kind, stem)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{stem}.md").write_text(lib.page(stem, kind, parent, project),
+                                           encoding="utf-8")
+        return stem
 
     def test_every_kind_renders_a_valid_page(self):
         for kind in lib.PAGE_TEMPLATES:
-            text = lib.page("Item", kind, "Up", "Top")
+            text = lib.page(lib.prefixed_stem(kind, "Item"), kind,
+                            lib.prefixed_stem("project", "Up"), lib.prefixed_stem("project", "Top"))
             self.assertEqual(lib.validate_page(text), [], kind)
             self.assertEqual(lib.property_of(text, "Kind"), kind)
             for leftover in ("{Page Name}", "{base-name}", "bug-only", "```"):
                 self.assertNotIn(leftover, text, kind)
 
+    def test_prefixed_stem_and_candidates(self):
+        self.assertEqual(lib.prefixed_stem("epic", "Raised Beds"), "epic-raised-beds")
+        self.assertEqual(lib.prefixed_stem("project", "Plan a Garden"), "initiative-plan-a-garden")
+        self.assertEqual(lib.prefixed_stem("bug", "Bed Leaks"), "bug-bed-leaks")
+        # a name that already carries the prefix is kept (not doubled): the
+        # plain form is still accepted for old pages
+        self.assertEqual(lib.stem_candidates("epic", "epic-raised-beds"),
+                         ["epic-epic-raised-beds", "epic-raised-beds"])
+
+    def test_placement_containers_leaves_and_product(self):
+        ini = lib.prefixed_stem("project", "Plan a Garden")
+        epic = lib.prefixed_stem("epic", "Raised Beds")
+        self.assertEqual(lib.placement(self.notes, "project", ini),
+                         self.notes / "initiative-plan-a-garden")
+        self.assertEqual(lib.placement(self.notes, "epic", epic),
+                         self.notes / "epic-raised-beds")
+        story = lib.prefixed_stem("story", "Side Quest")
+        parent = self.notes / "initiative-plan-a-garden" / "initiative-plan-a-garden.md"
+        self.assertEqual(lib.placement(self.notes, "story", story, parent),
+                         self.notes / "initiative-plan-a-garden")
+        self.assertEqual(lib.placement(self.notes, "story", story, product="Seeds"),
+                         self.notes)  # product applies to projects only
+
     def test_defect_section_is_for_bugs_only(self):
-        self.assertIn("## Defect", lib.page("Leak", "bug"))
-        self.assertNotIn("## Defect", lib.page("Dig", "story"))
+        self.assertIn("## Defect", lib.page("bug-bed-leaks", "bug"))
+        self.assertNotIn("## Defect", lib.page("story-dig", "story"))
 
     def test_project_links_to_itself(self):
-        self.assertEqual(lib.property_of(lib.page("Plan a Garden"), "Project"), "Plan a Garden")
+        text = lib.page("initiative-plan-a-garden")
+        self.assertEqual(lib.property_of(text, "Project"), "initiative-plan-a-garden")
 
     def test_parent_resolves_the_project_at_every_level(self):
-        self.note("Garden", "project")
-        self.note("Beds", "epic", "Garden", "Garden")
-        self.note("Dig", "story", "Beds", "Garden")
-        for kind, parent in (("epic", "Garden"), ("story", "Beds"), ("story", "Garden"),
-                             ("bug", "Beds"), ("task", "Dig")):
-            self.assertEqual(lib.resolve_parent(self.vault, kind, parent), ("Garden", ""))
+        ini = self.note("Plan a Garden", "project")
+        epic = self.note("Raised Beds", "epic", ini, ini)
+        story = self.note("Build the First Bed", "story", epic, ini)
+        for kind, parent in (("epic", ini), ("story", epic), ("story", ini),
+                             ("bug", epic), ("task", story)):
+            project, stem, path, problem = lib.resolve_parent(self.vault, kind, parent)
+            self.assertEqual((project, problem), (ini, ""), (kind, parent))
+            self.assertTrue(path and path.is_file(), (kind, parent))
+
+    def test_parent_resolves_by_plain_and_prefixed_name(self):
+        ini = self.note("Plan a Garden", "project")
+        for given in ("Plan a Garden", ini):
+            project, stem, path, problem = lib.resolve_parent(self.vault, "epic", given)
+            self.assertEqual((project, stem, problem), (ini, ini, ""))
 
     def test_wrong_or_missing_parent_is_refused(self):
-        self.note("Garden", "project")
-        self.assertIn("story or bug", lib.resolve_parent(self.vault, "task", "Garden")[1])
-        self.assertIn("not found", lib.resolve_parent(self.vault, "epic", "Nowhere")[1])
+        ini = self.note("Plan a Garden", "project")
+        self.assertIn("story or bug", lib.resolve_parent(self.vault, "task", ini)[3])
+        self.assertIn("not found", lib.resolve_parent(self.vault, "epic", "Nowhere")[3])
 
 
 class TestBaseYaml(unittest.TestCase):
@@ -198,9 +235,13 @@ class TestSetProperties(TempVaultTestCase):
         self.assertFalse(lib.is_deleted(lib.page("P")))
 
     def test_deleted_parent_is_refused(self):
-        page = lib.set_properties(lib.page("Plan a Garden"), {"Deleted": "true"})
-        (self.notes / "Plan a Garden.md").write_text(page, encoding="utf-8")
-        self.assertIn("is deleted", lib.resolve_parent(self.vault, "epic", "Plan a Garden")[1])
+        stem = lib.prefixed_stem("project", "Plan a Garden")
+        page = lib.set_properties(lib.page(stem), {"Deleted": "true"})
+        folder = lib.placement(self.notes, "project", stem)
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{stem}.md").write_text(page, encoding="utf-8")
+        self.assertIn("is deleted", lib.resolve_parent(self.vault, "epic", stem)[3])
+        self.assertIn("is deleted", lib.resolve_parent(self.vault, "epic", "Plan a Garden")[3])
 
     def test_every_view_must_handle_the_flag(self):
         fixed = lib.base_yaml() + "\n  - type: table\n    name: Fixed\n"
@@ -253,12 +294,13 @@ class TestOwner(TempVaultTestCase):
         common = ["--vault", str(self.vault)]
         with redirect_stdout(StringIO()):
             orch.main(["P", "--owner", "Alice", "--notes-dir", "projects", *common])
-            created = (self.notes / "P.md").read_text(encoding="utf-8")
+            created = (self.notes / "initiative-p" / "initiative-p.md").read_text(encoding="utf-8")
             orch.main(["P", "--set", "Owner=Nobody", *common])
             # the app narrows --vault to the notes folder: members are still found
             orch.main(["P", "--set", "Owner=ALICE", "--vault", str(self.notes)])
         self.assertIn('\nOwner: "[[alice|Alice]]"\n', created)
-        self.assertIn('\nOwner: "[[alice|ALICE]]"\n', (self.notes / "P.md").read_text(encoding="utf-8"))
+        self.assertIn('\nOwner: "[[alice|ALICE]]"\n',
+                      (self.notes / "initiative-p" / "initiative-p.md").read_text(encoding="utf-8"))
 
 
 class TestOrchestrator(TempVaultTestCase):
@@ -278,31 +320,84 @@ class TestOrchestrator(TempVaultTestCase):
         self.assertIn("base-written", statuses)
         self.assertEqual(statuses.count("written"), 2)
         self.assertTrue((self.notes / "pm.base").exists())
-        self.assertTrue((self.notes / "Plan a Garden.md").exists())
-        self.assertTrue((self.notes / "Paint a Fence.md").exists())
+        self.assertTrue((self.notes / "initiative-plan-a-garden"
+                         / "initiative-plan-a-garden.md").exists())
+        self.assertTrue((self.notes / "initiative-paint-a-fence"
+                         / "initiative-paint-a-fence.md").exists())
 
     def test_second_run_skips_without_force(self):
         self.run_main("Plan a Garden", "--vault", str(self.vault), "--notes-dir", "projects", "--json")
-        before = (self.notes / "Plan a Garden.md").read_text(encoding="utf-8")
+        page = (self.notes / "initiative-plan-a-garden" / "initiative-plan-a-garden.md")
+        before = page.read_text(encoding="utf-8")
         code, out = self.run_main("Plan a Garden", "--vault", str(self.vault), "--notes-dir", "projects", "--json")
         report = json.loads(out)
-        page = next(r for r in report["results"] if r.get("name") == "Plan a Garden")
-        self.assertEqual(page["status"], "skipped-exists")
-        self.assertEqual((self.notes / "Plan a Garden.md").read_text(encoding="utf-8"), before)
+        result = next(r for r in report["results"] if r.get("name") == "initiative-plan-a-garden")
+        self.assertEqual(result["status"], "skipped-exists")
+        self.assertEqual(page.read_text(encoding="utf-8"), before)
 
     def test_force_rewrites(self):
         self.run_main("Plan a Garden", "--vault", str(self.vault), "--notes-dir", "projects", "--json")
         code, out = self.run_main("Plan a Garden", "--vault", str(self.vault), "--notes-dir", "projects", "--force", "--json")
-        page = next(r for r in json.loads(out)["results"] if r.get("name") == "Plan a Garden")
+        page = next(r for r in json.loads(out)["results"] if r.get("name") == "initiative-plan-a-garden")
         self.assertEqual(page["status"], "written")
 
+    def test_full_hierarchy_places_every_kind(self):
+        self.run_main("Plan a Garden", "--vault", str(self.vault), "--notes-dir", "projects")
+        self.run_main("Raised Beds", "--kind", "epic", "--parent", "Plan a Garden",
+                      "--vault", str(self.vault), "--notes-dir", "projects")
+        self.run_main("Build the First Bed", "--kind", "story", "--parent", "Raised Beds",
+                      "--vault", str(self.vault), "--notes-dir", "projects")
+        code, _ = self.run_main("Buy Planks", "--kind", "task", "--parent", "Build the First Bed",
+                                "--vault", str(self.vault), "--notes-dir", "projects")
+        self.assertEqual(code, 0)
+        epic_dir = self.notes / "epic-raised-beds"
+        ini_dir = self.notes / "initiative-plan-a-garden"
+        self.assertTrue((epic_dir / "epic-raised-beds.md").exists())
+        self.assertTrue((epic_dir / "story-build-the-first-bed.md").exists())
+        self.assertTrue((epic_dir / "task-buy-planks.md").exists())
+        story = (epic_dir / "story-build-the-first-bed.md").read_text(encoding="utf-8")
+        self.assertIn('Parent: "[[epic-raised-beds]]"', story)
+        self.assertIn('Project: "[[initiative-plan-a-garden]]"', story)
+        self.assertTrue((ini_dir / "initiative-plan-a-garden.md").exists())
+
+    def test_story_without_epic_lands_in_the_initiative_folder(self):
+        self.run_main("Plan a Garden", "--vault", str(self.vault), "--notes-dir", "projects")
+        code, _ = self.run_main("Side Quest", "--kind", "story", "--parent", "Plan a Garden",
+                                "--vault", str(self.vault), "--notes-dir", "projects")
+        self.assertEqual(code, 0)
+        self.assertTrue((self.notes / "initiative-plan-a-garden"
+                         / "story-side-quest.md").exists())
+
+    def test_product_line_places_the_project_in_product_folder(self):
+        code, out = self.run_main("Plan a Garden", "--product-line", "Seeds",
+                                  "--vault", str(self.vault), "--notes-dir", "projects", "--json")
+        self.assertEqual(code, 0)
+        result = next(r for r in json.loads(out)["results"] if r.get("name") == "initiative-plan-a-garden")
+        self.assertEqual(result["status"], "written")
+        self.assertTrue((self.notes / "product-seeds"
+                         / "initiative-plan-a-garden.md").exists())
+
+    def test_product_line_refused_for_children(self):
+        with self.assertRaises(SystemExit) as caught, redirect_stderr(StringIO()):
+            self.run_main("Raised Beds", "--kind", "epic", "--parent", "Plan a Garden",
+                          "--product-line", "Seeds", "--vault", str(self.vault))
+        self.assertEqual(caught.exception.code, 2)
+
     def test_owner_is_written_on_create_for_every_kind(self):
-        parent = {"epic": "project", "story": "epic", "bug": "epic", "task": "story"}
+        parent = {"epic": "Plan a Garden", "story": "Raised Beds", "bug": "Raised Beds",
+                  "task": "Build the First Bed"}
+        self.run_main("Plan a Garden", "--vault", str(self.vault), "--notes-dir", "projects")
+        self.run_main("Raised Beds", "--kind", "epic", "--parent", "Plan a Garden",
+                      "--vault", str(self.vault), "--notes-dir", "projects")
+        self.run_main("Build the First Bed", "--kind", "story", "--parent", "Raised Beds",
+                      "--vault", str(self.vault), "--notes-dir", "projects")
         for kind in lib.PAGE_TEMPLATES:
-            up = ["--parent", f"A {parent[kind]}"] if kind in parent else []
+            up = ["--parent", parent[kind]] if kind in parent else []
             code, _ = self.run_main(f"A {kind}", "--kind", kind, *up, "--owner", 'Alice "Al" O\'Neil',
                                     "--vault", str(self.vault), "--notes-dir", "projects")
-            text = (self.notes / f"A {kind}.md").read_text(encoding="utf-8")
+            stem = lib.prefixed_stem(kind, f"A {kind}")
+            path = next(p for p in self.notes.rglob(f"{stem}.md"))
+            text = path.read_text(encoding="utf-8")
             self.assertEqual((code, lib.property_of(text, "Owner")), (0, 'Alice "Al" O\'Neil'), kind)
         self.assertEqual(lib.page("P", owner=" "), lib.page("P"))
 
@@ -311,10 +406,14 @@ class TestOrchestrator(TempVaultTestCase):
         self.assertEqual(code, 0)
         self.assertEqual(list(self.notes.glob("*.md")), [])
         self.assertEqual(list(self.notes.glob("*.base")), [])
+        page = next(r for r in json.loads(out)["results"] if r.get("name") == "initiative-plan-a-garden")
+        self.assertEqual(page["path"], str(self.notes / "initiative-plan-a-garden"
+                                           / "initiative-plan-a-garden.md"))
 
     def test_change_and_delete_an_existing_page(self):
         (self.vault / "raw.md").write_bytes(b"\x80 not text")  # unrelated files are not read
-        path = self.notes / "sub" / "Raised Beds.md"
+        stem = lib.prefixed_stem("epic", "Raised Beds")
+        path = self.notes / stem / f"{stem}.md"
         path.parent.mkdir()
         path.write_text("---\nKind: epic\nStatus: unstarted\n---\nbody\n", encoding="utf-8")
         common = ("--vault", str(self.vault), "--json")
@@ -349,7 +448,7 @@ class TestOrchestrator(TempVaultTestCase):
                      ["P", "--delete", "--set", "Status=blocked"], ["P", "--delete", "--force"],
                      ["P", "--set", "Status=blocked", "--owner", "Alice"]):
             with self.assertRaises(SystemExit) as caught, redirect_stderr(StringIO()):
-                orch.main([*argv, "--vault", str(self.vault)])
+                self.run_main(*argv, "--vault", str(self.vault))
             self.assertEqual(caught.exception.code, 2)
 
     def test_error_on_empty_name(self):

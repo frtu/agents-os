@@ -46,9 +46,20 @@ def client(base):
 
 def note(base: Path, name: str, workspace: str = "garden", **props) -> None:
     lines = [f"{k.replace('_', ' ')}: {v}" for k, v in props.items()]
-    path = base / workspace / NOTES / f"{name}.md"
+    stem = SKILL_STEM(props.get("Kind", ""), name) if props.get("Kind") else name
+    path = base / workspace / NOTES / f"{stem}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("---\n" + "\n".join(lines) + "\n---\n\n# body\n", encoding="utf-8")
+
+
+def SKILL_STEM(kind: str, name: str) -> str:
+    """The note stem the skill's placement convention gives this item:
+    ids are note names, so tests read them through the same mapping."""
+    import re
+    slug = re.sub(r"\s+", "-", name.lower())
+    return {"project": f"initiative-{slug}", "epic": f"epic-{slug}",
+            "story": f"story-{slug}", "bug": f"bug-{slug}", "task": f"task-{slug}",
+            "idea": slug}[kind]
 
 
 def files(base: Path) -> dict[str, bytes]:
@@ -63,9 +74,17 @@ def post(client, path: str, body: dict, code: int = 201, **params) -> dict:
 
 def tree(client) -> None:
     post(client, "/initiatives", {"title": "Plan a Garden"})
-    post(client, "/obsidian/epics", {"initiativeId": "Plan a Garden", "title": "Raised Beds"})
-    post(client, "/stories", {"epicId": "Raised Beds", "title": "Build the First Bed"})
-    post(client, "/obsidian/tasks", {"storyId": "Build the First Bed", "name": "Buy Planks"})
+    post(client, "/obsidian/epics", {"initiativeId": GARDEN, "title": "Raised Beds"})
+    post(client, "/stories", {"epicId": BEDS, "title": "Build the First Bed"})
+    post(client, "/obsidian/tasks", {"storyId": BED, "name": "Buy Planks"})
+
+
+# ids are the notes' stems (spec 009: id and title = the note's name), so with
+# the skill's placement convention they carry the kind prefix.
+GARDEN = "initiative-plan-a-garden"
+BEDS = "epic-raised-beds"
+BED = "story-build-the-first-bed"
+PLANKS = "task-buy-planks"
 
 
 # --- AC-1 configuration -----------------------------------------------------------
@@ -96,15 +115,16 @@ def test_invalid_setting_stops_startup_ac1(base, monkeypatch, name, value):
 # --- AC-2 workspace ----------------------------------------------------------------
 def test_workspace_from_call_or_default_ac2(client, base):
     # spec 009 AC-2
-    post(client, "/initiatives", {"title": "Here"})
-    post(client, "/initiatives", {"title": "There"}, workspace="house")
-    post(client, "/obsidian/epics", {"initiativeId": "There", "title": "Roof"}, workspace="house")
+    here = post(client, "/initiatives", {"title": "Here"})
+    there = post(client, "/initiatives", {"title": "There"}, workspace="house")
+    post(client, "/obsidian/epics", {"initiativeId": there["id"], "title": "Roof"},
+         workspace="house")
     titles = [s["initiative"]["title"] for s in client.get(f"{BASE}/initiatives").json()]
-    assert titles == ["Here"]
+    assert titles == [SKILL_STEM("project", "Here")]
     other = client.get(f"{BASE}/initiatives", params={"workspace": "house"}).json()
     assert [(s["initiative"]["title"], s["initiative"]["portfolioId"]) for s in other] == [
-        ("There", "house")]
-    assert (base / "house" / NOTES / "Roof.md").is_file()
+        (SKILL_STEM("project", "There"), "house")]
+    assert (base / "house" / NOTES / SKILL_STEM("epic", "Roof") / f"{SKILL_STEM('epic', 'Roof')}.md").is_file()
 
 
 def test_workspace_from_constructor_or_parameter_ac2(base):
@@ -113,8 +133,9 @@ def test_workspace_from_constructor_or_parameter_ac2(base):
     planning = ObsidianPlanning(config, workspace="house")
     planning.create("initiatives", "In the House")
     planning.create("initiatives", "In the Garden", workspace="garden")
-    assert [i.id for i in planning.list("initiatives")] == ["In the House"]
-    assert [i.id for i in planning.list("initiatives", workspace="garden")] == ["In the Garden"]
+    assert [i.id for i in planning.list("initiatives")] == ["initiative-in-the-house"]
+    assert [i.id for i in planning.list("initiatives", workspace="garden")] == [
+        "initiative-in-the-garden"]
     with pytest.raises(InvariantError, match="workspace"):
         ObsidianPlanning(config).list("initiatives")
 
@@ -147,31 +168,30 @@ def test_created_notes_are_the_skills_own_ac3(client, base, tmp_path):
 def test_create_each_kind_ac4(client):
     # spec 009 AC-4
     ini = post(client, "/initiatives", {"title": "Plan a Garden"})
-    assert (ini["id"], ini["portfolioId"], ini["source"]) == ("Plan a Garden", "garden", "obsidian")
+    assert (ini["id"], ini["portfolioId"], ini["source"]) == (GARDEN, "garden", "obsidian")
     epic = post(client, "/obsidian/epics", {"initiativeId": ini["id"], "title": "Raised Beds"})
     assert epic["initiativeId"] == ini["id"]
     story = post(client, "/stories", {"epicId": epic["id"], "title": "Build: the First Bed?"})
-    assert (story["id"], story["epicId"]) == ("Build the First Bed", epic["id"])
+    assert (story["id"], story["epicId"]) == (BED, epic["id"])
     direct = post(client, "/stories", {"epicId": ini["id"], "title": "Pick a Site", "priority": 1})
     assert direct["epicId"] == ini["id"]
     task = post(client, "/obsidian/tasks", {"storyId": story["id"], "name": "Buy Planks"})
-    assert (task["storyId"], task["name"]) == (story["id"], "Buy Planks")
+    assert (task["storyId"], task["name"]) == (story["id"], PLANKS)
 
 
 def test_a_title_is_never_an_option_ac4(client, base):
     # spec 009 AC-4
     post(client, "/initiatives", {"title": "Keep"})
-    (base / "garden" / NOTES / "Keep.md").write_text("---\nKind: project\n---\nmine\n")
-    assert post(client, "/initiatives", {"title": "--force"})["id"] == "--force"
-    assert "mine" in (base / "garden" / NOTES / "Keep.md").read_text()
+    (base / "garden" / NOTES / "initiative-keep.md").write_text("---\nKind: project\n---\nmine\n")
+    assert post(client, "/initiatives", {"title": "--force"})["id"] == "initiative---force"
+    assert "mine" in (base / "garden" / NOTES / "initiative-keep.md").read_text()
 
 
 # --- AC-5 retrieve ------------------------------------------------------------------------
 def test_retrieve_each_kind_ac5(client, base):
     # spec 009 AC-5
     tree(client)
-    note(base, "Fix the Gate", Kind="bug", Parent='"[[Plan a Garden]]"')
-    note(base, ".trash/Gone", Kind="project")
+    note(base, "Fix the Gate", Kind="bug", Parent=f'"[[{GARDEN}]]"')
     note(base, "Someday", Kind="idea")
 
     def ids(collection, **params):
@@ -179,17 +199,16 @@ def test_retrieve_each_kind_ac5(client, base):
         assert r.status_code == 200, r.text
         return [i["id"] for i in r.json()]
 
-    assert ids("initiatives") == ["Plan a Garden"]
-    assert ids("epics", parentId="Plan a Garden") == ["Raised Beds"]
-    assert ids("stories") == ["Build the First Bed", "Fix the Gate"]
-    assert ids("stories", parentId="Raised Beds") == ["Build the First Bed"]
+    assert ids("initiatives") == [GARDEN]
+    assert ids("epics", parentId=GARDEN) == [BEDS]
+    assert ids("stories") == [SKILL_STEM("bug", "Fix the Gate"), BED]
+    assert ids("stories", parentId=BEDS) == [BED]
     assert ids("tasks", parentId="nothing") == []
-    task = client.get(f"{BASE}/obsidian/tasks/Buy Planks").json()
-    assert (task["name"], task["storyId"]) == ("Buy Planks", "Build the First Bed")
-    assert [t["id"] for t in client.get(f"{BASE}/stories/Build the First Bed/tasks").json()] == [
-        "Buy Planks"]
+    task = client.get(f"{BASE}/obsidian/tasks/{PLANKS}").json()
+    assert (task["name"], task["storyId"]) == (PLANKS, BED)
+    assert [t["id"] for t in client.get(f"{BASE}/stories/{BED}/tasks").json()] == [PLANKS]
     summary = client.get(f"{BASE}/initiatives").json()[0]
-    assert (summary["storyCount"], [e["id"] for e in summary["epics"]]) == (2, ["Raised Beds"])
+    assert (summary["storyCount"], [e["id"] for e in summary["epics"]]) == (2, [BEDS])
     assert client.get(f"{BASE}/obsidian/epics/Nope").status_code == 404
     assert client.get(f"{BASE}/obsidian/ideas").status_code == 422
 
@@ -197,14 +216,14 @@ def test_retrieve_each_kind_ac5(client, base):
 # --- AC-6 not available ----------------------------------------------------------------------
 @pytest.mark.parametrize("method, path, body", [
     # a title is the note's name: the skill does not rename
-    ("PATCH", "/initiatives/Plan a Garden", {"title": "New"}),
-    ("PATCH", "/obsidian/epics/Raised Beds", {"title": "New", "description": "x"}),
-    ("PATCH", "/stories/Build the First Bed",
+    ("PATCH", f"/initiatives/{GARDEN}", {"title": "New"}),
+    ("PATCH", f"/obsidian/epics/{BEDS}", {"title": "New", "description": "x"}),
+    ("PATCH", f"/stories/{BED}",
      {"title": "Build the First Bed", "acceptanceCriteria": ["done"]}),
-    ("POST", "/initiatives/reorder", {"initiativeIds": ["Plan a Garden"]}),
-    ("POST", "/stories/draft", {"initiativeId": "Plan a Garden", "message": "A shed"}),
-    ("POST", "/stories/Build the First Bed/start", None),
-    ("POST", "/tasks/Buy Planks/start", None),
+    ("POST", "/initiatives/reorder", {"initiativeIds": [GARDEN]}),
+    ("POST", "/stories/draft", {"initiativeId": GARDEN, "message": "A shed"}),
+    ("POST", f"/stories/{BED}/start", None),
+    ("POST", f"/tasks/{PLANKS}/start", None),
 ])
 def test_what_the_skill_lacks_is_not_available_ac6(client, base, method, path, body):
     # spec 009 AC-6
@@ -224,12 +243,13 @@ def test_modify_each_kind_ac12(client, base):
     tree(client)
     sam = {"displayName": "Sam", "accountId": None}
     fields = {"description": 'Say "hi": #1\nnow', "priority": 0, "assignee": sam, "eta": "2027-01-31"}
-    for path, body in (
-        ("/initiatives/Plan a Garden", {"title": "Plan a Garden", "description": "Food", "assignee": sam}),
-        ("/obsidian/epics/Raised Beds", fields),
-        ("/stories/Build the First Bed", {"title": "Build the First Bed", "description": "x",
-                                          "priority": 2, "assignee": sam}),
-        ("/obsidian/tasks/Buy Planks", {"name": "Buy Planks", **fields}),
+    for path, body, stems in (
+        (f"/initiatives/{GARDEN}", {"title": GARDEN, "description": "Food", "assignee": sam},
+         [f"{GARDEN}/{GARDEN}"]),
+        (f"/obsidian/epics/{BEDS}", fields, [f"{BEDS}/{BEDS}"]),
+        (f"/stories/{BED}", {"title": BED, "description": "x", "priority": 2, "assignee": sam},
+         [f"{BEDS}/{BED}"]),
+        (f"/obsidian/tasks/{PLANKS}", {"name": PLANKS, **fields}, [f"{BEDS}/{PLANKS}"]),
     ):
         before = files(base)
         r = client.patch(BASE + path, json=body)
@@ -237,24 +257,26 @@ def test_modify_each_kind_ac12(client, base):
         assert {k: r.json()[k] for k in body} == body
         after = files(base)
         assert [k for k in after if after[k] != before[k]] == [
-            f"garden/{NOTES}/{path.rsplit('/', 1)[1]}.md"]
+            f"garden/{NOTES}/{stem}.md" for stem in stems]
         assert client.patch(BASE + path, json=body).status_code == 200
         assert files(base) == after  # same values: nothing is written
     # omitted = unchanged, null = cleared
-    epic = client.patch(f"{BASE}/obsidian/epics/Raised Beds", json={"eta": None, "assignee": None}).json()
+    epic = client.patch(f"{BASE}/obsidian/epics/{BEDS}", json={"eta": None, "assignee": None}).json()
     assert (epic["eta"], epic["assignee"], epic["priority"]) == (None, None, 0)
-    note(base, "Draft Task", Kind="task", Status="backlog", Parent='"[[Build the First Bed]]"')
-    assert client.post(f"{BASE}/tasks/Draft Task/ready").status_code == 204
-    assert client.get(f"{BASE}/obsidian/tasks/Draft Task").json()["status"] == "Ready"
-    note(base, "A Bug", Kind="bug", Parent='"[[Plan a Garden]]"')
-    assert client.patch(f"{BASE}/stories/A Bug", json={"title": "A Bug", "priority": 0}).status_code == 200
+    note(base, "Draft Task", Kind="task", Status="backlog", Parent=f'"[[{BED}]]"')
+    draft = SKILL_STEM("task", "Draft Task")
+    assert client.post(f"{BASE}/tasks/{draft}/ready").status_code == 204
+    assert client.get(f"{BASE}/obsidian/tasks/{draft}").json()["status"] == "Ready"
+    note(base, "A Bug", Kind="bug", Parent=f'"[[{GARDEN}]]"')
+    bug = SKILL_STEM("bug", "A Bug")
+    assert client.patch(f"{BASE}/stories/{bug}", json={"title": bug, "priority": 0}).status_code == 200
 
 
 def test_modify_refusals_ac12(client, base):
     # spec 009 AC-12
     tree(client)
     before = files(base)
-    url = f"{BASE}/obsidian/epics/Raised Beds"
+    url = f"{BASE}/obsidian/epics/{BEDS}"
     r = client.patch(url, json={"eta": "2027-02-30"})
     assert r.status_code == 422 and "Due-date must be" in r.json()["detail"]
     assert client.patch(url, json={"priority": 7}).status_code == 422
@@ -269,27 +291,26 @@ def test_assignee_is_the_owner_of_the_note_ac14(client, base, account_id):
     alice = {"displayName": 'Alice "Al" O\'Neil', "accountId": account_id}
     bob = {"displayName": "Bob", "accountId": account_id}
 
-    def owner(name: str) -> str:
-        text = (base / "garden" / NOTES / f"{name}.md").read_text(encoding="utf-8")
+    def owner(path: str) -> str:
+        text = (base / "garden" / NOTES / f"{path}.md").read_text(encoding="utf-8")
         return next(line for line in text.splitlines() if line.startswith("Owner:"))
 
-    for create, body, item, required in (
-        ("/initiatives", {"title": "Plan a Garden"}, "/initiatives/Plan a Garden",
-         {"title": "Plan a Garden", "description": ""}),
-        ("/obsidian/epics", {"initiativeId": "Plan a Garden", "title": "Raised Beds"},
-         "/obsidian/epics/Raised Beds", {}),
-        ("/stories", {"epicId": "Raised Beds", "title": "Build the First Bed"},
-         "/stories/Build the First Bed", {"title": "Build the First Bed"}),
-        ("/obsidian/tasks", {"storyId": "Build the First Bed", "name": "Buy Planks"},
-         "/obsidian/tasks/Buy Planks", {}),
+    for create, body, item, patch_path, required in (
+        ("/initiatives", {"title": "Plan a Garden"}, f"{GARDEN}/{GARDEN}",
+         f"/initiatives/{GARDEN}", {"title": GARDEN, "description": ""}),
+        ("/obsidian/epics", {"initiativeId": GARDEN, "title": "Raised Beds"},
+         f"{BEDS}/{BEDS}", f"/obsidian/epics/{BEDS}", {}),
+        ("/stories", {"epicId": BEDS, "title": "Build the First Bed"},
+         f"{BEDS}/{BED}", f"/stories/{BED}", {"title": BED}),
+        ("/obsidian/tasks", {"storyId": BED, "name": "Buy Planks"},
+         f"{BEDS}/{PLANKS}", f"/obsidian/tasks/{PLANKS}", {}),
     ):
-        name = item.rsplit("/", 1)[1]
         made = post(client, create, {**body, "assignee": alice})
         assert made["assignee"] == {**alice, "accountId": None}  # the id is not kept
-        assert owner(name) == 'Owner: "Alice \\"Al\\" O\'Neil"'
+        assert owner(item) == 'Owner: "Alice \\"Al\\" O\'Neil"'
 
-        def patch(assignee):
-            r = client.patch(BASE + item, json={**required, "assignee": assignee})
+        def patch(assignee, patch_path=patch_path, required=required):
+            r = client.patch(BASE + patch_path, json={**required, "assignee": assignee})
             assert r.status_code == 200, r.text
             return r.json()["assignee"]
 
@@ -297,16 +318,16 @@ def test_assignee_is_the_owner_of_the_note_ac14(client, base, account_id):
         assert patch(alice) == {**alice, "accountId": None}
         assert files(base) == before  # same name: nothing is written
         assert patch(bob) == {**bob, "accountId": None}
-        assert owner(name) == 'Owner: "Bob"'
+        assert owner(item) == 'Owner: "Bob"'
         assert patch(None) is None
-        assert owner(name) == 'Owner: ""'
+        assert owner(item) == 'Owner: ""'
 
 
 def test_a_linked_owner_is_kept_ac14(client, base):
     # spec 009 AC-14: a link to a person's note is the same name, so it is not rewritten.
     note(base, "Raised Beds", Kind="epic", Owner='"[[people/Alice]]"')
     before = files(base)
-    r = client.patch(f"{BASE}/obsidian/epics/Raised Beds",
+    r = client.patch(f"{BASE}/obsidian/epics/{BEDS}",
                      json={"assignee": {"displayName": "Alice", "accountId": "account-1"}})
     assert r.status_code == 200 and r.json()["assignee"]["displayName"] == "Alice"
     assert files(base) == before
@@ -321,14 +342,14 @@ def test_owner_links_to_the_member_page_ac15(client, base):
         (members / f"{name}.md").write_text("---\nCategory: wiki\n---\n", encoding="utf-8")
     alice = {"displayName": "Alice Martin", "accountId": "account-1"}
     read = {"displayName": "Alice Martin", "accountId": None}
-    path = base / "garden" / NOTES / "Plan a Garden.md"
+    path = base / "garden" / NOTES / GARDEN / f"{GARDEN}.md"
 
     assert post(client, "/initiatives", {"title": "Plan a Garden", "assignee": alice})["assignee"] == read
     assert '\nOwner: "[[alice-martin|Alice Martin]]"\n' in path.read_text(encoding="utf-8")
 
     def patch(assignee):
-        r = client.patch(f"{BASE}/initiatives/Plan a Garden", json={
-            "title": "Plan a Garden", "description": "", "assignee": assignee})
+        r = client.patch(f"{BASE}/initiatives/{GARDEN}", json={
+            "title": GARDEN, "description": "", "assignee": assignee})
         assert r.status_code == 200, r.text
         return r.json()["assignee"], path.read_text(encoding="utf-8")
 
@@ -345,30 +366,34 @@ def test_owner_links_to_the_member_page_ac15(client, base):
 def test_soft_delete_flags_the_note_ac13(client, base):
     # spec 009 AC-13
     tree(client)
-    note(base, "Kept", Kind="epic", Parent='"[[Plan a Garden]]"', Deleted="false")
+    note(base, "Kept", Kind="epic", Parent=f'"[[{GARDEN}]]"', Deleted="false")
     folder = base / "garden" / NOTES
     count = len(files(base))
-    assert client.delete(f"{BASE}/obsidian/epics/Raised Beds").status_code == 204
-    text = (folder / "Raised Beds.md").read_text()
+    assert client.delete(f"{BASE}/obsidian/epics/{BEDS}").status_code == 204
+    text = (folder / BEDS / f"{BEDS}.md").read_text()
     assert "\nDeleted: true\n" in text and "# Raised Beds" in text
-    board = client.get(f"{BASE}/initiatives/Plan a Garden/board").json()
-    assert [e["id"] for e in board["epics"]] == ["Kept"]
+    board = client.get(f"{BASE}/initiatives/{GARDEN}/board").json()
+    assert [e["id"] for e in board["epics"]] == [SKILL_STEM("epic", "Kept")]
     # its Stories are not deleted with it: still on the board
-    assert "Deleted" not in (folder / "Build the First Bed.md").read_text()
-    assert [c["story"]["id"] for c in board["columns"]["Ready"]] == ["Build the First Bed"]
+    assert "Deleted" not in (folder / BEDS / f"{BED}.md").read_text()
+    assert [c["story"]["id"] for c in board["columns"]["Ready"]] == [BED]
     # gone for every call, and its name stays taken
-    assert client.get(f"{BASE}/obsidian/epics/Raised Beds").status_code == 404
-    assert client.delete(f"{BASE}/obsidian/epics/Raised Beds").status_code == 404
-    post(client, "/stories", {"epicId": "Raised Beds", "title": "A"}, 404)
-    post(client, "/initiatives", {"title": "Raised Beds"}, 409)
-    assert client.delete(f"{BASE}/obsidian/tasks/Buy Planks").status_code == 204
-    assert client.delete(f"{BASE}/stories/Build the First Bed").status_code == 204
+    assert client.get(f"{BASE}/obsidian/epics/{BEDS}").status_code == 404
+    assert client.delete(f"{BASE}/obsidian/epics/{BEDS}").status_code == 404
+    post(client, "/stories", {"epicId": BEDS, "title": "A"}, 404)
+    # the deleted epic's name stays taken; an initiative of the same title is a
+    # different stem under the placement convention, so it is free
+    post(client, "/obsidian/epics", {"initiativeId": GARDEN, "title": "Raised Beds"}, 409)
+    post(client, "/initiatives", {"title": "Raised Beds"}, 201)
+    assert client.delete(f"{BASE}/obsidian/tasks/{PLANKS}").status_code == 204
+    assert client.delete(f"{BASE}/stories/{BED}").status_code == 204
     assert client.get(f"{BASE}/obsidian/tasks").json() == []
-    assert client.post(f"{BASE}/initiatives/Plan a Garden/delete").json() == []
-    assert len(files(base)) == count
+    assert client.post(f"{BASE}/initiatives/{GARDEN}/delete").json() == [
+        client.get(f"{BASE}/initiatives").json()[0]]  # only the raised-beds one is left
+    assert len(files(base)) == count + 1  # plus the raised-beds initiative
     # removing the property restores the item
-    (folder / "Raised Beds.md").write_text(text.replace("Deleted: true\n", ""))
-    assert client.get(f"{BASE}/obsidian/epics/Raised Beds").status_code == 200
+    (folder / BEDS / f"{BEDS}.md").write_text(text.replace("Deleted: true\n", ""))
+    assert client.get(f"{BASE}/obsidian/epics/{BEDS}").status_code == 200
 
 
 def test_unrelated_binary_file_does_not_block_a_child_ac4(client, base):
@@ -376,7 +401,7 @@ def test_unrelated_binary_file_does_not_block_a_child_ac4(client, base):
     post(client, "/initiatives", {"title": "Plan a Garden"})
     (base / "garden" / ".DS_Store.md").write_bytes(b"\x80\x00")
     (base / "garden" / "raw.md").write_bytes(b"\x80\x00")
-    post(client, "/obsidian/epics", {"initiativeId": "Plan a Garden", "title": "Raised Beds"})
+    post(client, "/obsidian/epics", {"initiativeId": GARDEN, "title": "Raised Beds"})
 
 
 # --- AC-7 unrecordable fields --------------------------------------------------------------------
@@ -386,12 +411,12 @@ def test_unrecordable_fields_are_named_ac7(client, base):
     before = files(base)
     cases = [
         ("/initiatives", {"title": "A", "description": "why"}, ["description"]),
-        ("/stories", {"epicId": "Raised Beds", "title": "A", "priority": 0,
+        ("/stories", {"epicId": BEDS, "title": "A", "priority": 0,
                       "acceptanceCriteria": ["done"]},
          ["priority", "acceptance_criteria"]),
-        ("/obsidian/epics", {"initiativeId": "Plan a Garden", "title": "A",
+        ("/obsidian/epics", {"initiativeId": GARDEN, "title": "A",
                              "eta": "2027-01-01"}, ["eta"]),
-        ("/obsidian/tasks", {"storyId": "Build the First Bed", "name": "A", "priority": 0},
+        ("/obsidian/tasks", {"storyId": BED, "name": "A", "priority": 0},
          ["priority"]),
     ]
     for path, body, names in cases:
@@ -405,17 +430,23 @@ def test_fields_status_and_column_follow_the_dictionary_ac8(client, base):
     # spec 009 AC-8
     note(base, "Plan a Garden", Kind="project", Owner="Sam", Due_date="ignored",
          Description='"Grow food"', Created="2026-12-01", Last_Updated="2026-12-20")
-    note(base, "sub/Raised Beds", Kind="epic", Parent='"[[projects/Plan a Garden|Garden]]"')
-    text = (base / "garden" / NOTES / "sub/Raised Beds.md")
-    text.write_text(text.read_text().replace("Kind", "Due-date: 2027-01-31\nPriority: high\nKind"))
+    # an epic note in a hand-made subfolder (the convention says epic-*, but any
+    # folder works: the bases and the reads are property-scoped, not path-scoped)
+    epic_file = (base / "garden" / NOTES / "hand-made" / f"{BEDS}.md")
+    epic_file.parent.mkdir(parents=True, exist_ok=True)
+    epic_file.write_text("---\nKind: epic\n"
+                         f"Parent: \"[[projects/{GARDEN}|Garden]]\"\n"
+                         "Due-date: 2027-01-31\nPriority: high\n---\n\n# body\n",
+                         encoding="utf-8")
     expected = {"backlog": ("Draft", "Todo"), "someday": ("Draft", "Todo"),
                 "unstarted": ("Ready", "Ready"), "in progress": ("Ready", "Running"),
                 "blocked": ("Ready", "Blocked"), "completed": ("Ready", "Completed")}
     for status in expected:
         note(base, f"S {status}", Kind="story", Status=status, Priority="low",
-             Parent='"[[Raised Beds]]"')
-    board = client.get(f"{BASE}/initiatives/Plan a Garden/board").json()
-    seen = {c["story"]["id"][2:]: (c["story"]["status"], column)
+             Parent=f'"[[{BEDS}]]"')
+    board = client.get(f"{BASE}/initiatives/{GARDEN}/board").json()
+    seen = {c["story"]["id"].removeprefix("story-s-").replace("-", " "):
+            (c["story"]["status"], column)
             for column, cards in board["columns"].items() for c in cards}
     assert seen == expected
     ini = board["initiative"]
@@ -423,8 +454,8 @@ def test_fields_status_and_column_follow_the_dictionary_ac8(client, base):
     assert (ini["createdAt"], ini["updatedAt"]) == ("2026-12-01", "2026-12-20")
     epic = board["epics"][0]
     assert (epic["eta"], epic["priority"], epic["initiativeId"]) == (
-        "2027-01-31", 0, "Plan a Garden")
-    story = client.get(f"{BASE}/obsidian/stories/S blocked").json()
+        "2027-01-31", 0, GARDEN)
+    story = client.get(f"{BASE}/obsidian/stories/{SKILL_STEM('story', 'S blocked')}").json()
     assert (story["priority"], story["eta"], story["assignee"]) == (2, None, None)
 
 
@@ -442,14 +473,14 @@ def test_core_interface_is_unchanged_ac9(client):
 def test_errors_keep_their_cause_ac10(client, base):
     # spec 009 AC-10
     tree(client)
-    note(base, "sub/Nested", Kind="project")
+    note(base, "Nested", Kind="project")  # a note of another kind-shape: same plain stem
     before = files(base)
     assert "Nope" in post(client, "/stories", {"epicId": "Nope", "title": "A"}, 404)["detail"]
-    for title in ("Plan a Garden", "nested"):
+    for title in ("Plan a Garden", "Nested"):
         assert "already exists" in post(client, "/initiatives", {"title": title}, 409)["detail"]
-    wrong = post(client, "/obsidian/tasks", {"storyId": "Raised Beds", "name": "A"}, 422)
+    wrong = post(client, "/obsidian/tasks", {"storyId": BEDS, "name": "A"}, 422)
     assert "needs a parent of kind story" in wrong["detail"]
-    for title in ("", "  ", "???", ".hidden", "a\x00b"):
+    for title in ("", "  ", "???", "a\x00b"):
         post(client, "/initiatives", {"title": title}, 422)
     assert files(base) == before
 

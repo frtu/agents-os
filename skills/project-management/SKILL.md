@@ -13,7 +13,7 @@ description: >
   scaffolds a running PM system) and /bootstrap-python (creates a code
   project, not a PM system).
 allowed-tools: Bash Read Glob Grep Write Edit Skill
-version: 0.6.0
+version: 0.7.0
 ---
 
 # Project Management — Obsidian project pages + one-big-base dashboard
@@ -28,6 +28,23 @@ Good output: notes carry the full property schema so the base's filters,
 formulas and dropdowns work; the base file scopes the whole vault with
 `Kind` filtering (no folder scoping); every project note gets its own dynamic
 ecosystem via an embedded view.
+
+## Placement convention
+
+Notes land in `notes-dir/` following the wiki schema's `projects/` convention —
+the kind is the filename prefix, the parent decides the folder:
+
+| Kind | Placement | Example ("Raised Beds" in "Plan a Garden") |
+| --- | --- | --- |
+| project / initiative | `initiative-{slug}/initiative-{slug}.md` — or `product-{line}/` with `--product-line` | `initiative-plan-a-garden/initiative-plan-a-garden.md` |
+| epic | its own `epic-{slug}/` subfolder of the notes dir | `epic-raised-beds/epic-raised-beds.md` |
+| story / bug | next to its parent (epic folder, else the initiative's) | `epic-raised-beds/story-…` or `initiative-plan-a-garden/bug-…` |
+| task | next to its parent (the story's or bug's folder) | `epic-raised-beds/task-…` |
+
+Every note's stem (hence its id in tools that read the vault) is the prefixed
+one; `--set`/`--delete` accept both the plain name and the stem. A story or bug
+with no epic — the parent is the project itself — sits in the initiative's
+folder.
 
 ## Files
 
@@ -70,7 +87,8 @@ ecosystem via an embedded view.
 
    ```bash
    <skills-dir>/project-management/scripts/project-management.sh \
-       "<Name A>" ["<Name B>" ...] [--kind <kind>] [--parent "<Note>"] [--owner "<Name>"] [--vault <dir>] [--notes-dir <dir>] \
+       "<Name A>" ["<Name B>" ...] [--kind <kind>] [--parent "<Note>"] [--owner "<Name>"] \
+       [--product-line "<Line>"] [--vault <dir>] [--notes-dir <dir>] \
        [--portfolio <README>] [--product <page>] [--dry-run] [--json]
    ```
 
@@ -114,6 +132,9 @@ ecosystem via an embedded view.
 - **Two bases, many views.** One dashboard, one base for embeds. Aggregate by filtering on the `Kind` property
   across the whole vault; never scaffold per-folder bases. The portfolio views
   are the one exception to property filtering: a portfolio is a folder.
+- **Placement is the convention, not the filter.** Folders group by initiative
+  and product; the bases still filter by `Kind` across the whole vault. Never
+  filter or link by folder path.
 - **Schema is frontmatter-first.** Property types live in the project
   template's frontmatter; a property created from inside a base is a formula
   only.

@@ -28,7 +28,8 @@ scripts/project-management.sh "Plan a Garden" --vault my-vault
   - `project management.base` — the dashboard (one view per kind, Attention,
     Project Board cards, Archive)
   - `project management embed.base` — the views embedded in pages
-  - `Plan a Garden.md` — schema frontmatter + project body skeleton
+  - `initiative-plan-a-garden/initiative-plan-a-garden.md` — the project's
+    own subfolder, schema frontmatter + body skeleton (placement convention)
 - `vault-scan` reports `kind_notes: 1`.
 
 ## After scaffolding (agent judgement)

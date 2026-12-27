@@ -75,6 +75,24 @@ stories also carry `assignee` (`{displayName, accountId}`): filter on `jiraKey=P
 
 Board columns: `Todo`, `Ready`, `Running`, `Blocked`, `Completed`.
 
+## Ids and note names
+
+Ids are opaque: pass them as given, never parse them. On an Obsidian-backed
+portfolio (spec 009) an id is the planning note's name, and the
+`project-management` skill's placement convention names notes `{kind}-{slug}`:
+
+| Item | id shape | Parent fallback |
+| --- | --- | --- |
+| Initiative | `initiative-{slug}` | — (top level) |
+| Epic | `epic-{slug}` | its Initiative |
+| Story / Bug | `story-{slug}` / `bug-{slug}` | its Epic, else its Initiative |
+| Task | `task-{slug}` | its Story or Bug |
+
+The parent column mirrors the note properties (`Parent`, else `Project`) and
+the API's mapping: a Story's `epicId` is its Epic or, without one, its
+Initiative. A `{kind}-` prefixed id is already the id — `$Q epic epic-onboarding`
+works as is; only bare titles need resolving.
+
 ## Output and exit codes
 
 stdout is always JSON: `{"ok": true, "data": …, "count": N}` (`count` on lists only), or

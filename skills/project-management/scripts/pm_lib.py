@@ -78,6 +78,19 @@ ALLOWED_PARENTS = {
     "bug": ["epic", "project"],
     "task": ["story", "bug"],
 }
+# Kind -> file/folder prefix of the placement convention. A wiki `projects/`
+# folder holds `initiative-{name}/initiative-{name}.md`, an epic of it in its
+# own `epic-{name}/` subfolder, and leaves next to their parent. When the note
+# belongs to a Product line, a project goes to `product-{line}/` instead.
+KIND_PREFIXES = {
+    "project": "initiative",
+    "epic": "epic",
+    "story": "story",
+    "bug": "bug",
+    "task": "task",
+}
+# Kinds that get their own subfolder named after their prefixed stem.
+CONTAINER_KINDS = ["project", "epic"]
 # Tracker -> (section template, headings it goes before; empty: the first one)
 TRACKERS = {
     "portfolio": ("portfolio-page.md", ["Product area", "Projects", "Dependencies"]),
@@ -121,6 +134,37 @@ def _safe_name(name: str) -> str:
     return re.sub(r"\s+", " ", cleaned)
 
 
+def prefixed_stem(kind: str, name: str) -> str:
+    """Note stem of `name` per the placement convention: the kebab-case slug
+    with the kind's prefix (`Garden Bed` epic → `epic-garden-bed`)."""
+    return f"{KIND_PREFIXES[kind]}-{_safe_name(name).lower().replace(' ', '-')}"
+
+
+def stem_candidates(kind: str, name: str) -> list[str]:
+    """Stems that may denote `name` of `kind`: the prefixed form first, then the
+    plain one (pages written before the convention)."""
+    safe = _safe_name(name)
+    prefixed = prefixed_stem(kind, name)
+    return [prefixed] if prefixed == safe else [prefixed, safe]
+
+
+def placement(notes_dir: Path, kind: str, stem: str, parent_path: Path | None = None,
+              product: str = "") -> Path:
+    """Folder of one note per the placement convention.
+
+    A container (project, epic) gets its own subfolder named after its prefixed
+    stem. A leaf sits next to its parent note when there is one, else at the top
+    of notes_dir. A project with a Product line goes to `product-{line}/`.
+    """
+    if kind in CONTAINER_KINDS and not product:
+        return notes_dir / stem
+    if kind == "project" and product:
+        return notes_dir / f"product-{slug(product)}"
+    if parent_path is not None:
+        return parent_path.parent
+    return notes_dir
+
+
 def frontmatter_block(schema: dict[str, str] | None = None) -> str:
     """Render the YAML frontmatter block with every schema property present."""
     schema = schema or SCHEMA
@@ -137,11 +181,15 @@ def link(name: str) -> str:
 
 
 def page(name: str, kind: str = "project", parent: str = "", project: str = "",
-         base_name: str = "project management", owner: str = "") -> str:
+         base_name: str = "project management", owner: str = "", title: str = "") -> str:
     """Render one note: schema frontmatter + the body skeleton of its kind.
 
-    A project links to itself in Project. Created and Last Updated are set to
-    today. Owner stays empty when not given. The bug-only block of the story template is kept for a bug only.
+    `name` is the note stem (prefixed per the convention); `parent` and
+    `project` are the stems to link. The body title stays the human name
+    (`title`, default the stem): the prefix is for the file and the ids, not
+    the reader. A project links to itself in Project. Created and Last Updated
+    are set to today. Owner stays empty when not given. The bug-only block of
+    the story template is kept for a bug only.
     """
     section = _strip_template_prose(load_template(PAGE_TEMPLATES[kind]),
                                     "## Body skeleton (fenced)")
@@ -153,7 +201,7 @@ def page(name: str, kind: str = "project", parent: str = "", project: str = "",
         body = re.sub(r"<!-- bug-only:(?:start|end) -->\n", "", body)
     else:
         body = re.sub(r"<!-- bug-only:start -->.*?<!-- bug-only:end -->\n", "", body, flags=re.S)
-    body = body.replace("{Page Name}", name).replace("{base-name}", base_name)
+    body = body.replace("{Page Name}", title.strip() or name).replace("{base-name}", base_name)
     today = date.today().isoformat()
     schema = {**SCHEMA, "Kind": kind, "Parent": link(parent),
               "Project": link(name if kind == "project" else project),
@@ -280,13 +328,23 @@ def scan_vault(notes_dir: Path) -> list[Path]:
 def find_page(vault: Path, name: str, kind: str = "") -> tuple[Path | None, str]:
     """Return (path, problem) of the one work-item note with this name.
 
-    Looks in the whole vault, hidden folders (the trash) excepted. `kind`
-    narrows the search when given.
+    Looks in the whole vault, hidden folders (the trash) excepted. Both the
+    prefixed stem (`epic-raised-beds`) and the plain name (`Raised Beds`) denote
+    the page. `kind` narrows the search when given.
     """
     kinds = [kind] if kind else KIND_VALUES
-    found = [p for p in sorted(vault.rglob("*.md")) if p.stem == name
-             and not any(part.startswith(".") for part in p.relative_to(vault).parts[:-1])
-             and property_of(p.read_text(encoding="utf-8"), "Kind").lower() in kinds]
+    if kind:
+        stems = set(stem_candidates(kind, name))
+    else:  # any kind may denote it: every prefix plus the plain name
+        stems = parent_candidates(name)
+
+    def matches(path: Path) -> bool:
+        if path.stem not in stems or any(
+                part.startswith(".") for part in path.relative_to(vault).parts[:-1]):
+            return False
+        return property_of(path.read_text(encoding="utf-8"), "Kind").lower() in kinds
+
+    found = [p for p in sorted(vault.rglob("*.md")) if matches(p)]
     if len(found) == 1:
         return found[0], ""
     if not found:
@@ -382,32 +440,47 @@ def owner_value(name: str, folder: Path) -> str:
     return name
 
 
-def resolve_parent(vault: Path, kind: str, parent: str) -> tuple[str, str]:
-    """Check a parent note and return (project name, problem); problem '' = valid.
+def parent_candidates(name: str) -> set[str]:
+    """Stems that may denote a parent note: the plain name and every kind's
+    prefixed form of it (`Plan a Garden` → also `initiative-plan-a-garden`),
+    since the caller need not know the parent's kind."""
+    safe = _safe_name(name)
+    key = safe.lower().replace(" ", "-")
+    return {safe, *(f"{prefix}-{key}" for prefix in set(KIND_PREFIXES.values()))}
+
+
+def resolve_parent(vault: Path, kind: str, parent: str,
+                   ) -> tuple[str, str, Path | None, str]:
+    """Check a parent note and return (project, parent stem, parent path, problem);
+    problem '' = valid.
 
     The parent must exist in the vault with a kind allowed for the child. The
-    project is the parent itself, or the one the parent belongs to.
+    project is the parent itself, or the one the parent belongs to. The parent's
+    stem and path place the child next to it (placement()).
     """
-    found, deleted = {}, False
+    stems = parent_candidates(parent)
+    found: dict[str, tuple[str, Path]] = {}
+    deleted = False
     for path in sorted(vault.rglob("*.md")):
-        if path.stem == parent:
+        if path.stem in stems:
             text = path.read_text(encoding="utf-8")
             parent_kind = property_of(text, "Kind").lower()
             if parent_kind and is_deleted(text):
                 deleted = True
             elif parent_kind:
-                found[parent_kind] = text
+                found[parent_kind] = (text, path)
     if not found and deleted:
-        return "", f"parent {parent!r} is deleted: remove its Deleted property first"
+        return "", "", None, f"parent {parent!r} is deleted: remove its Deleted property first"
     if not found:
-        return "", f"parent {parent!r} not found in the vault: create it first"
+        return "", "", None, f"parent {parent!r} not found in the vault: create it first"
     allowed = ALLOWED_PARENTS[kind]
     for parent_kind in allowed:
         if parent_kind in found:
+            text, path = found[parent_kind]
             if parent_kind == "project":
-                return parent, ""
-            return property_of(found[parent_kind], "Project"), ""
-    return "", f"a {kind} needs a parent of kind {' or '.join(allowed)}, not {', '.join(found)}"
+                return path.stem, path.stem, path, ""
+            return property_of(text, "Project"), path.stem, path, ""
+    return "", "", None, f"a {kind} needs a parent of kind {' or '.join(allowed)}, not {', '.join(found)}"
 
 
 def validate_base(yaml_text: str) -> list[str]:
