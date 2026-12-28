@@ -92,7 +92,8 @@ class NoteStore:
         except (ConflictError, InvariantError):  # name taken, or no usable name in the title
             if not id:
                 raise
-            item = create(f"{title} {id}")
+            # A long title plus the key can exceed the slug limit: the key must survive.
+            item = create(f"{title[:70].rstrip()} {id}")
         self.changed()
         return self._collection(collection)[item.id]
 
