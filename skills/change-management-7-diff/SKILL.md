@@ -42,12 +42,15 @@ staged vs unstaged mode, writes `{timestamp}.patch`, validates it is
 non-empty, and prints the resolved path on its last line:
 
 ```bash
-<skills-dir>/change-management-7-diff/scripts/export_patch.sh [OUTPUT_DIR] [--repo DIR] [--ext EXT] [--dry-run]
+<skills-dir>/change-management-7-diff/scripts/export_patch.sh [--repo DIR] [--ext EXT] [--dry-run]
 ```
+
+Only add a positional `OUTPUT_DIR` when the user explicitly names a folder;
+omitting it lets `$CHANGE_MANAGEMENT_REPO_PATH` apply.
 
 | Argument | Meaning |
 | --- | --- |
-| `OUTPUT_DIR` | Overrides the output directory for this run (default: `$CHANGE_MANAGEMENT_REPO_PATH`, else `.`) |
+| `OUTPUT_DIR` | Overrides the output directory for this run. **Omit unless the user explicitly asks for a folder** — an explicit argument always overrides `$CHANGE_MANAGEMENT_REPO_PATH` |
 | `--repo DIR` | Repository the diff is taken from (default: current directory) |
 | `--ext EXT` | Adds an extension after `.patch`, with or without its dot. Default: none |
 | `--dry-run` | Prints the mode and path, writes nothing |
@@ -77,6 +80,10 @@ To apply manually:
   repo folder and the patch lands in the wrong place. The script is the only
   writer; run it again with an explicit `OUTPUT_DIR` argument if the user asks
   for a different location.
+- **Never pass a positional `OUTPUT_DIR` when the target is `$CHANGE_MANAGEMENT_REPO_PATH`.**
+  An explicit argument always overrides the env var
+  (`OUTPUT_DIR="${OUTPUT_DIR:-${CHANGE_MANAGEMENT_REPO_PATH:-.}}"`). To target
+  the configured folder, omit the argument entirely.
 - **No extra extension by default.** Pass `--ext` only when the user names an
   extension in the request; never infer one from the output folder or its files.
 - **Quote the path back from the script output**, not from what you expected

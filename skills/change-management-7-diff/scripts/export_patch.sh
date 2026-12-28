@@ -40,6 +40,12 @@ while [ $# -gt 0 ]; do
 done
 OUTPUT_DIR="${OUTPUT_DIR:-${CHANGE_MANAGEMENT_REPO_PATH:-.}}"
 
+# Warn when an explicit OUTPUT_DIR overrides the configured env var.
+if [ -n "${OUTPUT_DIR}" ] && [ -n "${CHANGE_MANAGEMENT_REPO_PATH:-}" ] \
+   && [ "$OUTPUT_DIR" != "$CHANGE_MANAGEMENT_REPO_PATH" ]; then
+    echo "Warning: OUTPUT_DIR=$OUTPUT_DIR overrides CHANGE_MANAGEMENT_REPO_PATH=$CHANGE_MANAGEMENT_REPO_PATH" >&2
+fi
+
 git -C "$REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "not a git repository: $REPO"
 
 # True when `git diff` with these options finds changes; stops on a git error.
