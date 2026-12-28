@@ -16,12 +16,14 @@ absent), and reports the vault state. Statuses per item:
     tracker-updated — tracker section refreshed
     tracker-ok      — tracker section already up to date
     tracker-skipped — hand-written section with the same heading, left alone
+    converted       — labels updated and page moved to its folder (--convert)
     error           — invalid input or unwritable path (detail explains)
 
 Usage:
     python3 scaffold_pm.py "Project A" ["Project B" ...] [options]
     python3 scaffold_pm.py "Project A" --set "Status=in progress" [--set Owner=Sam]
     python3 scaffold_pm.py "Project A" --delete
+    python3 scaffold_pm.py --convert --dry-run
 
 Exit codes: 0 all fine, 1 some item failed, 2 bad arguments.
 """
@@ -53,8 +55,10 @@ def write_atomic(path: Path, text: str) -> None:
 
 
 def place(notes_dir: Path, kind: str, stem: str, parent_path: Path | None,
-          products: list[str] | None) -> Path:
+          products: list[str] | None, vault: Path | None = None) -> Path:
     """Folder of a new page: only a project is placed by its (first) product line."""
+    if parent_path is not None and kind not in lib.CONTAINER_KINDS:
+        return lib.leaf_folder(notes_dir, vault or notes_dir, parent_path)
     line = products[0] if products and kind == "project" else ""
     return lib.placement(notes_dir, kind, stem, parent_path, line)
 
@@ -62,19 +66,22 @@ def place(notes_dir: Path, kind: str, stem: str, parent_path: Path | None,
 def scaffold_page(notes_dir: Path, name: str, force: bool, kind: str = "project",
                   parent: str = "", project: str = "", parent_path: Path | None = None,
                   base_name: str = DEFAULT_BASE_NAME, owner: str = "",
-                  products: list[str] | None = None) -> dict:
+                  products: list[str] | None = None, title: str = "",
+                  values: dict[str, str] | None = None, vault: Path | None = None) -> dict:
     """Create one page of the given kind, placed per the placement convention;
     return a status dict."""
     stem = lib.prefixed_stem(kind, name)
     if not stem.removeprefix(f"{lib.KIND_PREFIXES[kind]}-").strip("- "):
         return {"name": name, "status": "error", "detail": "empty name after sanitising"}
-    folder = place(notes_dir, kind, stem, parent_path, products)
+    folder = place(notes_dir, kind, stem, parent_path, products, vault)
     path = folder / f"{stem}.md"
     if path.exists() and not force:
         return {"name": stem, "status": "skipped-exists", "path": str(path)}
     text = lib.page(stem, kind, parent, project, base_name,
-                    lib.owner_value(owner, notes_dir), title=name, products=products,
+                    lib.owner_value(owner, notes_dir), title=title or name, products=products,
                     product=lib.product_value(products or [], notes_dir))
+    if values:
+        text = lib.set_properties(text, values)
     problems = lib.validate_page(text)
     if problems and not force:
         return {"name": stem, "status": "error", "detail": "; ".join(problems)}
@@ -96,7 +103,11 @@ def change_page(vault: Path, name: str, values: dict[str, str], kind: str = "",
     if "Product" in values:
         values = {**values, "Product": lib.product_value(json.loads(values["Product"]), path.parent)}
     text = path.read_bytes().decode("utf-8")
+    title = values.get(lib.TITLE)
+    values = {k: v for k, v in values.items() if k != lib.TITLE}
     new = lib.set_properties(text, values)
+    if title:
+        new = lib.set_title(new, title)
     if new == text:
         return {**result, "status": "unchanged"}
     if dry_run:
@@ -106,6 +117,54 @@ def change_page(vault: Path, name: str, values: dict[str, str], kind: str = "",
             "properties": sorted(values)}
 
 
+def convert(vault: Path, notes_dir: Path, dry_run: bool = False) -> list[dict]:
+    """Bring the pages of notes_dir to the current labels and folders. Only pages
+    lying directly in notes_dir move; names do not change, so links by name hold.
+    Bases get the current labels in their filters."""
+    pages = lib.scan_vault(notes_dir)
+    moves = {}
+    for path in pages:
+        if path.parent != notes_dir:
+            continue
+        text = path.read_text(encoding="utf-8")
+        kind = lib.kind_of(text)
+        if kind in lib.CONTAINER_KINDS:
+            moves[path] = notes_dir / lib.own_stem(kind, path.stem)
+        elif kind in lib.KIND_PREFIXES:
+            moves[path] = lib.leaf_folder(notes_dir, vault, path)
+    results = []
+    for path in pages:
+        text = path.read_bytes().decode("utf-8")
+        new, unknown = lib.convert_labels(text)
+        target = moves.get(path, path.parent) / path.name
+        result = {"name": path.stem, "path": str(target)}
+        if unknown:
+            result["detail"] = "not a known label: " + ", ".join(unknown)
+        if new == text and target == path:
+            results.append({**result, "status": "unchanged"})
+            continue
+        if target != path and target.exists():
+            results.append({**result, "status": "error", "detail": f"{target} already exists"})
+            continue
+        if not dry_run:
+            if new != text:
+                write_atomic(path, lib.set_properties(
+                    new, {"Last Updated": date.today().isoformat()}))
+            if target != path:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.rename(path, target)
+        results.append({**result, "status": "dry-run" if dry_run else "converted",
+                        **({"from": str(path)} if target != path else {})})
+    for path in sorted(notes_dir.glob("*.base")):
+        text = path.read_text(encoding="utf-8")
+        new = lib.label_filters(text)
+        if new != text and not dry_run:
+            write_atomic(path, new)
+        results.append({"name": path.name, "path": str(path), "status":
+                        "unchanged" if new == text else "dry-run" if dry_run else "converted"})
+    return results
+
+
 def scaffold_base(notes_dir: Path, base_name: str, force: bool, dry_run: bool = False,
                   embed: bool = False) -> dict:
     """Create the dashboard (or embed) .base file; return a status dict (nothing written when dry_run)."""
@@ -113,7 +172,11 @@ def scaffold_base(notes_dir: Path, base_name: str, force: bool, dry_run: bool = 
         base_name = f"{base_name} embed"
     path = notes_dir / f"{base_name}.base"
     if path.exists() and not force:
-        return {"name": base_name, "status": "base-exists", "path": str(path)}
+        result = {"name": base_name, "status": "base-exists", "path": str(path)}
+        text = path.read_text(encoding="utf-8")
+        if lib.label_filters(text) != text:
+            result["detail"] = "filters on older labels, so new pages do not show: run --convert"
+        return result
     if embed:
         yaml_text = lib.base_yaml("embed-base.md")
         problems = lib.validate_embed_base(yaml_text)
@@ -157,8 +220,8 @@ def print_report(results: list[dict], as_json: bool, quiet: bool) -> None:
         return
     for item in results:
         line = f"{item['status']:<15} {item.get('path', item['name'])}"
-        if item["status"] == "error":
-            line += f" — {item.get('detail', '')}"
+        if item.get("detail") and item["name"] != "vault-scan":
+            line += f" — {item['detail']}"
         print(line)
 
 
@@ -181,6 +244,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          "value clears it): "
                          + ", ".join(lib.PLAIN_PROPERTIES + lib.TEXT_PROPERTIES + lib.LIST_PROPERTIES)
                          + ". Several products: repeat Product=")
+    ap.add_argument("--with", action="append", default=[], metavar="KEY=VALUE", dest="given",
+                    help="property of the new page (repeatable): the keys of --set, except "
+                         "Owner (--owner), Product (--product-line) and Title (--title)")
+    ap.add_argument("--title", default="",
+                    help="heading of the new page when it differs from its name (one page)")
+    ap.add_argument("--convert", action="store_true",
+                    help="bring existing pages to the current labels (config/labels.json) and "
+                         "folders, and the bases' filters to these labels. Names do not change")
     ap.add_argument("--delete", action="store_true",
                     help="soft-delete the named existing pages: set `Deleted: true`, keep the "
                          "file. The bases hide them. Undo: remove the property")
@@ -214,29 +285,40 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="print the report as JSON (for agents)")
     ap.add_argument("-q", "--quiet", action="store_true", help="print only statuses")
     args = ap.parse_args(argv)
+    if args.convert:
+        if (args.names or args.portfolio or args.product or args.changes or args.delete
+                or args.given or args.title or args.force):
+            ap.error("--convert takes only --vault, --notes-dir, --dry-run and --json")
+        return args
     if not (args.names or args.portfolio or args.product):
-        ap.error("give at least one page name, --portfolio or --product")
+        ap.error("give at least one page name, --portfolio, --product or --convert")
     args.kind = lib.KIND_ALIASES.get(args.kind, args.kind)
     if args.changes or args.delete:
         if args.changes and args.delete:
             ap.error("--set and --delete are exclusive")
         if not args.names:
             ap.error("--set and --delete need at least one page name")
-        if args.parent or args.owner or args.portfolio or args.product or args.force:
-            ap.error("--set and --delete take no --parent, --owner, --portfolio, --product "
+        if (args.parent or args.owner or args.portfolio or args.product or args.force
+                or args.given or args.title):
+            ap.error("--set and --delete take no --parent, --owner, --with, --title, --portfolio, --product "
                      "or --force (to change the owner: --set Owner=NAME)")
         args.values = {lib.DELETED: "true"} if args.delete else {}
         for change in args.changes:
-            key, equals, value = change.partition("=")
-            rendered, problem = lib.property_line(key.strip(), value)
-            if not equals or problem:
-                ap.error(problem or f"--set takes KEY=VALUE, not {change!r}")
-            key = key.strip()
+            key, rendered = rendered_property(ap, "--set", change)
             if key in lib.LIST_PROPERTIES and key in args.values:  # repeated: one more value
                 rendered = json.dumps(json.loads(args.values[key]) + json.loads(rendered),
                                       ensure_ascii=False)
             args.values[key] = rendered
         return args
+    args.values = {}
+    for change in args.given:
+        key, rendered = rendered_property(ap, "--with", change)
+        if key in ("Owner", lib.TITLE, *lib.LIST_PROPERTIES):
+            ap.error(f"--with does not take {key}: use --owner, --product-line or --title")
+        args.values[key] = rendered
+    if args.title and len(args.names) != 1:
+        ap.error("--title takes exactly one page name")
+    args.title = " ".join(args.title.split())
     args.kind = args.kind or "project"
     allowed = lib.ALLOWED_PARENTS[args.kind]
     if allowed and not args.parent:
@@ -247,10 +329,24 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
+def rendered_property(ap: argparse.ArgumentParser, option: str, change: str) -> tuple[str, str]:
+    """(property, rendered value) of one KEY=VALUE; a wrong one ends the run."""
+    key, equals, value = change.partition("=")
+    rendered, problem = lib.property_line(key.strip(), value)
+    if not equals or problem:
+        ap.error(problem or f"{option} takes KEY=VALUE, not {change!r}")
+    return key.strip(), rendered
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     notes_dir = Path(args.vault) / args.notes_dir
     results: list[dict] = []
+
+    if args.convert:
+        results = convert(Path(args.vault), notes_dir, args.dry_run)
+        print_report(results, args.json, args.quiet)
+        return 1 if any(r["status"] == "error" for r in results) else 0
 
     if args.changes or args.delete:
         results = [change_page(Path(args.vault), name, args.values, args.kind, args.dry_run)
@@ -277,14 +373,16 @@ def main(argv: list[str] | None = None) -> int:
     for name in args.names:
         if args.dry_run:
             stem = lib.prefixed_stem(args.kind, name)
-            folder = place(notes_dir, args.kind, stem, parent_path, args.product_line)
+            folder = place(notes_dir, args.kind, stem, parent_path, args.product_line,
+                           Path(args.vault))
             path = folder / f"{stem}.md"
             status = "skipped-exists" if path.exists() else "dry-run"
             results.append({"name": stem, "status": status, "path": str(path)})
             continue
         results.append(scaffold_page(notes_dir, name, args.force, args.kind,
                                      parent_stem or args.parent, project, parent_path,
-                                     args.base_name, args.owner, args.product_line))
+                                     args.base_name, args.owner, args.product_line,
+                                     args.title, args.values, Path(args.vault)))
 
     for tracker, pages in (("portfolio", args.portfolio), ("product", args.product)):
         for page in pages:

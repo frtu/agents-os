@@ -16,9 +16,10 @@ router = APIRouter(tags=["stories"])
 async def list_stories(
     initiative_id: Annotated[str | None, Query(alias="initiativeId")] = None,
     initiative: Annotated[str | None, Query(description="Synonym of initiativeId")] = None,
+    epic_id: Annotated[str | None, Query(alias="epicId")] = None,  # spec 012 FR-10
     cc: ControlCenter = Depends(get_control_center),
 ):
-    return cc.get_stories(initiative_id or initiative)  # spec 010 FR-1
+    return cc.get_stories(initiative_id or initiative, epic_id)  # spec 010 FR-1
 
 
 @router.post("/stories", response_model=Story, status_code=201)

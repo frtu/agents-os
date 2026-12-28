@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from app.application.errors import InvariantError
 from app.application.service import ControlCenter
-from app.domain.models import InitiativeBoardView, InitiativeSummary
+from app.domain.enums import PlanningPriority
+from app.domain.models import DEFAULT_PRIORITY, InitiativeBoardView, InitiativeSummary
 from app.extensions.jira.config import JiraConfig
 from app.extensions.jira.links import JiraLinks
 from app.extensions.jira.models import (
@@ -41,6 +42,19 @@ class JiraControlCenter(ControlCenter):
         ext.activities = core.activities
         return ext
 
+    def sync_for(self, item_id: str | None = None, *collections: str) -> JiraSyncService:
+        """The sync over the side that holds an item, or receives the new ones."""
+        return self.jira_sync
+
+    def push_to_jira(self, collection: str, item_id: str, dry_run: bool = False, prefer=None,
+                     children: bool = False) -> SyncReport:
+        sync = self.sync_for(item_id, collection)
+        if not children:
+            return sync.push(collection, item_id, dry_run, prefer)
+        if collection != "epics":
+            raise InvariantError("children applies to an epic: /jira/push/epics/{id}")
+        return sync.push_children(item_id, dry_run)
+
     def configure_jira(self, config: JiraConfig, port: JiraPort | None = None) -> None:
         """Swap settings / adapter at runtime (tests inject a fake port)."""
         self.jira_links.config = config
@@ -58,7 +72,7 @@ class JiraControlCenter(ControlCenter):
             except (KeyError, AttributeError, TypeError) as exc:
                 raise InvariantError(f"issues[{index}] is not a Jira issue "
                                      f"({type(exc).__name__}: {exc})") from exc
-        return self.jira_sync.import_issues(issues, dry_run, prefer, product)
+        return self.sync_for().import_issues(issues, dry_run, prefer, product)
 
     # -- reads (FR-8) ------------------------------------------------------------------
     def get_initiatives(self) -> list[JiraInitiativeSummary]:
@@ -110,7 +124,7 @@ class JiraControlCenter(ControlCenter):
             initiative_id, title, description, workflow_definition_id, assignee, products))
 
     def create_story(self, epic_id: str, title: str, description: str = "",
-                     priority: int = 1, acceptance_criteria: list[str] | None = None,
+                     priority: PlanningPriority = DEFAULT_PRIORITY, acceptance_criteria: list[str] | None = None,
                      workflow_definition_id: str | None = None,
                      template_input: dict | None = None,
                      assignee: Assignee | None = None,
@@ -120,7 +134,7 @@ class JiraControlCenter(ControlCenter):
             workflow_definition_id, template_input, assignee, products))
 
     def update_story(self, story_id: str, title: str, description: str = "",
-                     priority: int = 1, acceptance_criteria: list[str] | None = None,
+                     priority: PlanningPriority = DEFAULT_PRIORITY, acceptance_criteria: list[str] | None = None,
                      assignee=KEEP, products=KEEP) -> JiraStory:
         return self.jira_links.story(super().update_story(
             story_id, title, description, priority, acceptance_criteria, assignee, products))

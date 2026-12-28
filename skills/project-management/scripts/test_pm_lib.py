@@ -69,7 +69,8 @@ class TestKinds(TempVaultTestCase):
             text = lib.page(lib.prefixed_stem(kind, "Item"), kind,
                             lib.prefixed_stem("project", "Up"), lib.prefixed_stem("project", "Top"))
             self.assertEqual(lib.validate_page(text), [], kind)
-            self.assertEqual(lib.property_of(text, "Kind"), kind)
+            self.assertEqual(lib.property_of(text, "Kind"), lib.LABELS["Kind"][kind])
+            self.assertEqual(lib.kind_of(text), kind)
             for leftover in ("{Page Name}", "{base-name}", "bug-only", "```"):
                 self.assertNotIn(leftover, text, kind)
 
@@ -205,7 +206,7 @@ class TestSetProperties(TempVaultTestCase):
     def test_only_the_named_lines_change(self):
         text = lib.page("Plan a Garden")
         new = lib.set_properties(text, {"Status": "blocked"})
-        self.assertEqual(new.replace("Status: blocked", "Status: unstarted"), text)
+        self.assertEqual(new.replace("Status: blocked", "Status: 1-Not Started"), text)
 
     def test_multi_line_value_is_replaced_whole_and_absent_added(self):
         text = "---\nKind: epic\ndescription: >\n  one\n\n  two\nTags:\n- a\n- b\nOwner:\n---\nDescription: body\n"
@@ -461,7 +462,7 @@ class TestOrchestrator(TempVaultTestCase):
         self.assertEqual(status("--delete"), (0, "deleted"))
         self.assertEqual(status("--delete"), (0, "unchanged"))
         self.assertRegex(path.read_text(encoding="utf-8"),
-                         r"^---\nKind: epic\nStatus: blocked\nLast Updated: [\d-]+\nDeleted: true\n---\nbody\n$")
+                         r"^---\nKind: epic\nStatus: 2-Blocked\nLast Updated: [\d-]+\nDeleted: true\n---\nbody\n$")
         self.assertEqual(list(self.vault.rglob("*.base")), [])
 
     def test_missing_or_ambiguous_page_is_an_error(self):
@@ -493,6 +494,133 @@ class TestOrchestrator(TempVaultTestCase):
         code, out = self.run_main("Plan a Garden", "--vault", str(self.vault), "--notes-dir", "projects", "--json")
         scan = next(r for r in json.loads(out)["results"] if r["name"] == "vault-scan")
         self.assertEqual(scan["kind_notes"], 1)
+
+
+class TestLabels(TempVaultTestCase):
+    def run_json(self, *argv):
+        with redirect_stdout(StringIO()) as out:
+            code = orch.main([*argv, "--vault", str(self.vault), "--notes-dir", "projects", "--json"])
+        return code, json.loads(out.getvalue())["results"]
+
+    def old(self, name, kind, parent="", **props):
+        lines = [f"Kind: {kind}", *([f'Parent: "[[{parent}]]"'] if parent else []),
+                 *(f"{k}: {v}" for k, v in props.items())]
+        path = self.notes / f"{name}.md"
+        path.write_text("---\n" + "\n".join(lines) + f"\n---\n\n# {name}\n", encoding="utf-8")
+        return path
+
+    def test_values_are_read_as_label_code_or_alias(self):
+        for value in ("9-Approved", "approved", "Completed", " COMPLETED "):
+            self.assertEqual(lib.code_of("Status", value), "approved")
+        for value in ("5-Done", "done"):
+            self.assertEqual(lib.code_of("Status", value), "dev-done")
+        self.assertEqual(lib.code_of("Priority", "P0"), "p0")
+        self.assertEqual(lib.code_of("Kind", "11-Story"), "story")
+        self.assertEqual(lib.code_of("Status", "someday"), "")
+
+    def test_a_value_with_two_meanings_is_named(self):
+        path = self.vault / "labels.json"
+        path.write_text(json.dumps({"Status": {
+            "a": {"label": "1-A", "aliases": ["same"]}, "b": {"label": "Same"}}}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Status 'Same' stands for both 'a' and 'b'"):
+            lib.read_labels(path)
+
+    def test_set_writes_the_label_and_refuses_the_unknown(self):
+        self.assertEqual(lib.property_line("Status", "in progress"), ("3-In progress", ""))
+        self.assertEqual(lib.property_line("Priority", "p4"), ("P4-Lowest", ""))
+        self.assertIn("0-Idea", lib.property_line("Status", "someday")[1])
+
+    def test_base_filters_hold_the_labels(self):
+        for template in ("project-base.md", "embed-base.md"):
+            text = lib.base_yaml(template)
+            used = {(k, v) for k, v in re.findall(r'(Kind|Status)\.contains\("([^"]*)"\)', text)}
+            self.assertTrue(used)
+            for key, value in used:
+                self.assertIn(value, lib.LABELS[key].values())
+
+    def test_complete_page_in_one_run(self):
+        self.run_json("Plan a Garden")
+        code, results = self.run_json(
+            "Dig ref 7", "--title", "Dig", "--kind", "story", "--parent", "Plan a Garden",
+            "--with", "Status=approved", "--with", "Priority=P0", "--with", "Due-date=2027-01-31",
+            "--with", 'Description=Say "hi": #1', "--with", "Ref link=https://t.example.com/7")
+        self.assertEqual(code, 0)
+        page = next(r for r in results if r["status"] == "written")
+        self.assertEqual(page["name"], "story-dig-ref-7")
+        text = Path(page["path"]).read_text(encoding="utf-8")
+        self.assertEqual(lib.title_of(text), "Dig")
+        self.assertEqual([lib.property_of(text, k) for k in
+                          ("Status", "Priority", "Due-date", "Description", "Ref link")],
+                         ["9-Approved", "P0-Critical", "2027-01-31", 'Say "hi": #1',
+                          "https://t.example.com/7"])
+        for bad in (["--with", "Owner=Alice"], ["--with", "Kind=epic"], ["--with", "Status=x"]):
+            with self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+                self.run_json("X", *bad)
+
+    def test_title_changes_the_heading_only(self):
+        self.run_json("Plan a Garden")
+        path = self.notes / "initiative-plan-a-garden" / "initiative-plan-a-garden.md"
+        with redirect_stdout(StringIO()):
+            orch.main(["Plan a Garden", "--set", "Title=A Garden", "--vault", str(self.vault)])
+        self.assertEqual(lib.title_of(path.read_text(encoding="utf-8")), "A Garden")
+        self.assertEqual(lib.set_title("---\nA: 1\n---\ntext\n", "T"), "---\nA: 1\n---\n\n# T\ntext\n")
+
+    def test_children_go_to_the_folder_of_their_epic(self):
+        self.old("Garden", "project")
+        self.old("Raised Beds", "epic", "Garden")  # lies in the notes folder itself
+        for argv in (("Dig", "--kind", "story", "--parent", "Raised Beds"),
+                     ("Buy Spade", "--kind", "task", "--parent", "Dig"),
+                     ("Fence", "--kind", "story", "--parent", "Garden")):
+            self.assertEqual(self.run_json(*argv)[0], 0)
+        found = {str(p.relative_to(self.notes)) for p in self.notes.rglob("*-*.md")}
+        self.assertEqual(found, {"epic-raised-beds/story-dig.md", "epic-raised-beds/task-buy-spade.md",
+                                 "initiative-garden/story-fence.md"})
+        # an epic note kept in its initiative's folder
+        epic = self.notes / "initiative-garden" / "Paths.md"
+        epic.write_text('---\nKind: epic\nParent: "[[Garden]]"\n---\n', encoding="utf-8")
+        self.run_json("Pave", "--kind", "bug", "--parent", "Paths")
+        self.assertTrue((self.notes / "epic-paths" / "bug-pave.md").is_file())
+
+    def test_convert_updates_labels_folders_and_bases_once(self):
+        self.old("Garden", "project", Status="in progress", Priority="high")
+        self.old("Beds", "epic", "Garden", Status="backlog")
+        self.old("Dig", "story", "Beds", Status="completed")
+        self.old("Buy", "task", "Dig", Status="someday")
+        self.old("Fence", "story", "Garden")
+        (self.notes / "pm.base").write_text('- Kind.contains("story")\n- mine\n', encoding="utf-8")
+        before = {p: p.read_bytes() for p in self.notes.rglob("*.*")}
+        code, planned = self.run_json("--convert", "--dry-run")
+        self.assertEqual((code, {r["status"] for r in planned}), (0, {"dry-run"}))
+        self.assertEqual({p: p.read_bytes() for p in self.notes.rglob("*.*")}, before)
+
+        code, done = self.run_json("--convert")
+        self.assertEqual([r["path"] for r in done], [r["path"] for r in planned])
+        self.assertEqual({str(p.relative_to(self.notes)) for p in self.notes.rglob("*.*")}, {
+            "initiative-garden/Garden.md", "initiative-garden/Fence.md", "epic-beds/Beds.md",
+            "epic-beds/Dig.md", "epic-beds/Buy.md", "pm.base"})
+        garden = (self.notes / "initiative-garden/Garden.md").read_text(encoding="utf-8")
+        self.assertIn("Kind: 0-Project\nStatus: 3-In progress\nPriority: P1-High\n", garden)
+        self.assertIn("Status: 9-Approved", (self.notes / "epic-beds/Dig.md").read_text(encoding="utf-8"))
+        buy = next(r for r in done if r["name"] == "Buy")
+        self.assertIn("Status: someday", buy["detail"])
+        self.assertEqual((self.notes / "pm.base").read_text(encoding="utf-8"),
+                         '- Kind.contains("11-Story")\n- mine\n')
+        self.assertEqual({r["status"] for r in self.run_json("--convert")[1]}, {"unchanged"})
+
+    def test_convert_never_overwrites(self):
+        self.old("Garden", "project")
+        taken = self.notes / "initiative-garden" / "Garden.md"
+        taken.parent.mkdir()
+        taken.write_text("mine", encoding="utf-8")
+        code, results = self.run_json("--convert")
+        self.assertEqual((code, results[0]["status"]), (1, "error"))
+        self.assertEqual(taken.read_text(encoding="utf-8"), "mine")
+
+    def test_a_base_on_older_labels_is_reported(self):
+        (self.notes / "project management.base").write_text('- Kind.contains("epic")\n', encoding="utf-8")
+        base = self.run_json("Plan a Garden")[1][0]
+        self.assertEqual(base["status"], "base-exists")
+        self.assertIn("--convert", base["detail"])
 
 
 if __name__ == "__main__":

@@ -12,6 +12,8 @@ they are given:
 - product_value() — the Product list of a note, linked to the product pages; products_of() reads it
 - find_page()     — locate one existing note by name
 - base_yaml()     — render the dashboard .base file from the base template
+- read_labels(), code_of() — Kind, Status and Priority labels of config/labels.json
+- title_of(), set_title() — the page heading
 - scan_vault()    — find existing notes that carry a `kind` property
 - validate_base() — check a rendered .base file against the schema rules
 
@@ -26,18 +28,44 @@ from datetime import date
 from pathlib import Path
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "references" / "templates"
+LABELS_FILE = Path(__file__).resolve().parent.parent / "config" / "labels.json"
+
+
+def read_labels(path: Path = LABELS_FILE) -> tuple[dict, dict]:
+    """The label file as ({property: {code: label}}, {property: {accepted value: code}}).
+    A value is accepted as label, code or alias, whatever its case. ValueError names a
+    value that stands for two codes."""
+    labels: dict[str, dict[str, str]] = {}
+    codes: dict[str, dict[str, str]] = {}
+    for key, entries in json.loads(path.read_text(encoding="utf-8")).items():
+        labels[key] = {code: entry["label"] for code, entry in entries.items()}
+        codes[key] = {}
+        for code, entry in entries.items():
+            for value in (code, entry["label"], *entry.get("aliases", [])):
+                if codes[key].setdefault(value.casefold(), code) != code:
+                    raise ValueError(f"{path.name}: {key} {value!r} stands for both "
+                                     f"{codes[key][value.casefold()]!r} and {code!r}")
+    return labels, codes
+
+
+LABELS, CODES = read_labels()
+
+
+def code_of(key: str, value: str) -> str:
+    """Code of a Kind, Status or Priority value, '' when it is not a known one."""
+    return CODES[key].get(value.strip().casefold(), "")
 
 SCHEMA: dict[str, str] = {
     "Category": "project",
-    "Kind": "project",
+    "Kind": LABELS["Kind"]["project"],
     "Tags": "[project/active/product-name]",
     "Product": "[]",
     "Domain": "[]",
     "Project": "",
     "Parent": "",
-    "Priority": "medium",
+    "Priority": LABELS["Priority"]["p2"],
     "Effort": "",
-    "Status": "unstarted",
+    "Status": LABELS["Status"]["not-started"],
     "Due-date": "",
     "Owner": "",
     "Collaborators": "[]",
@@ -49,20 +77,17 @@ SCHEMA: dict[str, str] = {
     "Last Updated": "",
 }
 
-STATUS_VALUES = ["backlog", "unstarted", "in progress", "completed"]
-PRIORITY_VALUES = ["high", "medium", "low"]
 # What --set may change. Plain values are written as is; the others are quoted text.
 # Kind, Parent, Project and the dates are managed by the script, lists by hand.
 PLAIN_PROPERTIES = ["Priority", "Effort", "Status", "Due-date"]
 TEXT_PROPERTIES = ["Owner", "Ref link", "Doc link", "Description"]
 LIST_PROPERTIES = ["Product"]  # one --set per value
+TITLE = "Title"  # not a property: the page's heading
 # Soft delete: `Deleted: true`. Absent means not deleted, so SCHEMA does not list it.
 DELETED = "Deleted"
 # Member pages of a wiki: one per person, named in kebab case.
 MEMBERS = Path("people") / "members"
-KIND_VALUES = ["project", "epic", "story", "bug", "task", "idea"]
-
-# Alias -> stored Kind. The dictionary (references/dictionary.md) explains the terms.
+# Kinds are handled by code (config/labels.json); notes hold the label.
 KIND_ALIASES = {"initiative": "project"}
 # Kind -> page template. Kinds absent here have no page template.
 PAGE_TEMPLATES = {
@@ -156,7 +181,8 @@ def placement(notes_dir: Path, kind: str, stem: str, parent_path: Path | None = 
 
     A container (project, epic) gets its own subfolder named after its prefixed
     stem. A leaf sits next to its parent note when there is one, else at the top
-    of notes_dir. A project with a Product line goes to `product-{line}/`.
+    of notes_dir; `leaf_folder()` gives the folder of a story, bug or task. A project
+    with a Product line goes to `product-{line}/`.
     """
     if kind in CONTAINER_KINDS and not product:
         return notes_dir / stem
@@ -165,6 +191,33 @@ def placement(notes_dir: Path, kind: str, stem: str, parent_path: Path | None = 
     if parent_path is not None:
         return parent_path.parent
     return notes_dir
+
+
+def leaf_folder(notes_dir: Path, vault: Path, parent_path: Path) -> Path:
+    """Folder of a story, bug or task: its epic's, else its project's. Climbs from
+    the parent note to that container, which may lie anywhere. A container without
+    its own folder (a page from before the convention) gets one for its children."""
+    path, seen = parent_path, set()
+    while path not in seen:
+        seen.add(path)
+        text = path.read_text(encoding="utf-8")
+        kind = kind_of(text)
+        if kind in CONTAINER_KINDS:
+            shared = path.parent.resolve() == notes_dir.resolve() or (
+                kind == "epic" and path.parent.name.startswith(("initiative-", "product-")))
+            return notes_dir / own_stem(kind, path.stem) if shared else path.parent
+        above = property_of(text, "Parent").rsplit("/", 1)[-1].removesuffix(".md")
+        found = [p for p in sorted(vault.rglob("*.md")) if p.stem == above
+                 and kind_of(p.read_text(encoding="utf-8", errors="replace"))] if above else []
+        if not found:
+            break
+        path = found[0]
+    return parent_path.parent
+
+
+def own_stem(kind: str, stem: str) -> str:
+    """Folder name of a container: its stem, prefixed when it is not yet."""
+    return stem if stem.startswith(f"{KIND_PREFIXES[kind]}-") else prefixed_stem(kind, stem)
 
 
 def frontmatter_block(schema: dict[str, str] | None = None) -> str:
@@ -207,7 +260,7 @@ def page(name: str, kind: str = "project", parent: str = "", project: str = "",
         body = re.sub(r"<!-- bug-only:start -->.*?<!-- bug-only:end -->\n", "", body, flags=re.S)
     body = body.replace("{Page Name}", title.strip() or name).replace("{base-name}", base_name)
     today = date.today().isoformat()
-    schema = {**SCHEMA, "Kind": kind, "Parent": link(parent),
+    schema = {**SCHEMA, "Kind": LABELS["Kind"][kind], "Parent": link(parent),
               "Project": link(name if kind == "project" else project),
               "Created": today, "Last Updated": today}
     if owner.strip():
@@ -218,12 +271,25 @@ def page(name: str, kind: str = "project", parent: str = "", project: str = "",
     return f"{frontmatter_block(schema)}\n\n{body}"
 
 
+_FILTER = re.compile(r'\b(Kind|Status)\.contains\("([^"]*)"\)')
+
+
+def label_filters(yaml_text: str) -> str:
+    """Kind and Status filters of a base, on the current labels. The templates use
+    codes; a base from before the labels holds older values. Others are kept."""
+    def current(match: re.Match) -> str:
+        code = code_of(match.group(1), match.group(2))
+        label = LABELS[match.group(1)].get(code, match.group(2))
+        return f'{match.group(1)}.contains("{label}")'
+    return _FILTER.sub(current, yaml_text)
+
+
 def base_yaml(template: str = "project-base.md") -> str:
     """Return the .base YAML held by a base template (dashboard by default)."""
     match = re.search(r"```yaml\n(.*?)```", load_template(template), re.S)
     if not match:
         raise ValueError(f"no yaml block in {template}")
-    return match.group(1).rstrip()
+    return label_filters(match.group(1).rstrip())
 
 
 def view_names(yaml_text: str) -> list[str]:
@@ -267,17 +333,22 @@ def add_tracker(text: str, tracker: str, base_name: str = "project management") 
 
 def property_line(key: str, value: str) -> tuple[str, str]:
     """Return (rendered value, problem) for one settable property; '' clears it."""
-    settable = PLAIN_PROPERTIES + TEXT_PROPERTIES + LIST_PROPERTIES
+    settable = PLAIN_PROPERTIES + TEXT_PROPERTIES + LIST_PROPERTIES + [TITLE]
     if key not in settable:
         return "", f"cannot set {key!r}: one of {', '.join(settable)}"
     value = value.strip()
     if key in LIST_PROPERTIES:
         return product_value([value]), ""
+    if key == TITLE:
+        return (" ".join(value.split()), "") if value else ("", "Title cannot be empty")
     if key in TEXT_PROPERTIES:
         # A JSON string is a valid YAML double-quoted one: any text stays on one line.
         return json.dumps(value, ensure_ascii=False), ""
-    if key == "Priority" and value and value not in PRIORITY_VALUES:
-        return "", f"Priority must be one of {', '.join(PRIORITY_VALUES)}, not {value!r}"
+    if key in LABELS and value:
+        code = code_of(key, value)
+        if not code:
+            return "", f"{key} must be one of {', '.join(LABELS[key].values())}, not {value!r}"
+        return LABELS[key][code], ""
     if key == "Due-date" and value:
         try:
             if date.fromisoformat(value).isoformat() != value:
@@ -314,6 +385,48 @@ def set_properties(text: str, values: dict[str, str]) -> str:
     return text[:match.start(1)] + block + text[match.end(1):]
 
 
+_HEADING = re.compile(r"^# +(.*?)[ \t]*$", re.M)
+
+
+def _body_start(text: str) -> int:
+    match = re.match(r"---\r?\n.*?\r?\n---[ \t]*(?:\r?\n|\Z)", text, re.S)
+    return match.end() if match else 0
+
+
+def title_of(text: str) -> str:
+    """The page's title: its first level-1 heading, '' when it has none."""
+    match = _HEADING.search(text, _body_start(text))
+    return match.group(1).strip() if match else ""
+
+
+def set_title(text: str, title: str) -> str:
+    """The page with that heading; the note's name does not change."""
+    start = _body_start(text)
+    match = _HEADING.search(text, start)
+    if match:
+        return text[:match.start(1)] + title + text[match.end(1):]
+    return f"{text[:start]}\n# {title}\n{text[start:]}"
+
+
+def convert_labels(text: str) -> tuple[str, list[str]]:
+    """The note with current Kind, Status and Priority labels, and the values it
+    could not recognise (left as they are)."""
+    values, unknown = {}, []
+    for key in LABELS:
+        value = property_of(text, key)
+        code = code_of(key, value)
+        if code and value != LABELS[key][code]:
+            values[key] = LABELS[key][code]
+        elif value and not code:
+            unknown.append(f"{key}: {value}")
+    return (set_properties(text, values) if values else text), unknown
+
+
+def kind_of(text: str) -> str:
+    """Code of the note's Kind, '' when it has none or an unknown one."""
+    return code_of("Kind", property_of(text, "Kind"))
+
+
 def is_deleted(text: str) -> bool:
     """True only when the note says `Deleted: true` (absent = not deleted)."""
     return property_of(text, DELETED).lower() == "true"
@@ -341,7 +454,7 @@ def find_page(vault: Path, name: str, kind: str = "") -> tuple[Path | None, str]
     prefixed stem (`epic-raised-beds`) and the plain name (`Raised Beds`) denote
     the page. `kind` narrows the search when given.
     """
-    kinds = [kind] if kind else KIND_VALUES
+    kinds = [kind] if kind else list(LABELS["Kind"])
     if kind:
         stems = set(stem_candidates(kind, name))
     else:  # any kind may denote it: every prefix plus the plain name
@@ -351,7 +464,7 @@ def find_page(vault: Path, name: str, kind: str = "") -> tuple[Path | None, str]
         if path.stem not in stems or any(
                 part.startswith(".") for part in path.relative_to(vault).parts[:-1]):
             return False
-        return property_of(path.read_text(encoding="utf-8"), "Kind").lower() in kinds
+        return kind_of(path.read_text(encoding="utf-8")) in kinds
 
     found = [p for p in sorted(vault.rglob("*.md")) if matches(p)]
     if len(found) == 1:
@@ -530,7 +643,7 @@ def resolve_parent(vault: Path, kind: str, parent: str,
     for path in sorted(vault.rglob("*.md")):
         if path.stem in stems:
             text = path.read_text(encoding="utf-8")
-            parent_kind = property_of(text, "Kind").lower()
+            parent_kind = kind_of(text)
             if parent_kind and is_deleted(text):
                 deleted = True
             elif parent_kind:

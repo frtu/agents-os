@@ -170,3 +170,52 @@ See [../planning/schedules.md](../planning/schedules.md).
 
 Every transition emits an immutable Timeline event — see
 [event-model.md](./event-model.md).
+
+---
+
+## Progress of planning items
+
+Added 2026-12-27 by [spec 012](../features/012-planning-storage-and-exchange/spec.md). The
+groups are board columns, the texts the notes' labels
+([mapping](../planning/exchange.md#status)). This is the usual path, not an enforced one:
+progress is reported from outside. It is not a runtime state; a Story's execution wins.
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  state "Todo" as Todo {
+    Idea: 0-Idea
+  }
+  state "Ready" as Ready {
+    NotStarted: 1-Not Started
+  }
+  state "Running" as Running {
+    InProgress: 3-In progress
+    DevDone: 5-Done
+    Staging: 4-Staging for test
+    Releasing: 8-Release to prod
+    InProgress --> DevDone: development complete
+    DevDone --> Staging: deployed for test
+    Staging --> InProgress: test failed
+  }
+  state "Blocked" as Waiting {
+    Blocked: 2-Blocked
+    Paused: 6-Paused
+    InReview: 7-To be reviewed
+  }
+  state "Completed" as Completed {
+    Approved: 9-Approved
+  }
+  [*] --> Idea
+  Idea --> NotStarted: we want it
+  NotStarted --> InProgress: start
+  Staging --> InReview: test passed
+  InReview --> Releasing: accepted
+  InReview --> InProgress: changes asked
+  Releasing --> Approved: live and approved
+  InProgress --> Blocked
+  Blocked --> InProgress: resolved
+  InProgress --> Paused
+  Paused --> InProgress: resumed
+  Approved --> [*]
+```

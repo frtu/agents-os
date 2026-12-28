@@ -6,7 +6,7 @@ columns in sync.
 
 ## Work-item kinds
 
-`project`, `epic`, `story`, `bug`, `task`, `idea`. Meaning, parent and template
+`0-Project`, `10-Epic`, `11-Story`, `13-Bug`, `12-Task`, `1-Idea` (`config/labels.json`). Meaning, parent and template
 of each: [`dictionary.md`](./dictionary.md). All kinds share the properties
 below; each has its own dashboard view, except `idea`.
 
@@ -15,8 +15,8 @@ below; each has its own dashboard view, except `idea`.
 | Property | Type | Values / purpose | Used by |
 | --- | --- | --- | --- |
 | `Kind` | list | work-item kind (above); presence = dashboard membership | base filters, New-button dropdowns |
-| `Status` | list | backlog, unstarted, in progress, completed (+ domain stages, e.g. drafting) | views, archive filter |
-| `Priority` | list | high, medium, low | views, sort |
+| `Status` | list | `0-Idea` … `9-Approved` ([`dictionary.md`](./dictionary.md#status)); another stage is added in `config/labels.json` | views, archive filter |
+| `Priority` | list | `P0-Critical`, `P1-High`, `P2-Medium`, `P3-Low`, `P4-Lowest` | views, sort |
 | `Due-date` | date | ISO date; feeds days-remaining formula columns | formulas |
 | `Parent` | link | enclosing project, epic, story or bug | per-project roll-ups |
 | `Project` | link | owning project (self-reference on the project note) | embedded per-project views |

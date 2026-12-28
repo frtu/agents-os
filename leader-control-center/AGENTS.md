@@ -77,7 +77,8 @@ everything else.
 - [`skills/`](skills) — agent skills shipped with the project:
   [`management`](skills/management/SKILL.md) reads any concept (initiatives, epics,
   stories, tasks, executions, attention queue, schedules, catalog) through the REST
-  API, read-only.
+  API, read-only; [`jira-sync`](skills/jira-sync/SKILL.md) imports from and exports to Jira
+  through the same API.
 
 ## How to start writing code
 

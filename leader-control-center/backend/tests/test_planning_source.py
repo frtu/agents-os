@@ -57,7 +57,7 @@ def test_subtask_becomes_task_of_parent_story_ac3(client, jira) -> None:  # noqa
     [task] = client.get(f"{BASE}/stories/PROJ-2/tasks").json()
     assert (task["id"], task["name"], task["description"], task["priority"],
             task["assignee"]["displayName"], task["source"], task["jiraKey"]) == \
-        ("PROJ-3", "Dig", "Deep", 2, "Alice", "jira", "PROJ-3")
+        ("PROJ-3", "Dig", "Deep", "P3", "Alice", "jira", "PROJ-3")
     for key, reason in (("PROJ-4", "no parent"), ("PROJ-5", "not a story")):
         item = pull(client, key=key)["items"][0]
         assert item["action"] == "skipped" and reason in item["detail"]

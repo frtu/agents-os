@@ -32,6 +32,8 @@ def install(app: FastAPI, combine: Callable | None = None) -> FastAPI:
     from app.extensions.obsidian.skill import NotAvailableError, SkillError
 
     app.include_router(router, prefix=API_PREFIX)
+    # Alone, this extension keeps all planning in notes (spec 012 FR-6).
+    app.state.storages = {"core", "obsidian"} if combine else {"obsidian"}
     _map_error(app, NotAvailableError, 501, "Not Available")
     _map_error(app, SkillError, 502, "Bad Gateway")
 
@@ -59,11 +61,15 @@ def _map_error(app: FastAPI, error: type[Exception], status: int, title: str) ->
 def start(app: FastAPI, combine: Callable | None = None) -> None:
     """Extend the running core ControlCenter. An invalid setting raises
     ObsidianConfigError, failing startup (FR-1)."""
-    from app.extensions.obsidian.config import ObsidianConfig
+    from app.config import storage_setting
+    from app.extensions.obsidian.config import ObsidianConfig, ObsidianConfigError
     from app.extensions.obsidian.control_center import ObsidianControlCenter
     from app.extensions.obsidian.planning import ObsidianPlanning
 
     config = ObsidianConfig.from_env()
+    if storage_setting() == "obsidian" and (config.missing() or not config.workspace):
+        raise ObsidianConfigError("LCC_STORAGE=obsidian needs OBSIDIAN_WORKSPACES_PATH and "
+                                  "OBSIDIAN_WORKSPACE_DEFAULT")
     current = app.state.control_center
     notes = ObsidianControlCenter.extend(current, ObsidianPlanning(config))
     app.state.control_center = combine(current, notes) if combine else notes

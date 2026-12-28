@@ -56,16 +56,18 @@ its usual addresses. This feature answers them.
 - **FR-6:** The usual documentation addresses MUST lead to the API description,
   without appearing in it.
 - **FR-7:** Epics, Tasks, Executions, Artifacts and Decisions MUST be listable: Epics by
-  Initiative; Tasks by Initiative or Story; Executions by Story or status; Artifacts and
+  Initiative; Tasks by Initiative or Story, Stories and Tasks also by Epic (2026-12-27,
+  [spec 012](../012-planning-storage-and-exchange/spec.md) FR-10); Executions by Story or status; Artifacts and
   Decisions by Story. Epics and Tasks are those of the boards; Executions, Artifacts and
   Decisions include history, newest first. An unknown parent is *not found*.
 - **FR-8:** With both extensions, the first one named MUST be the primary. Planning lists
   MUST hold its items first, then the other side's. A command on an item MUST go to the
-  side that holds it. A new Initiative is created on the primary side; anything else
-  where its parent is.
+  side that holds it. New Initiatives and imported
+  items go to the storage side (2026-12-27, [spec 012](../012-planning-storage-and-exchange/spec.md) FR-6), by default the
+  primary; anything else where its parent is.
 - **FR-9:** A note whose tracker link (`Ref link`) is a Jira issue MUST show its key and
-  link, and be found by that key. When notes are primary, Jira pull and import MUST skip
-  an issue that is already a note, saying which.
+  link, and be found by that key. When notes are primary but the database is the
+  storage, Jira pull and import MUST skip an issue that is already a note, saying which.
 - **FR-11:** An issue held by both sides MUST appear once, as the primary's item. The other
   copy is hidden from planning lists and from the search by key, never changed or deleted.
   An Epic or Initiative of the other side stays only while it holds something not hidden.

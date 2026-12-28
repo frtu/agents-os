@@ -1,4 +1,5 @@
-import type { StoryDraft } from "@/types/domain";
+import { DEFAULT_PRIORITY } from "@/lib/priority";
+import type { PlanningPriority, StoryDraft } from "@/types/domain";
 
 // The local leader-assistant REST service. In dev, "/assistant" is proxied to
 // http://localhost:7860 by vite (see vite.config.ts) to avoid CORS.
@@ -10,7 +11,7 @@ const DRAFT_INSTRUCTIONS =
   "markdown code fences) with exactly these keys:\n" +
   '- "title": string, a concise story title\n' +
   '- "description": string, a short description of the work\n' +
-  '- "priority": number, 0 = High, 1 = Medium, 2 = Low\n' +
+  '- "priority": "P0" (critical), "P1" (high), "P2" (medium), "P3" (low) or "P4" (lowest)\n' +
   '- "acceptanceCriteria": string[], testable acceptance criteria\n\n' +
   "Description:\n";
 
@@ -29,17 +30,19 @@ function extractJson(text: string): string | null {
   return body.slice(start, end + 1);
 }
 
-const PRIORITY_WORDS: Record<string, number> = { high: 0, medium: 1, low: 2 };
+const PRIORITY_WORDS: Record<string, PlanningPriority> = {
+  critical: "P0",
+  high: "P1",
+  medium: "P2",
+  low: "P3",
+  lowest: "P4",
+};
 
-function coercePriority(value: unknown): number {
-  if (typeof value === "number" && [0, 1, 2].includes(value)) return value;
-  if (typeof value === "string") {
-    const mapped = PRIORITY_WORDS[value.trim().toLowerCase()];
-    if (mapped !== undefined) return mapped;
-    const n = Number(value);
-    if ([0, 1, 2].includes(n)) return n;
-  }
-  return 1;
+function coercePriority(value: unknown): PlanningPriority {
+  if (typeof value !== "string") return DEFAULT_PRIORITY;
+  const text = value.trim();
+  if (/^P[0-4]$/i.test(text)) return text.toUpperCase() as PlanningPriority;
+  return PRIORITY_WORDS[text.toLowerCase()] ?? DEFAULT_PRIORITY;
 }
 
 function parseStoryDraft(reply: string): StoryDraft {

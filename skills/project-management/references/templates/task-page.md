@@ -11,7 +11,7 @@ Same properties as [`project-page.md`](./project-page.md), which owns them, with
 
 | Property | Value |
 | --- | --- |
-| `Kind` | `task` |
+| `Kind` | `12-Task` |
 | `Parent` | the story or bug |
 | `Project` | the project |
 

@@ -2,10 +2,12 @@
 that knows its scripts.
 
 create      : scripts/project-management.sh NAME --kind --parent --owner --product-line
+              --title --with KEY=VALUE   (spec 012 FR-8)
 modify      : … NAME --set KEY=VALUE   (FR-12)
 soft delete : … NAME --delete          (FR-13: `Deleted: true`, the file stays)
-retrieve    : scripts/pm_lib.py, scan_vault(), property_of(), label_of(),
-              products_of() and is_deleted()"""
+retrieve    : scripts/pm_lib.py, scan_vault(), property_of(), label_of(), title_of(),
+              products_of(), is_deleted() and code_of(). Kind, Status and Priority are codes
+              of the skill's label file here, never labels (spec 012 FR-3)."""
 from __future__ import annotations
 
 import importlib.util
@@ -20,6 +22,9 @@ OPERATIONS = {"create": True, "retrieve": True, "modify": True, "softDelete": Tr
 
 PROPERTIES = ("Kind", "Project", "Parent", "Priority", "Status", "Due-date",
               "Owner", "Description", "Created", "Last Updated", "Ref link")
+
+
+CODED = ("Kind", "Status", "Priority")
 
 
 class NotAvailableError(Exception):
@@ -45,7 +50,8 @@ class ProjectManagementSkill:
 
     # -- retrieve -----------------------------------------------------------------
     def read(self, workspace: Path) -> list[dict]:
-        """Every note of the workspace: its name, PROPERTIES as text, and `deleted`."""
+        """Every note of the workspace: its name, title, PROPERTIES as text (CODED ones as
+        codes, '' when unknown), and `deleted`."""
         lib = self._library()
         root = workspace / self.config.notes_dir
         notes = []
@@ -55,7 +61,9 @@ class ProjectManagementSkill:
                     continue  # e.g. Obsidian's .trash
                 text = path.read_text(encoding="utf-8")
                 notes.append({"name": path.stem, "deleted": lib.is_deleted(text),
+                              "title": lib.title_of(text) or path.stem,
                               **{key: lib.property_of(text, key) for key in PROPERTIES},
+                              **{key: lib.code_of(key, lib.property_of(text, key)) for key in CODED},
                               "Owner": lib.label_of(text, "Owner"),  # spec 009 FR-15
                               "Products": lib.products_of(text)})  # spec 011 FR-8
         except (OSError, UnicodeDecodeError) as exc:
@@ -73,12 +81,15 @@ class ProjectManagementSkill:
             except Exception as exc:  # noqa: BLE001 - reported with its cause (P9)
                 raise SkillError(f"Cannot load the project-management skill: "
                                  f"{type(exc).__name__}: {exc}") from exc
+            if not hasattr(module, "code_of"):
+                raise SkillError("The project-management skill is too old: 0.9.0 or later is needed")
             self._lib = module
         return self._lib
 
     # -- create -------------------------------------------------------------------
     def create(self, workspace: Path, kind: str, name: str, parent: str,
-               taken: set[str], owner: str = "", products: list[str] | None = None) -> str:
+               taken: set[str], owner: str = "", products: list[str] | None = None,
+               title: str = "", values: dict[str, str] | None = None) -> str:
         """Create one note and return its name, as cleaned by the skill. `taken`
         holds the names in use anywhere in the workspace: links are by name."""
         if not name.strip():
@@ -86,7 +97,9 @@ class ProjectManagementSkill:
         options = ["--vault=.", f"--notes-dir={self.config.notes_dir}", f"--kind={kind}",
                    *([f"--parent={parent}"] if parent else []),
                    *([f"--owner={owner}"] if owner else []),  # spec 009 FR-14
-                   *(f"--product-line={p}" for p in products or [])]  # spec 011 FR-8
+                   *(f"--product-line={p}" for p in products or []),  # spec 011 FR-8
+                   *([f"--title={title}"] if title else []),
+                   *(f"--with={k}={v}" for k, v in (values or {}).items())]
         clean = self._run(workspace, name, *options, "--dry-run")["name"]
         if not clean or clean.startswith("."):
             raise InvariantError(f"Not usable as a note name: {name!r}")

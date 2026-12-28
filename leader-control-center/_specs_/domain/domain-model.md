@@ -258,3 +258,16 @@ decides.
    Strategy — never fixed at planning time.
 
 State machines for every entity are in [state-machines.md](./state-machines.md).
+
+---
+
+## Progress and priority of planning items
+
+Added 2026-12-27 by [spec 012](../features/012-planning-storage-and-exchange/spec.md);
+mappings: [planning/exchange.md](../planning/exchange.md).
+
+- **Progress:** how far work reported from outside (a tracker, a note) has come: `Idea`,
+  `NotStarted`, `InProgress`, `DevDone`, `Staging`, `InReview`, `Releasing`, `Approved`,
+  `Blocked`, `Paused`. Optional, and planning information: a Story that has an execution is
+  described by it, and no runtime code writes progress. Only `Approved` is Completed.
+- **Priority:** `P0` (highest) to `P4`. A Human Request has its own scale (low, medium, high).

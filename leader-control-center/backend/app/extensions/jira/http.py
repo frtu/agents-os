@@ -11,6 +11,7 @@ import base64
 
 import httpx
 
+from app.extensions.jira import mapping
 from app.extensions.jira.config import JiraConfig
 from app.extensions.jira.sync import IssueFields, JiraError, JiraIssue
 
@@ -22,6 +23,7 @@ MAX_PAGES = 50  # guards against a repeating Cloud page token
 class HttpJira:
     def __init__(self, config: JiraConfig, transport: httpx.BaseTransport | None = None) -> None:
         self.config = config
+        self._types: dict[str, list[dict]] = {}  # project key -> its issue types
         self._client = httpx.Client(
             base_url=config.browse_base, timeout=config.timeout_seconds,
             headers={"Accept": "application/json", **self._auth_header(config)},
@@ -40,7 +42,7 @@ class HttpJira:
 
     def _fields_wanted(self) -> list[str]:
         wanted = ["summary", "description", "issuetype", "parent", "assignee",
-                  "priority", "updated", "duedate", "project"]
+                  "priority", "updated", "duedate", "project", "status"]
         if self.config.epic_link_field:
             wanted.append(self.config.epic_link_field)
         return wanted
@@ -104,15 +106,41 @@ class HttpJira:
 
     def create(self, kind: str, fields: IssueFields) -> str:
         payload = self._payload(fields)
-        issue_type = self.config.epic_issue_type if kind == "epic" else self.config.story_issue_type
-        payload.update({"project": {"key": fields.project_key or self.config.project_key},
-                        "issuetype": {"name": issue_type}})
+        project = fields.project_key or self.config.project_key
+        payload.update({"project": {"key": project},
+                        "issuetype": {"id": self._issue_type(project, kind)}})
+        if fields.due_date:
+            payload["duedate"] = fields.due_date
+        if kind == "subtask":  # always `parent`, never the Epic Link
+            payload.pop(self.config.epic_link_field or "parent", None)
+            payload["parent"] = {"key": fields.parent_key}
         if kind == "epic" and self.config.epic_name_field:
             payload[self.config.epic_name_field] = fields.summary
         resp = self._call("POST", "/issue", json={"fields": payload})
         if resp.status_code == 404:
             raise JiraError("Jira create returned 404 (project or API path not found)", 404)
         return resp.json()["key"]
+
+    def _issue_type(self, project: str, kind: str) -> str:
+        """spec 012 FR-11: id of the project's first type accepted for the kind. Any
+        sub-task type will do for a sub-task."""
+        if project not in self._types:
+            resp = self._call("GET", f"/project/{project}")
+            if resp.status_code == 404:
+                raise JiraError(f"Jira project not found: {project}", 404)
+            self._types[project] = resp.json().get("issueTypes") or []
+        types = [t for t in self._types[project] if bool(t.get("subtask")) == (kind == "subtask")]
+        first = {"epic": self.config.epic_issue_type, "story": self.config.story_issue_type}
+        wanted = mapping.issue_types(kind, first.get(kind, ""))
+        for name in map(mapping.fold, wanted):
+            for t in types:
+                if name in (mapping.fold(t.get("name") or ""), mapping.fold(t.get("untranslatedName") or "")):
+                    return t["id"]
+        if kind == "subtask" and types:
+            return types[0]["id"]
+        names = ", ".join(t.get("name", "?") for t in self._types[project]) or "none"
+        raise JiraError(f"Jira project {project} has no issue type for a {kind} "
+                        f"({' or '.join(wanted)}); it has: {names}")
 
     def update(self, key: str, fields: IssueFields) -> None:
         payload = self._payload(fields)
@@ -149,6 +177,7 @@ def parse_issue(raw: dict, config: JiraConfig) -> JiraIssue:
     f = raw.get("fields") or {}
     itype = f.get("issuetype") or {}
     assignee = f.get("assignee") or {}
+    status = f.get("status") or {}
     parent = (f.get("parent") or {}).get("key")
     if not parent and config.epic_link_field:
         parent = f.get(config.epic_link_field)
@@ -164,6 +193,8 @@ def parse_issue(raw: dict, config: JiraConfig) -> JiraIssue:
         priority=(f.get("priority") or {}).get("name"), parent_key=parent,
         project_name=(f.get("project") or {}).get("name"),
         due_date=f.get("duedate") or None,  # spec 007 FR-7
+        status=status.get("name"),  # spec 012 FR-4
+        status_category=(status.get("statusCategory") or {}).get("key"),
     )
 
 

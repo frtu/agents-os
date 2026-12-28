@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, BeforeValidator, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 from app.domain.enums import (
@@ -20,8 +20,10 @@ from app.domain.enums import (
     NotificationStatus,
     OverlapPolicy,
     PlanningMode,
+    PlanningPriority,
     PlanningStatus,
     Priority,
+    Progress,
     ProviderExecutionStatus,
     ProviderType,
     SchedulePauseReason,
@@ -76,6 +78,17 @@ Eta = Annotated[str | None, Field(
     validation_alias=AliasChoices("eta", "estimated_time_of_arrival"))]
 
 
+def _stored_priority(value):
+    """spec 012 FR-2: numbers saved before the levels: 0 high, 1 medium, 2 low."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return f"P{min(value + 1, 4)}"
+    return value
+
+
+Level = Annotated[PlanningPriority, BeforeValidator(_stored_priority)]
+DEFAULT_PRIORITY = PlanningPriority.P2
+
+
 class ExternalLink(Schema):
     """spec 007 FR-4: the item's key in an external tracker plus the sync
     baseline (the tracker's `updated` and the item's version at the last sync)."""
@@ -86,6 +99,13 @@ class ExternalLink(Schema):
     remote_updated: str | None = None
     local_version: int | None = None
     synced_at: str | None = None
+
+
+class NoteLink(ExternalLink):
+    """spec 012 FR-7: sync baseline of an item kept as a note, which itself holds
+    only its key. Id: "{workspace}/{collection}/{note name}"."""
+
+    id: str
 
 
 class Initiative(Resource):
@@ -100,6 +120,7 @@ class Initiative(Resource):
     source: str | None = None  # spec 007 FR-1: tracker it was imported from
     eta: Eta = None
     products: list[str] = []  # spec 011 FR-1
+    progress: Progress | None = None  # spec 012 FR-1
     external_link: ExternalLink | None = None  # spec 007 FR-4
 
 
@@ -113,11 +134,12 @@ class Epic(Resource):
     title: str
     description: str = ""
     status: PlanningStatus = PlanningStatus.DRAFT
-    priority: int | None = None
+    priority: Level | None = None
     assignee: Assignee | None = None
     source: str | None = None
     eta: Eta = None
     products: list[str] = []  # spec 011 FR-1
+    progress: Progress | None = None  # spec 012 FR-1
     external_link: ExternalLink | None = None
 
 
@@ -130,7 +152,7 @@ class Story(Resource):
     epic_id: str  # its Epic or, without one, its Initiative (spec 008 FR-2)
     title: str
     description: str
-    priority: int
+    priority: Level
     status: PlanningStatus
     acceptance_criteria: list[AcceptanceCriteria] = []
     # Set when the story was authored from a workflow definition template.
@@ -143,6 +165,7 @@ class Story(Resource):
     source: str | None = None  # spec 007 FR-1: tracker it was imported from
     eta: Eta = None
     products: list[str] = []  # spec 011 FR-1
+    progress: Progress | None = None  # spec 012 FR-1
     external_link: ExternalLink | None = None  # spec 007 FR-4
 
 
@@ -151,7 +174,7 @@ class StoryDraft(Schema):
 
     title: str
     description: str
-    priority: int
+    priority: Level
     acceptance_criteria: list[str] = []
 
 
@@ -166,11 +189,12 @@ class Task(Resource):
     goal: str | None = None
     success_criteria: list[str] | None = None
     description: str = ""  # spec 007 FR-1
-    priority: int | None = None
+    priority: Level | None = None
     assignee: Assignee | None = None
     source: str | None = None  # spec 007 FR-1: tracker it was imported from
     eta: Eta = None
     products: list[str] = []  # spec 011 FR-1
+    progress: Progress | None = None  # spec 012 FR-1
     external_link: ExternalLink | None = None  # spec 007 FR-4
 
 

@@ -16,15 +16,15 @@ agent fills the judgement sections after scaffolding.
 ```yaml
 ---
 Category: project
-Kind: project            # dashboard membership: the base filters Kind is not empty
+Kind: 0-Project          # dashboard membership: the base filters Kind is not empty
 Tags: [project/active/product-name]   # replace product-name with the product line
 Product: []              # product line note(s), e.g. "[[Product - Name]]"
 Domain: []               # business or technical domain(s)
 Project: ""              # self-reference used by per-project embedded views
 Parent:                  # enclosing epic/project note name, or empty
-Priority: medium         # high | medium | low
+Priority: P2-Medium      # P0-Critical … P4-Lowest: config/labels.json
 Effort:                  # 1-Small | 2-Medium | 3-Large | 4-XL
-Status: unstarted        # backlog | unstarted | in progress | completed (+ custom stages)
+Status: 1-Not Started    # 0-Idea … 9-Approved: config/labels.json
 Due-date:                # ISO date or empty; drives dynamic days-remaining formulas
 Owner:                   # one accountable person or team; "[[page|Name]]" when a member page exists
 Collaborators: []        # people or teams contributing

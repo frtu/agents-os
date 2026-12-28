@@ -298,7 +298,7 @@ def test_pull_scope_imports_epic_and_story_ac14(client, jira) -> None:
     epic_id = report["items"][1]["itemId"]
     story_id = report["items"][2]["itemId"]
     s = cc(client).store.stories[story_id]
-    assert (s.title, s.description, s.priority) == ("Order seeds", "Tomatoes", 0)
+    assert (s.title, s.description, s.priority) == ("Order seeds", "Tomatoes", "P1")
     assert s.assignee.display_name == "Alice" and s.assignee.account_id == "acc-1"
     assert s.epic_id == epic_id
     assert cc(client).store.initiative_for_story(story_id).id == "PROJ"
@@ -533,6 +533,8 @@ def test_adapter_maps_fields_and_assignee_per_deployment() -> None:
         if req.method == "POST":
             bodies.append(json.loads(req.content))
             return httpx.Response(201, json={"key": "PROJ-7"})
+        if req.url.path.endswith("/project/PROJ"):
+            return httpx.Response(200, json={"issueTypes": [{"id": "10", "name": "Story"}]})
         return httpx.Response(200, json=_raw(
             "PROJ-7", description="d", parent={"key": "PROJ-1"}, priority={"name": "Low"},
             assignee={"accountId": "acc-1", "displayName": "Alice", "emailAddress": "x@example.com"}))
@@ -542,7 +544,7 @@ def test_adapter_maps_fields_and_assignee_per_deployment() -> None:
     assert key == "PROJ-7"
     sent = bodies[-1]["fields"]
     assert sent["assignee"] == {"accountId": "acc-1"} and sent["parent"] == {"key": "PROJ-1"}
-    assert sent["issuetype"] == {"name": "Story"} and sent["project"] == {"key": "PROJ"}
+    assert sent["issuetype"] == {"id": "10"} and sent["project"] == {"key": "PROJ"}
     issue = cloud.get("PROJ-7")
     assert (issue.parent_key, issue.priority, issue.assignee_name) == ("PROJ-1", "Low", "Alice")
     assert "x@example.com" not in repr(issue)  # emails are never kept (FR-21)
@@ -598,7 +600,7 @@ def test_extension_swaps_in_a_control_center_subclass(client) -> None:
     assert {"assignee", "jiraKey", "jiraUrl"} <= set(s)
 
 
-# --- amendment 2026-12-28: import, optional project key ----------------------------------
+# --- amendment 2026-12-27: import, optional project key ----------------------------------
 def test_import_needs_no_credentials_and_acts_like_a_pull_ac25(client) -> None:
     # spec 005 AC-25
     from tests.test_workspaces import issue

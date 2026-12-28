@@ -115,7 +115,7 @@ def test_create_story_lands_in_todo() -> None:
             f"{BASE}/stories",
             json={
                 "epicId": epic_id, "title": "Wire billing",
-                "description": "d", "priority": 1,
+                "description": "d", "priority": "P2",
                 "acceptanceCriteria": ["invoices export", "taxes computed"],
             },
         )
@@ -154,14 +154,14 @@ def test_update_and_delete_story() -> None:
             json={
                 "title": "Renamed",
                 "description": "updated",
-                "priority": 0,
+                "priority": "P1",
                 "acceptanceCriteria": ["done"],
             },
         )
         assert patched.status_code == 200
         body = patched.json()
         assert body["title"] == "Renamed"
-        assert body["priority"] == 0
+        assert body["priority"] == "P1"
         assert [ac["description"] for ac in body["acceptanceCriteria"]] == ["done"]
 
         # Soft delete drops it from the board projection.
@@ -187,7 +187,7 @@ def test_draft_story_prefills_fields() -> None:
         assert resp.status_code == 200
         draft = resp.json()
         assert draft["title"]
-        assert draft["priority"] == 0  # "urgent" -> highest
+        assert draft["priority"] == "P1"  # "urgent" -> highest
         assert draft["acceptanceCriteria"] == ["support Google", "support Okta"]
 
         assert client.post(

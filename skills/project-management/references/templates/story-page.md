@@ -11,7 +11,7 @@ Same properties as [`project-page.md`](./project-page.md), which owns them, with
 
 | Property | Story | Bug |
 | --- | --- | --- |
-| `Kind` | `story` | `bug` |
+| `Kind` | `11-Story` | `13-Bug` |
 | `Parent` | the epic, or the project when there is no epic | same |
 | `Project` | the project | same |
 

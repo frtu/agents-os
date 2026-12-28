@@ -6,8 +6,10 @@ from __future__ import annotations
 
 from app.application.service import ControlCenter
 from app.domain.board import empty_columns
+from app.domain.enums import PlanningPriority
 from app.domain.events import MessageType
 from app.domain.models import (
+    DEFAULT_PRIORITY,
     KEEP,
     Assignee,
     Epic,
@@ -67,14 +69,14 @@ class ObsidianControlCenter(ControlCenter):
             operations=OPERATIONS)
 
     def create_epic(self, initiative_id: str, title: str, description: str = "",
-                    priority: int | None = None, assignee: Assignee | None = None,
+                    priority: PlanningPriority | None = None, assignee: Assignee | None = None,
                     eta: str | None = None, products: list[str] | None = None) -> Epic:
         return self._changed(self.planning.create(
             "epics", title, initiative_id, description=description, priority=priority,
             assignee=assignee, eta=eta, products=products))
 
     def create_task(self, story_id: str, name: str, description: str = "",
-                    priority: int | None = None, assignee: Assignee | None = None,
+                    priority: PlanningPriority | None = None, assignee: Assignee | None = None,
                     eta: str | None = None, products: list[str] | None = None) -> Task:
         return self._changed(self.planning.create(
             "tasks", name, story_id, description=description, priority=priority,
@@ -144,7 +146,7 @@ class ObsidianControlCenter(ControlCenter):
             products=products))
 
     def create_story(self, epic_id: str, title: str, description: str = "",
-                     priority: int = 1, acceptance_criteria: list[str] | None = None,
+                     priority: PlanningPriority = DEFAULT_PRIORITY, acceptance_criteria: list[str] | None = None,
                      workflow_definition_id: str | None = None,
                      template_input: dict | None = None,
                      assignee: Assignee | None = None,
@@ -164,7 +166,7 @@ class ObsidianControlCenter(ControlCenter):
             products=products))
 
     def update_story(self, story_id: str, title: str, description: str = "",
-                     priority: int = 1, acceptance_criteria: list[str] | None = None,
+                     priority: PlanningPriority = DEFAULT_PRIORITY, acceptance_criteria: list[str] | None = None,
                      assignee=KEEP, products=KEEP) -> Story:
         return self._changed(self.planning.modify(
             "stories", story_id, title, description=description, priority=priority,

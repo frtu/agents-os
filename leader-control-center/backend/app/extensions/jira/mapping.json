@@ -1,0 +1,29 @@
+{
+  "status": {
+    "Idea": ["Idea", "Draft", "Intake", "Idée", "Brouillon"],
+    "NotStarted": ["Backlog", "To Do", "Todo", "Open", "Reopened", "Ready", "Selected for Development", "À faire", "Ouvert", "Prêt"],
+    "InProgress": ["In Progress", "In Development", "En cours", "En développement"],
+    "DevDone": ["Dev Done", "Development Done", "Ready for Test", "Développement terminé"],
+    "Staging": ["Test", "Testing", "In Test", "QA", "Staging", "En test"],
+    "InReview": ["In Review", "To Be Reviewed", "Review", "En revue", "À valider"],
+    "Releasing": ["Ready for Release", "Releasing", "Ready to Deploy"],
+    "Approved": ["Done", "Closed", "Resolved", "Approved", "Terminé", "Terminé(e)", "Fermé", "Résolu"],
+    "Blocked": ["Blocked", "Bloqué"],
+    "Paused": ["Paused", "On Hold", "En pause", "En attente"]
+  },
+  "statusCategory": { "new": "NotStarted", "indeterminate": "InProgress", "done": "Approved" },
+  "priority": {
+    "P0": ["Highest", "La plus élevée"],
+    "P1": ["High", "Élevée", "Haute"],
+    "P2": ["Medium", "Moyenne"],
+    "P3": ["Low", "Faible", "Basse"],
+    "P4": ["Lowest", "La plus faible", "La plus basse"]
+  },
+  "issueType": {
+    "epic": ["Epic"],
+    "story": ["Story", "Récit", "Feature", "Fonctionnalité"],
+    "bug": ["Bug", "Bogue", "Anomalie"],
+    "task": ["Task", "Tâche"],
+    "subtask": ["Sub-task", "Subtask", "Sous-tâche"]
+  }
+}

@@ -9,7 +9,7 @@ Read-only: every call is an HTTP GET on the control-plane API (/api/v1). Concept
   Planning     initiatives | initiative ID | board ID
                epics       | epic ID          (zero or more per Initiative)
                stories     | story ID         (from the boards; initiative=ID narrows)
-               tasks STORY_ID
+               tasks STORY_ID | epic-tasks EPIC_ID
                workspaces       (names workspace=NAME accepts: notes folders and products)
   Runtime      executions (story=ID, status=Failed) | execution ID | timeline ID | decisions ID | decision-history ID
                artifacts STORY_ID | artifact ID
@@ -17,6 +17,7 @@ Read-only: every call is an HTTP GET on the control-plane API (/api/v1). Concept
   Schedules    schedules | schedule ID | schedule-runs ID   (schedules: initiative=ID, archived=true)
   Catalog      capabilities | providers | workflows | workflow ID | activities | activity ID
   Jira         jira (link/sync status) | jira-links KEY (items linked to a Jira key)
+               jira-export EPIC_ID (its items with no Jira issue yet)
   Service      health | ready
   Escape hatch get PATH          (any GET under /api/v1, e.g. get /initiatives/i-1/board)
 
@@ -126,7 +127,7 @@ def _epic_rows(summaries: list[dict]) -> list[dict]:
     """Every epic, with its initiative (an initiative has zero or more epics)."""
     return [{"id": e["id"], "title": e.get("title"), "initiativeId": s["initiative"]["id"],
              "initiativeTitle": s["initiative"]["title"],
-             **{k: e.get(k) for k in ("status", "priority", "assignee", "source", "eta",
+             **{k: e.get(k) for k in ("status", "progress", "priority", "assignee", "source", "eta",
                                       "jiraKey", "jiraUrl")}}
             for s in summaries for e in s.get("epics") or []]
 
@@ -175,6 +176,7 @@ def _concepts() -> dict[str, tuple[bool, Callable[[Fetch, str | None, dict], Any
                                             for s in _cards(b)]),
         "story": (True, lambda f, i, o: c_story(f, i, o.pop("initiative", None))),
         "tasks": (True, g("/stories/{id}/tasks")),
+        "epic-tasks": (True, lambda f, i, o: f(_q("/tasks", epicId=i))),
         "workspaces": (False, lambda f, i, o: f(_q("/workspaces"))),
         "executions": (False, lambda f, i, o: f(_q("/executions", storyId=o.pop("story", None),
                                                    status=o.pop("status", None)))),
@@ -200,6 +202,8 @@ def _concepts() -> dict[str, tuple[bool, Callable[[Fetch, str | None, dict], Any
         "activity": (True, g("/activity-definitions/{id}")),
         "jira": (False, lambda f, i, o: f(_q("/jira/status"))),
         "jira-links": (True, lambda f, i, o: f(_q("/jira-links", key=i))),
+        "jira-export": (True, lambda f, i, o: f(_q("/jira/export", epicId=i,
+                                                   projectKey=o.pop("project", None)))),
         "health": (False, lambda f, i, o: f("/health")),
         "ready": (False, lambda f, i, o: f("/ready")),
         "get": (True, lambda f, i, o: f(i if i.startswith(API) else API + "/" + i.lstrip("/"))),

@@ -20,6 +20,7 @@ import type {
   InitiativeBoardView,
   InitiativeSummary,
   Notification,
+  PlanningPriority,
   Provider,
   Story,
   StoryCardView,
@@ -151,7 +152,7 @@ function seed() {
       title: string;
       description: string;
       status: Story["status"];
-      priority: number;
+      priority: PlanningPriority;
       criteria: string[];
       tasks: Array<{ name: string; capabilityId: string; status: Task["status"] }>;
       state: "todo" | "ready" | "running" | "blocked" | "completed";
@@ -167,7 +168,7 @@ function seed() {
           title: "Write promotion document",
           description: "Executive-quality promotion narrative with metrics.",
           status: "Ready",
-          priority: 1,
+          priority: "P1",
           criteria: ["Executive quality", "Less than three pages", "Ready for manager review"],
           state: "running",
           tasks: [
@@ -181,7 +182,7 @@ function seed() {
           title: "Generate architecture diagrams",
           description: "Diagrams showcasing systems led.",
           status: "Ready",
-          priority: 2,
+          priority: "P2",
           criteria: ["Consistent style", "Covers 3 systems"],
           state: "blocked",
           tasks: [
@@ -194,7 +195,7 @@ function seed() {
           title: "Update achievements log",
           description: "Refresh the running achievements document.",
           status: "Ready",
-          priority: 3,
+          priority: "P3",
           criteria: ["All quarters covered"],
           state: "ready",
           tasks: [{ name: "Summarize quarter", capabilityId: "cap_summarize", status: "Ready" }],
@@ -211,7 +212,7 @@ function seed() {
           title: "Create architecture proposal",
           description: "Target architecture for the modernized platform.",
           status: "Ready",
-          priority: 1,
+          priority: "P1",
           criteria: ["Cost analysis included", "Risks documented"],
           state: "completed",
           tasks: [
@@ -225,7 +226,7 @@ function seed() {
           title: "Build migration strategy",
           description: "Phased migration plan with rollback.",
           status: "Ready",
-          priority: 2,
+          priority: "P2",
           criteria: ["Zero-downtime path", "Rollback per phase"],
           state: "running",
           tasks: [
@@ -238,7 +239,7 @@ function seed() {
           title: "Prototype service extraction",
           description: "Extract one service as a proof of concept.",
           status: "Draft",
-          priority: 3,
+          priority: "P3",
           criteria: ["Runs in staging"],
           state: "todo",
           tasks: [{ name: "Scaffold service", capabilityId: "cap_code", status: "Draft" }],
@@ -255,7 +256,7 @@ function seed() {
           title: "Draft AI usage guidelines",
           description: "Company guidelines for responsible AI use.",
           status: "Ready",
-          priority: 1,
+          priority: "P1",
           criteria: ["Legal reviewed", "One page"],
           state: "blocked",
           tasks: [
@@ -268,7 +269,7 @@ function seed() {
           title: "Prepare enablement material",
           description: "Onboarding deck and examples.",
           status: "Ready",
-          priority: 2,
+          priority: "P2",
           criteria: ["Covers top 5 workflows"],
           state: "ready",
           tasks: [{ name: "Summarize workflows", capabilityId: "cap_summarize", status: "Ready" }],
@@ -545,9 +546,9 @@ function draftFromMessage(message: string): StoryDraft {
   const title = first.split(". ")[0].slice(0, 80).trim();
   const description = prose.join("\n").trim() || text;
   const lower = text.toLowerCase();
-  let priority = 1;
-  if (["urgent", "critical", "asap", "high priority"].some((k) => lower.includes(k))) priority = 0;
-  else if (lower.includes("low priority") || lower.includes("nice to have")) priority = 2;
+  let priority: PlanningPriority = "P2";
+  if (["urgent", "critical", "asap", "high priority"].some((k) => lower.includes(k))) priority = "P1";
+  else if (lower.includes("low priority") || lower.includes("nice to have")) priority = "P3";
   return { title, description, priority, acceptanceCriteria: bullets };
 }
 
@@ -607,7 +608,7 @@ function buildBoard(initiativeId: string): InitiativeBoardView {
   let openReqTotal = 0;
   [...stories.values()]
     .filter((s) => s.epicId === epic.id && s.status !== "Deleted")
-    .sort((a, b) => a.priority - b.priority)
+    .sort((a, b) => a.priority.localeCompare(b.priority))
     .forEach((story) => {
       const execId = executionByStory.get(story.id);
       const exec = execId ? executions.get(execId) : undefined;
@@ -802,7 +803,7 @@ export const mockServer = {
       epicId: input.epicId,
       title: input.title,
       description: input.description ?? "",
-      priority: input.priority ?? 1,
+      priority: input.priority ?? "P2",
       status: "Draft",
       acceptanceCriteria: (input.acceptanceCriteria ?? [])
         .filter((c) => c.trim())
@@ -822,7 +823,7 @@ export const mockServer = {
       ...existing,
       title: input.title,
       description: input.description ?? "",
-      priority: input.priority ?? 1,
+      priority: input.priority ?? "P2",
       acceptanceCriteria: (input.acceptanceCriteria ?? [])
         .filter((c) => c.trim())
         .map((c) => ({ id: uid("ac"), description: c })),

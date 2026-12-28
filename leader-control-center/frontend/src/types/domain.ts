@@ -20,6 +20,19 @@ export interface Resource {
 
 export type PlanningStatus = "Draft" | "Ready" | "Archived" | "Deleted";
 export type TaskPlanningStatus = "Draft" | "Ready" | "Cancelled";
+// spec 012 FR-1: how far work reported from outside has come.
+export type Progress =
+  | "Idea"
+  | "NotStarted"
+  | "Blocked"
+  | "InProgress"
+  | "Staging"
+  | "DevDone"
+  | "Paused"
+  | "InReview"
+  | "Releasing"
+  | "Approved";
+export type PlanningPriority = "P0" | "P1" | "P2" | "P3" | "P4"; // spec 012 FR-2
 export type PlanningMode = "Structured" | "GoalOriented";
 
 // spec 006 FR-1: owner of a planning item; accountId = external tracker account id.
@@ -44,6 +57,7 @@ export interface SourceFields {
   eta?: string | null; // estimated time of arrival, YYYY-MM-DD
   externalLink?: ExternalLink | null;
   products?: string[]; // spec 011 FR-1
+  progress?: Progress | null; // spec 012 FR-1
 }
 
 export interface Initiative extends Resource, SourceFields {
@@ -63,7 +77,7 @@ export interface Epic extends Resource, SourceFields {
   title: string;
   description: string;
   status: PlanningStatus;
-  priority?: number | null;
+  priority?: PlanningPriority | null;
   assignee?: Assignee | null;
 }
 
@@ -71,7 +85,7 @@ export interface Story extends Resource, SourceFields {
   epicId: string; // its Epic or, without one, its Initiative (spec 008)
   title: string;
   description: string;
-  priority: number;
+  priority: PlanningPriority;
   status: PlanningStatus;
   acceptanceCriteria: AcceptanceCriteria[];
   // Set when the story was authored from a workflow definition template.
@@ -92,7 +106,7 @@ export interface AcceptanceCriteria {
 export interface StoryDraft {
   title: string;
   description: string;
-  priority: number;
+  priority: PlanningPriority;
   acceptanceCriteria: string[];
 }
 
@@ -106,7 +120,7 @@ export interface CreateStoryInput {
   epicId: string;
   title: string;
   description?: string;
-  priority?: number;
+  priority?: PlanningPriority;
   acceptanceCriteria?: string[];
   workflowDefinitionId?: string;
   templateInput?: Record<string, unknown>;
@@ -115,7 +129,7 @@ export interface CreateStoryInput {
 export interface UpdateStoryInput {
   title: string;
   description?: string;
-  priority?: number;
+  priority?: PlanningPriority;
   acceptanceCriteria?: string[];
 }
 
@@ -132,7 +146,7 @@ export interface Task extends Resource, SourceFields {
   goal?: string;
   successCriteria?: string[];
   description?: string; // spec 007
-  priority?: number | null;
+  priority?: PlanningPriority | null;
   assignee?: Assignee | null;
 }
 

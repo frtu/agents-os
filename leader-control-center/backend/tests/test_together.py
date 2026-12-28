@@ -18,7 +18,7 @@ from tests.test_obsidian import (  # noqa: F401  (base: fixture)
     note,
     post,
     pytestmark,
-    tree,
+    tree as notes_tree,
 )
 from tests.test_workspaces import get, issue
 
@@ -29,8 +29,15 @@ JIRA = "https://jira.example.com"
 def client(base, monkeypatch):  # noqa: F811
     monkeypatch.setenv("JIRA_BASE_URL", JIRA)
     monkeypatch.setenv("LCC_EXTENSION", "obsidian,jira")
+    monkeypatch.setenv("LCC_STORAGE", "core")  # imports into notes: test_exchange.py
     with TestClient(create_app()) as c:
         yield c
+
+
+def tree(client) -> None:
+    """New Initiatives go to the database here, unless the call names a folder."""
+    notes_tree(type("Garden", (), {"post": staticmethod(
+        lambda url, json, params: client.post(url, json=json, params={"workspace": "garden"}))}))
 
 
 def ids(rows: list[dict]) -> list[str]:
@@ -132,6 +139,7 @@ def test_first_extension_is_the_primary_ac8_ac11(base, monkeypatch, order: str) 
     issues = [issue("PROJ-1", "Epic"), issue("PROJ-2", parent="PROJ-1"),
               issue("PROJ-3", "Sub-task", "PROJ-2")]
     monkeypatch.setenv("LCC_EXTENSION", order)
+    monkeypatch.setenv("LCC_STORAGE", "core")
     with TestClient(create_app()) as c:
         for ini in get(c, "/initiatives"):  # only what this test creates
             c.post(f"{BASE}/initiatives/{ini['initiative']['id']}/delete")
@@ -175,7 +183,7 @@ def test_first_extension_is_the_primary_ac8_ac11(base, monkeypatch, order: str) 
         assert epics == (["epic-one", "PROJ-1"] if notes_first else ["PROJ-1", "epic-one"])
 
         made = post(c, "/initiatives", {"title": "New"})
-        assert (made["source"] == "obsidian") == notes_first
+        assert made["source"] != "obsidian"  # spec 012 FR-6: LCC_STORAGE, not the primary
         # an issue that is a note: skipped when notes are primary, else stored
         note(base, "Five", Kind="story", Parent='"[[epic-one]]"', Ref_link=link("PROJ-5"))
         assert import_(c, issue("PROJ-5")) == [

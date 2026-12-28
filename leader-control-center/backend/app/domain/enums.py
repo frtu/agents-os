@@ -26,6 +26,32 @@ class TaskPlanningStatus(StrEnum):
     CANCELLED = "Cancelled"
 
 
+class Progress(StrEnum):
+    """spec 012 FR-1: how far work reported from outside has come. English and
+    fixed; notes' labels and tracker names are mapped onto it."""
+
+    IDEA = "Idea"
+    NOT_STARTED = "NotStarted"
+    BLOCKED = "Blocked"
+    IN_PROGRESS = "InProgress"
+    STAGING = "Staging"
+    DEV_DONE = "DevDone"
+    PAUSED = "Paused"
+    IN_REVIEW = "InReview"
+    RELEASING = "Releasing"
+    APPROVED = "Approved"
+
+
+class PlanningPriority(StrEnum):
+    """spec 012 FR-2: P0 is the highest."""
+
+    P0 = "P0"
+    P1 = "P1"
+    P2 = "P2"
+    P3 = "P3"
+    P4 = "P4"
+
+
 class PlanningMode(StrEnum):
     STRUCTURED = "Structured"
     GOAL_ORIENTED = "GoalOriented"

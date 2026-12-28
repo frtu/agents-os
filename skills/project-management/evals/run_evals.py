@@ -60,7 +60,7 @@ def main():
     embed_text = files.get("wiki/projects/project management embed.base", "")
     check("E1 a-create-project-pages-and-dashboard",
           code == 0 and statuses.count("written") == 2 and "base-written" in statuses
-          and "Kind: project" in page_text and "Kind.contains" in base_text
+          and "Kind: 0-Project" in page_text and "Kind.contains" in base_text
           and "Project == this.file" in embed_text,
           f"statuses={statuses}")
 
@@ -107,7 +107,7 @@ def main():
               codes == [0, 0, 0, 0] and code5 == 0
               and 'Parent: "[[story-build-the-first-bed]]"' in task
               and 'Project: "[[initiative-plan-a-garden]]"' in task
-              and "Kind: project" in files5.get(GARDEN, "")
+              and "Kind: 0-Project" in files5.get(GARDEN, "")
               and "wiki/projects/epic-raised-beds/story-build-the-first-bed.md" in files5
               and "wiki/projects/initiative-plan-a-garden/bug-bed-leaks-soil.md" in files5,
               f"codes={codes + [code5]}")
@@ -158,7 +158,7 @@ def main():
         check("E8 h-modify-and-soft-delete",
               code8 == code9 == 0
               and [r["status"] for r in report8["results"] + report9["results"]] == ["modified", "deleted"]
-              and "Status: in progress\n" in changed and 'Owner: "Sam"\n' in changed
+              and "Status: 3-In progress\n" in changed and 'Owner: "Sam"\n' in changed
               and "Deleted" not in changed and "Deleted: true\n" in gone
               and gone.split("---\n", 2)[2] == before.split("---\n", 2)[2]
               and base.count("Deleted != true") == base.count("  - type: ") - 1

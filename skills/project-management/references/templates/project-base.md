@@ -4,7 +4,8 @@
 vault into one dashboard. Pairs with `embed-base.md` (the views embedded in
 pages) and the page templates (the rows it lists).*
 
-Script-rendered as is, no placeholders. The file name comes from `--base-name`.
+Script-rendered. `Kind` and `Status` filters hold codes, replaced by the labels of
+`config/labels.json`. The file name comes from `--base-name`.
 
 ```yaml
 filters:
@@ -20,7 +21,7 @@ views:
       and:
         - Deleted != true
         - Kind.contains("project")
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
     groupBy:
       property: Product
       direction: ASC
@@ -42,7 +43,7 @@ views:
       and:
         - Deleted != true
         - Kind.contains("epic")
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
     groupBy:
       property: Parent
       direction: ASC
@@ -66,7 +67,7 @@ views:
         - or:
             - Kind.contains("story")
             - Kind.contains("bug")
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
     groupBy:
       property: Project
       direction: ASC
@@ -89,7 +90,7 @@ views:
       and:
         - Deleted != true
         - Kind.contains("task")
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
     groupBy:
       property: Project
       direction: ASC
@@ -111,7 +112,7 @@ views:
       and:
         - Deleted != true
         - Kind.contains("idea")
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
     order:
       - file.name
       - Product
@@ -126,7 +127,7 @@ views:
     filters:
       and:
         - Deleted != true
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
         - or:
             - Status.contains("blocked")
             - and:
@@ -151,7 +152,7 @@ views:
       and:
         - Deleted != true
         - Kind.contains("project")
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
     groupBy:
       property: Status
       direction: ASC
@@ -170,7 +171,7 @@ views:
     filters:
       and:
         - Deleted != true
-        - Status.contains("completed")
+        - Status.contains("approved")
     order:
       - file.name
       - Kind

@@ -2,8 +2,8 @@
 
 The notes keep to the Obsidian control center, everything else to the Jira one. One of
 the two is the primary: reads hold its items first, and an issue on both sides shows as
-its item only. A command goes to the side that holds the item. Nothing is copied
-between the two."""
+its item only. A command goes to the side that holds the item; new Initiatives and
+imported issues go to the storage side (spec 012 FR-6). Nothing is copied between the two."""
 from __future__ import annotations
 
 import logging
@@ -14,8 +14,10 @@ from app.domain.models import WorkspaceRef
 from app.extensions.jira.control_center import JiraControlCenter
 from app.extensions.jira.links import SOURCE
 from app.extensions.jira.models import JiraLinkView
+from app.extensions.jira.sync import JiraSyncService
 from app.extensions.obsidian.control_center import ObsidianControlCenter
 from app.extensions.obsidian.skill import NotAvailableError
+from app.extensions.together.notes import NoteLinks, NoteStore
 
 log = logging.getLogger("uvicorn.error")
 
@@ -32,16 +34,20 @@ def _jira_key(item) -> str | None:
 class TogetherControlCenter(JiraControlCenter):
     notes: ObsidianControlCenter
     notes_first = True  # notes are the primary side (FR-8)
+    store_in_notes = True  # spec 012 FR-6
     with_store = True  # False on a workspace folder, which holds notes only
 
     @classmethod
     def combine(cls, jira: JiraControlCenter, notes: ObsidianControlCenter,
-                notes_first: bool = True) -> "TogetherControlCenter":
+                notes_first: bool = True, storage: str = "") -> "TogetherControlCenter":
         both = cls._of(jira, notes)
         both.notes_first = notes_first
+        both.store_in_notes = storage == "obsidian" if storage else notes_first
         jira.jira_links.elsewhere = both._linked_notes  # FR-9
         jira.jira_links.prefer_elsewhere = notes_first
-        log.info("Jira and Obsidian together; primary: %s", "obsidian" if notes_first else "jira")
+        log.info("Jira and Obsidian together; primary: %s; new items stored in %s",
+                 "obsidian" if notes_first else "jira",
+                 "obsidian" if both._to_notes else "core")
         return both
 
     @classmethod
@@ -50,6 +56,7 @@ class TogetherControlCenter(JiraControlCenter):
         both = cls(jira.store, jira.engine, jira.jira_links, jira.jira_sync)
         both.schedules, both.activities, both.notes = jira.schedules, jira.activities, notes
         both.notes_first = getattr(jira, "notes_first", True)
+        both.store_in_notes = getattr(jira, "store_in_notes", True)
         return both
 
     def __getattr__(self, name: str):
@@ -69,6 +76,24 @@ class TogetherControlCenter(JiraControlCenter):
     def _notes_on(self) -> bool:  # FR-10
         planning = self.notes.planning
         return bool(planning.workspace) and not planning.config.missing()
+
+    @property
+    def _to_notes(self) -> bool:
+        """Do new items become notes? A workspace folder holds nothing else."""
+        return self._notes_on and (self.store_in_notes or not self.with_store)
+
+    def sync_for(self, item_id: str | None = None, *collections: str) -> JiraSyncService:
+        """spec 012 FR-7, FR-12, FR-13."""
+        known = [c for c in collections if c in ("initiatives", "epics", "stories", "tasks")]
+        if item_id and known:
+            to_notes = self._is_note(item_id, *known)
+        else:
+            to_notes = self._to_notes
+        if not to_notes:
+            return self.jira_sync
+        store = NoteStore(self.store, self.notes.planning, self.jira_links.config)
+        links = NoteLinks(store, self.jira_links.config)
+        return JiraSyncService(store, links, self.jira_links.config, self.jira_sync.port)
 
     def _is_note(self, item_id: str, *collections: str) -> bool:
         return self._notes_on and any(
@@ -167,7 +192,7 @@ class TogetherControlCenter(JiraControlCenter):
 
     # -- commands ------------------------------------------------------------------------
     def create_initiative(self, *args, **kwargs):
-        if not (self._notes_on and (self.notes_first or not self.with_store)):
+        if not self._to_notes:
             return super().create_initiative(*args, **kwargs)
         return self.jira_links.initiative(self.notes.create_initiative(*args, **kwargs))
 

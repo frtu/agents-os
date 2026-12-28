@@ -6,6 +6,7 @@ from __future__ import annotations
 from app.domain.board import column_for, empty_columns
 from app.domain.decisions import actions_for
 from app.domain.enums import (
+    PlanningPriority,
     DecisionKind,
     NotificationStatus,
     PlanningStatus,
@@ -14,6 +15,7 @@ from app.domain.enums import (
 )
 from app.domain.events import MessageType
 from app.domain.models import (
+    DEFAULT_PRIORITY,
     Artifact,
     Capability,
     Decision,
@@ -70,11 +72,11 @@ def _draft_from_message(message: str) -> StoryDraft:
     description = "\n".join(prose).strip() or text
     lower = text.lower()
     if any(k in lower for k in ("urgent", "critical", "asap", "high priority")):
-        priority = 0
+        priority = PlanningPriority.P1
     elif "low priority" in lower or "nice to have" in lower:
-        priority = 2
+        priority = PlanningPriority.P3
     else:
-        priority = 1
+        priority = DEFAULT_PRIORITY
     return StoryDraft(
         title=title, description=description, priority=priority,
         acceptance_criteria=bullets,
@@ -170,9 +172,15 @@ class ControlCenter:
             open_human_requests=open_total,
         )
 
-    def get_stories(self, initiative_id: str | None = None) -> list[StoryCardView]:
+    def get_stories(self, initiative_id: str | None = None,
+                    epic_id: str | None = None) -> list[StoryCardView]:
         """The boards' cards as one list (spec 010 FR-1, FR-2). Built on get_board,
         so an extension that overrides the board gets the matching list (FR-3)."""
+        if epic_id:  # spec 012 FR-10
+            epic = next((e for e in self.get_epics(initiative_id) if e.id == epic_id), None)
+            if epic is None:
+                raise NotFoundError(f"Epic not found: {epic_id}")
+            return [c for c in self.get_stories(epic.initiative_id) if c.story.epic_id == epic_id]
         ids = [initiative_id] if initiative_id else [
             s.initiative.id for s in self.get_initiatives()]
         return [card for i in ids for cards in self.get_board(i).columns.values()
@@ -185,9 +193,12 @@ class ControlCenter:
         return [e for s in self.get_initiatives() for e in s.epics]
 
     def get_tasks(self, story_id: str | None = None,
-                  initiative_id: str | None = None) -> list[Task]:
+                  initiative_id: str | None = None,
+                  epic_id: str | None = None) -> list[Task]:
         """Tasks of the boards' Stories (spec 010 FR-7)."""
-        ids = [c.story.id for c in self.get_stories(initiative_id)]
+        ids = [c.story.id for c in self.get_stories(initiative_id, epic_id)]
+        if epic_id:
+            ids.append(epic_id)  # a note may put a Task directly under its Epic
         if story_id:
             if story_id not in ids:
                 raise NotFoundError(f"Story not found: {story_id}")
@@ -308,7 +319,7 @@ class ControlCenter:
 
     def create_story(
         self, epic_id: str, title: str, description: str = "",
-        priority: int = 1, acceptance_criteria: list[str] | None = None,
+        priority: PlanningPriority = DEFAULT_PRIORITY, acceptance_criteria: list[str] | None = None,
         workflow_definition_id: str | None = None,
         template_input: dict | None = None,
         assignee: Assignee | None = None,
@@ -332,7 +343,7 @@ class ControlCenter:
 
     def update_story(
         self, story_id: str, title: str, description: str = "",
-        priority: int = 1, acceptance_criteria: list[str] | None = None,
+        priority: PlanningPriority = DEFAULT_PRIORITY, acceptance_criteria: list[str] | None = None,
         assignee=KEEP, products=KEEP,
     ) -> Story:
         story = self.store.stories.get(story_id)

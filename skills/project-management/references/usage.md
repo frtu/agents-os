@@ -15,8 +15,10 @@ scripts/project-management.sh "Build the First Bed" --kind story --parent "Raise
 scripts/project-management.sh "Buy Planks" --kind task --parent "Build the First Bed"
 scripts/project-management.sh "Paint It" --kind task --parent "Build the First Bed" --owner "Alice"
 scripts/project-management.sh --portfolio README.md --product "wiki/Seeds.md"   # trackers only
-scripts/project-management.sh "Raised Beds" --set "Status=in progress" --set Owner=Sam
+scripts/project-management.sh "Raised Beds" --set "Status=3-In progress" --set Owner=Sam
 scripts/project-management.sh "Raised Beds" --delete          # soft delete: Deleted: true
+scripts/project-management.sh "Dig" --kind story --parent "Raised Beds" --with Status=idea --with Priority=P1
+scripts/project-management.sh --convert --dry-run             # old labels and flat folder → current ones
 scripts/project-management.sh --test                          # unit tests (offline)
 python3 evals/run_evals.py                                    # evals (offline)
 ```
@@ -27,10 +29,13 @@ Requires `python3` (stdlib only). No venv, no third-party packages.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `names...` | none | One page per name. Required unless `--portfolio` or `--product` is given |
+| `names...` | none | One page per name. Required unless `--portfolio`, `--product` or `--convert` is given |
 | `--portfolio README` | none | Add or refresh the portfolio tracker in a workspace README (vault-relative, repeatable) |
 | `--product PAGE` | none | Add or refresh the product tracker in a product page (vault-relative, repeatable) |
-| `--set KEY=VALUE` | none | Change a property of the named **existing** pages (repeatable; an empty value clears it): `Priority`, `Effort`, `Status`, `Due-date`, `Owner`, `Ref link`, `Doc link`, `Description`, `Product` (one `--set` per product; replaces the list). Also sets `Last Updated` |
+| `--set KEY=VALUE` | none | Change a property of the named **existing** pages (repeatable; an empty value clears it): `Priority`, `Effort`, `Status`, `Due-date`, `Owner`, `Ref link`, `Doc link`, `Description`, `Product` (one `--set` per product; replaces the list), `Title` (the heading; the file name stays). `Status` and `Priority` take a label, code or alias of `config/labels.json`. Also sets `Last Updated` |
+| `--with KEY=VALUE` | none | Same keys, on the **new** pages of the run, except `Owner`, `Product` and `Title`, which have their own options |
+| `--title TEXT` | the name | Heading of the new page when it differs from its name, e.g. two items with the same title. One page only |
+| `--convert` | off | Bring the existing pages of the notes folder to the current labels, move the ones lying directly in it to their epic's or initiative's folder, and update the filters of its bases. File names do not change, so links by name hold; links by path do not. Values it does not know are kept and reported |
 | `--delete` | off | Soft-delete the named existing pages: `Deleted: true`, the file stays. Undo by removing the property |
 | `--kind KIND` | `project` | `project` (or `initiative`), `epic`, `story`, `bug`, `task`. With `--set` / `--delete`: optional, only match pages of that kind |
 | `--parent NAME` | none | Parent note; required for every kind except `project`; `Project` is filled from it. The prefixed stem (`epic-raised-beds`) or the plain name (`Raised Beds`) |
@@ -77,7 +82,7 @@ link to its page, so create the product page first. `Tags` are set on create onl
 
 Status vocabulary: `written`, `skipped-exists`, `base-written`, `base-exists`,
 `tracker-written`, `tracker-updated`, `tracker-ok`, `tracker-skipped`, `tracker-dry-run`,
-`modified`, `deleted`, `unchanged`, `dry-run`, `base-dry-run`, `ok` (vault-scan), `error` (with `detail`).
+`modified`, `deleted`, `unchanged`, `converted`, `dry-run`, `base-dry-run`, `ok` (vault-scan), `error` (with `detail`).
 A missing parent, or one of the wrong kind, gives `error` and writes nothing.
 `--set` and `--delete` look for the page by name in the whole vault, report one
 line per page and touch nothing else (no base file, no scan). None or several
@@ -110,7 +115,7 @@ re-point those pages.
 
 Notes are named `{prefix}-{slug}.md` and placed per the placement convention
 (`references/dictionary.md`): initiatives and epics get their own subfolder,
-leaves sit next to their parent. The `name` in the report is the stem
+leaves sit in the folder of their epic, else of their initiative. The `name` in the report is the stem
 (`initiative-plan-a-garden`); `--set`/`--delete` and `--parent` accept the
 plain name too and resolve it to the page wherever it sits. Pages from before
-the convention keep working — nothing moves them automatically.
+the convention keep working; only `--convert` moves them.

@@ -10,6 +10,14 @@ def _origins() -> list[str]:
     return [o.strip() for o in raw.split(",") if o.strip()]
 
 
+def storage_setting() -> str:
+    """spec 012 FR-6: where new planning items are stored; '' = the service's default."""
+    value = os.getenv("LCC_STORAGE", "").strip().lower()
+    if value not in ("", "core", "obsidian"):
+        raise ValueError(f"LCC_STORAGE must be core or obsidian (got {value!r})")
+    return value
+
+
 @dataclass(frozen=True)
 class Settings:
     # spec 003 FR-6: loopback by default; any other bind address is opt-in.

@@ -1,0 +1,29 @@
+{
+  "Kind": {
+    "project": { "label": "0-Project", "aliases": ["initiative", "1-Initiative"] },
+    "idea": { "label": "1-Idea", "aliases": [] },
+    "epic": { "label": "10-Epic", "aliases": [] },
+    "story": { "label": "11-Story", "aliases": [] },
+    "task": { "label": "12-Task", "aliases": [] },
+    "bug": { "label": "13-Bug", "aliases": [] }
+  },
+  "Status": {
+    "idea": { "label": "0-Idea", "aliases": ["draft", "intake"] },
+    "not-started": { "label": "1-Not Started", "aliases": ["not started", "unstarted", "backlog", "ready"] },
+    "blocked": { "label": "2-Blocked", "aliases": [] },
+    "in-progress": { "label": "3-In progress", "aliases": ["in progress"] },
+    "staging": { "label": "4-Staging for test", "aliases": ["staging for test"] },
+    "dev-done": { "label": "5-Done", "aliases": ["done", "development complete"] },
+    "paused": { "label": "6-Paused", "aliases": [] },
+    "review": { "label": "7-To be reviewed", "aliases": ["to be reviewed", "in review"] },
+    "release": { "label": "8-Release to prod", "aliases": ["release to prod"] },
+    "approved": { "label": "9-Approved", "aliases": ["completed"] }
+  },
+  "Priority": {
+    "p0": { "label": "P0-Critical", "aliases": ["critical", "highest"] },
+    "p1": { "label": "P1-High", "aliases": ["high"] },
+    "p2": { "label": "P2-Medium", "aliases": ["medium"] },
+    "p3": { "label": "P3-Low", "aliases": ["low"] },
+    "p4": { "label": "P4-Lowest", "aliases": ["lowest"] }
+  }
+}

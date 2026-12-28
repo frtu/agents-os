@@ -44,6 +44,7 @@ _specs_/features/
 | [009-obsidian-workspaces](./009-obsidian-workspaces/spec.md) | Implemented | Planning on Obsidian workspaces through the `project-management` skill: create, retrieve, modify, soft delete (`Deleted: true`); what the skill lacks (rename, start…) is Not available. |
 | [010-story-list-and-extension-start](./010-story-list-and-extension-start/spec.md) | Implemented | Lists of Stories, Epics, Tasks, Executions, Artifacts, Decisions; `start.sh --extension jira\|obsidian\|jira,obsidian`; Jira and Obsidian together; usual API docs addresses redirect. |
 | [011-product-workspaces](./011-product-workspaces/spec.md) | Implemented | `products` on planning items (`Product` on notes), recorded on import; `?workspace=` narrows every list to a notes folder or a product. |
+| [012-planning-storage-and-exchange](./012-planning-storage-and-exchange/spec.md) | Implemented | `LCC_STORAGE` sends imports to the database or to notes; progress and `P0`…`P4` on one vocabulary; export of an Epic to Jira. |
 
 ## Before this model (area specs only)
 

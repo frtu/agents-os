@@ -93,7 +93,7 @@ def test_migrations_idempotent_ac2(migrated: str) -> None:
     versions = {r[0] for r in rows}
     assert versions == {"V1__aggregates.sql", "V2__schema_migrations.sql",
                         "V3__planning_columns.sql", "V4__parent_id.sql",
-                        "V5__rename_eta.sql"}
+                        "V5__rename_eta.sql", "V6__priority_levels.sql"}
     assert all(r[1] == 1 for r in rows)
 
 
@@ -290,9 +290,9 @@ def test_planning_columns_match_documents_spec007_ac1(migrated: str) -> None:
     who = Assignee(display_name="Alice", account_id="acc-1")
     eta = {"source": "jira", "eta": "2027-01-06"}
     store.create_initiative("Garden", "Beds", id="PROJ", assignee=who, **eta)
-    store.create_epic("PROJ", "Spring", "Sow", 1, who, id="PROJ-1", **eta)
-    store.create_story("PROJ-1", "Seeds", "Tomatoes", 0, id="PROJ-2", assignee=who, **eta)
-    store.create_task("PROJ-2", "Dig", "Deep", 2, who, id="PROJ-3", **eta)
+    store.create_epic("PROJ", "Spring", "Sow", "P2", who, id="PROJ-1", **eta)
+    store.create_story("PROJ-1", "Seeds", "Tomatoes", "P1", id="PROJ-2", assignee=who, **eta)
+    store.create_task("PROJ-2", "Dig", "Deep", "P3", who, id="PROJ-3", **eta)
     db = PgDatabase(migrated)
     try:
         db.save(store)
@@ -305,12 +305,38 @@ def test_planning_columns_match_documents_spec007_ac1(migrated: str) -> None:
             f"SELECT collection, id, {cols} FROM lcc.aggregates").fetchall()}
     day = date(2027, 1, 6)
     assert rows[("initiatives", "PROJ")] == ("jira", "Garden", "Beds", "Alice", None, day)
-    assert rows[("epics", "PROJ-1")] == ("jira", "Spring", "Sow", "Alice", 1, day)  # AC-11
-    assert rows[("stories", "PROJ-2")] == ("jira", "Seeds", "Tomatoes", "Alice", 0, day)
-    assert rows[("tasks", "PROJ-3")] == ("jira", "Dig", "Deep", "Alice", 2, day)
+    assert rows[("epics", "PROJ-1")] == ("jira", "Spring", "Sow", "Alice", "P2", day)  # AC-11
+    assert rows[("stories", "PROJ-2")] == ("jira", "Seeds", "Tomatoes", "Alice", "P1", day)
+    assert rows[("tasks", "PROJ-3")] == ("jira", "Dig", "Deep", "Alice", "P3", day)
     others = [v for (c, _), v in rows.items()
               if c not in ("initiatives", "epics", "stories", "tasks")]
     assert others and all(v == (None,) * 6 for v in others)
+
+
+def test_priorities_become_levels_spec012_ac2(migrated: str) -> None:
+    """spec 012 AC-2: V6 converts numbers, in the documents and in the column."""
+    import json
+    from pathlib import Path
+
+    import psycopg
+
+    import migration.run as runner
+
+    script = (Path(runner.__file__).parent / "V6__priority_levels.sql").read_text()
+    with psycopg.connect(migrated, autocommit=True) as conn:
+        conn.execute("DELETE FROM lcc.aggregates")
+        for collection, id_, value in (("stories", "a", 0), ("stories", "b", 1), ("epics", "c", 2),
+                                       ("tasks", "d", 9), ("tasks", "e", None),
+                                       ("human_requests", "f", "high")):
+            conn.execute("INSERT INTO lcc.aggregates(collection, id, ord, data) VALUES (%s,%s,0,%s)",
+                         (collection, id_, json.dumps({"priority": value})))
+        for _ in range(2):  # a second run changes nothing
+            conn.execute(script)
+            rows = {r[0]: r[1:] for r in conn.execute(
+                "SELECT id, data->>'priority', priority FROM lcc.aggregates")}
+            assert rows == {"a": ("P1", "P1"), "b": ("P2", "P2"), "c": ("P3", "P3"),
+                            "d": ("P4", "P4"), "e": (None, None), "f": ("high", None)}
+        conn.execute("DELETE FROM lcc.aggregates")
 
 
 def test_parent_id_links_the_hierarchy_spec007_ac9_spec008_ac8(migrated: str) -> None:

@@ -26,7 +26,7 @@ views:
             - Project == this.file
             - Product.contains(this.file)
         - Kind.contains("project")
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
     order:
       - file.name
       - Status
@@ -48,7 +48,7 @@ views:
             - Project == this.file
             - Product.contains(this.file)
         - Kind.contains("epic")
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
     order:
       - file.name
       - Status
@@ -72,7 +72,7 @@ views:
         - or:
             - Kind.contains("story")
             - Kind.contains("bug")
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
     order:
       - file.name
       - Status
@@ -95,7 +95,7 @@ views:
             - Project == this.file
             - Product.contains(this.file)
         - Kind.contains("task")
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
     order:
       - file.name
       - Status
@@ -114,7 +114,7 @@ views:
       and:
         - file.inFolder(this.file.folder)
         - Kind.contains("project")
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
     order:
       - file.name
       - Status
@@ -134,7 +134,7 @@ views:
       and:
         - file.inFolder(this.file.folder)
         - Kind.contains("epic")
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
     groupBy:
       property: Project
       direction: ASC
@@ -158,7 +158,7 @@ views:
         - or:
             - Kind.contains("story")
             - Kind.contains("bug")
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
     groupBy:
       property: Project
       direction: ASC
@@ -180,7 +180,7 @@ views:
     filters:
       and:
         - file.inFolder(this.file.folder)
-        - '!Status.contains("completed")'
+        - '!Status.contains("approved")'
         - or:
             - Status.contains("blocked")
             - and:
@@ -223,7 +223,7 @@ rename a view here and in the page templates together.
 | `Product.contains(this.file)` | Items whose `Product` lists the page. Set `Product` on epics too, or they do not show on a product page |
 | `file.inFolder(this.file.folder)` | Everything in the page's folder and below: the portfolio |
 | `Kind.contains("epic")` | One kind; several go under `or` |
-| `!Status.contains("completed")` | Active work |
+| `!Status.contains("approved")` | Active work |
 | `Deleted != true` | Everything except soft-deleted items; a page without the property is kept. On the whole file here, on each view of the dashboard |
 | Blocked, or `note["Due-date"] < today()` | What needs attention |
 

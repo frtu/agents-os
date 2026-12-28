@@ -32,7 +32,7 @@ from app.api.routers import (
     workflows,
 )
 from app.application.service import build_control_center
-from app.config import settings
+from app.config import settings, storage_setting
 
 if TYPE_CHECKING:
     from app.ui.client import ConsoleApi
@@ -88,6 +88,10 @@ async def lifespan(app: FastAPI):
             "anyone who can reach this port can drive it. Set HOST=127.0.0.1 to keep it local.",
             settings.host,
         )
+    storage = storage_setting()
+    if storage and storage not in app.state.storages:  # spec 012 FR-6
+        raise ValueError(f"LCC_STORAGE={storage} cannot be used: this service stores planning "
+                         f"items in {', '.join(sorted(app.state.storages))} (see LCC_EXTENSION)")
     app.state.control_center = build_control_center()
     tick_task: asyncio.Task | None = None
     if settings.simulation_tick_seconds > 0:
@@ -128,6 +132,8 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
         docs_url="/api",  # Swagger UI; routes live under /api/v1
     )
+
+    app.state.storages = {"core"}  # an extension adds its own (spec 012 FR-6)
 
     app.add_middleware(
         CORSMiddleware,

@@ -2,7 +2,7 @@
 subclassing, so core responses stay unchanged when the extension is not loaded."""
 from __future__ import annotations
 
-from app.domain.enums import BoardColumn, StrEnum
+from app.domain.enums import BoardColumn, Progress, StrEnum
 from app.domain.models import (  # noqa: F401  (Assignee/KEEP re-exported)
     KEEP,
     Assignee,
@@ -115,6 +115,7 @@ class JiraPullBody(Schema):
 
 
 class JiraPushBody(Schema):
+    children: bool = False  # spec 012 FR-13: an Epic with its unlinked Stories and Tasks
     dry_run: bool = False
     prefer: SyncPreference | None = None
 
@@ -161,3 +162,29 @@ class SyncReport(Schema):
     dry_run: bool
     items: list[SyncItem] = []
     counts: dict[str, int] = {}
+
+
+class ExportItem(Schema):
+    """spec 012 FR-11: one issue to create, with the type names to try, best first."""
+
+    collection: str
+    item_id: str
+    kind: str
+    issue_types: list[str]
+    subtask: bool = False
+    parent_item_id: str | None = None
+    parent_key: str | None = None  # None: created earlier in the same export
+    summary: str
+    description: str = ""
+    assignee: Assignee | None = None
+    due_date: str | None = None
+    priority: str | None = None
+    progress: Progress | None = None
+    status_will_differ: bool = False  # the status is not sent
+
+
+class JiraExport(Schema):
+    epic_id: str
+    project_key: str | None = None
+    items: list[ExportItem] = []
+    skipped: list[SyncItem] = []

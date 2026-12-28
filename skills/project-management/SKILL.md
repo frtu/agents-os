@@ -13,7 +13,7 @@ description: >
   scaffolds a running PM system) and /bootstrap-python (creates a code
   project, not a PM system).
 allowed-tools: Bash Read Glob Grep Write Edit Skill
-version: 0.8.0
+version: 0.9.0
 ---
 
 # Project Management — Obsidian project pages + one-big-base dashboard
@@ -38,8 +38,8 @@ the kind is the filename prefix, the parent decides the folder:
 | --- | --- | --- |
 | project / initiative | `initiative-{slug}/initiative-{slug}.md` — or `product-{line}/` with `--product-line` | `initiative-plan-a-garden/initiative-plan-a-garden.md` |
 | epic | its own `epic-{slug}/` subfolder of the notes dir | `epic-raised-beds/epic-raised-beds.md` |
-| story / bug | next to its parent (epic folder, else the initiative's) | `epic-raised-beds/story-…` or `initiative-plan-a-garden/bug-…` |
-| task | next to its parent (the story's or bug's folder) | `epic-raised-beds/task-…` |
+| story / bug | the folder of its epic, else of its initiative | `epic-raised-beds/story-…` or `initiative-plan-a-garden/bug-…` |
+| task | the folder of its story's or bug's epic | `epic-raised-beds/task-…` |
 
 Every note's stem (hence its id in tools that read the vault) is the prefixed
 one; `--set`/`--delete` accept both the plain name and the stem. A story or bug
@@ -59,6 +59,7 @@ folder.
 | `references/templates/embed-base.md` | Before embedding a view in a page, or adding or changing a filter |
 | `references/templates/portfolio-page.md` | Before adding the trackers to a workspace README |
 | `references/templates/product-page.md` | Before adding the trackers to a product page |
+| `config/labels.json` | When a `Kind`, `Status` or `Priority` label is needed, or must change |
 | `references/schema.md` | When the user asks for different/extra properties or statuses |
 | `references/usage.md` | Before the first script run in a session: options, statuses, exit codes |
 | `references/cases/README.md` | Only when adapting the scaffold to an unfamiliar vault layout |
@@ -79,6 +80,9 @@ folder.
      one: the product the user names, else the tracker project's name. A child
      gets its parent's when you give none. This skill takes a product, not a
      workspace: when another skill hands over a workspace name, that is the value.
+   - **Status and priority** — when known (`--with Status=… --with Priority=…`): the labels of
+     `config/labels.json`. A tracker's "Done" is `9-Approved`; `5-Done` only means
+     development is complete.
    - **Tracker pages** — a workspace `README.md` (`--portfolio`) or a product
      page (`--product`), when the user wants trackers embedded there.
    - **Vault root** — the folder containing `.obsidian/`; default `.`.
@@ -113,10 +117,13 @@ folder.
    instead; nothing is scaffolded:
 
    ```bash
-   …/project-management.sh "<Name>" --set "Status=in progress" --set "Owner=<who>"
+   …/project-management.sh "<Name>" --set "Status=3-In progress" --set "Owner=<who>"
    …/project-management.sh "<Name>" --set "Product=<Line>"   # repeat for several
    …/project-management.sh "<Name>" --delete      # Deleted: true, the file stays
    ```
+
+   **When a base is reported with "older labels"**, or pages lie flat in the notes folder,
+   run `--convert --dry-run`, show the user the result, and run `--convert` once they agree.
 
 3. **Verify the wiring.** Open the base in Obsidian (or ask the user to): the
    dashboard view must list every project note, and an embedded view inside a

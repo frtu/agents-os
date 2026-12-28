@@ -70,7 +70,7 @@ def test_project_epic_story_keep_plain_jira_ids_ac4(client, jira) -> None:  # no
     store = cc(client).store
     ini, epic = store.initiatives["PROJ"], store.epics["PROJ-1"]
     assert (ini.title, ini.source) == ("Garden club", "jira")
-    assert (epic.initiative_id, epic.title, epic.priority, epic.source) == ("PROJ", "Spring", 0, "jira")
+    assert (epic.initiative_id, epic.title, epic.priority, epic.source) == ("PROJ", "Spring", "P1", "jira")
     assert (store.stories["PROJ-2"].epic_id, store.stories["PROJ-3"].epic_id) == ("PROJ-1", "PROJ")
     assert not [e for e in store.epics if e.startswith("epic_PROJ")]
     assert [e["jiraKey"] for e in summary(client, "PROJ")["epics"]] == ["PROJ-1"]

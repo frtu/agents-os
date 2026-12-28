@@ -25,6 +25,7 @@ from app.api.schemas import (
 from app.extensions.jira.control_center import JiraControlCenter
 from app.extensions.jira.models import (
     JiraEpic,
+    JiraExport,
     JiraImportBody,
     JiraInitiative,
     JiraInitiativeBoardView,
@@ -61,12 +62,12 @@ async def find_jira_links(key: str, cc: JiraControlCenter = CC):
 @jira_router.put("/jira-links/{collection}/{item_id}", response_model=JiraLinkView)
 async def attach_jira_key(collection: str, item_id: str, body: JiraLinkBody,
                           cc: JiraControlCenter = CC):
-    return cc.jira_links.attach(collection, item_id, body.key)  # FR-3
+    return cc.sync_for(item_id, collection).links.attach(collection, item_id, body.key)  # FR-3
 
 
 @jira_router.delete("/jira-links/{collection}/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def detach_jira_key(collection: str, item_id: str, cc: JiraControlCenter = CC):
-    cc.jira_links.detach(collection, item_id)  # FR-4
+    cc.sync_for(item_id, collection).links.detach(collection, item_id)  # FR-4
 
 
 @jira_router.post("/jira/import", response_model=SyncReport)
@@ -76,22 +77,32 @@ async def import_from_jira(body: JiraImportBody, cc: JiraControlCenter = CC):
 
 @jira_router.post("/jira/pull", response_model=SyncReport)
 async def pull_from_jira(body: JiraPullBody, cc: JiraControlCenter = CC):
-    return cc.jira_sync.pull(body.key, body.dry_run, body.prefer,
-                             body.project_key, body.product)  # FR-15
+    return cc.sync_for().pull(body.key, body.dry_run, body.prefer,
+                              body.project_key, body.product)  # FR-15
 
 
 @jira_router.post("/jira/push/{collection}/{item_id}", response_model=SyncReport)
 async def push_to_jira(collection: str, item_id: str, body: JiraPushBody | None = None,
                        cc: JiraControlCenter = CC):
     body = body or JiraPushBody()
-    return cc.jira_sync.push(collection, item_id, body.dry_run, body.prefer)  # FR-16
+    return cc.push_to_jira(collection, item_id, body.dry_run, body.prefer,  # FR-16
+                           body.children)
+
+
+@jira_router.get("/jira/export", response_model=JiraExport)
+async def export_to_jira(
+    epic_id: Annotated[str, Query(alias="epicId")],
+    project_key: Annotated[str | None, Query(alias="projectKey")] = None,
+    cc: JiraControlCenter = CC,
+):
+    return cc.sync_for(epic_id, "epics").export(epic_id, project_key)  # spec 012 FR-11
 
 
 @jira_router.post("/jira/sync", response_model=SyncReport)
 async def sync_with_jira(body: JiraSyncBody, cc: JiraControlCenter = CC):
-    return cc.jira_sync.sync(body.direction, body.dry_run, body.prefer,  # FR-17
-                             body.push_new, body.initiative_id,
-                             body.project_key, body.product)
+    return cc.sync_for(body.initiative_id, "initiatives").sync(  # FR-17
+        body.direction, body.dry_run, body.prefer, body.push_new, body.initiative_id,
+        body.project_key, body.product)
 
 
 # --- extended core planning routes (same paths, extended models) -------------------------
@@ -143,18 +154,20 @@ async def list_epics(
 async def list_tasks(
     story_id: Annotated[str | None, Query(alias="storyId")] = None,
     initiative_id: Annotated[str | None, Query(alias="initiativeId")] = None,
+    epic_id: Annotated[str | None, Query(alias="epicId")] = None,
     cc: JiraControlCenter = CC,
 ):
-    return cc.get_tasks(story_id, initiative_id)
+    return cc.get_tasks(story_id, initiative_id, epic_id)
 
 
 @planning_router.get("/stories", response_model=list[JiraStoryCardView])
 async def list_stories(
     initiative_id: Annotated[str | None, Query(alias="initiativeId")] = None,
     initiative: Annotated[str | None, Query(description="Synonym of initiativeId")] = None,
+    epic_id: Annotated[str | None, Query(alias="epicId")] = None,
     cc: JiraControlCenter = CC,
 ):
-    return cc.get_stories(initiative_id or initiative)  # spec 010 FR-3
+    return cc.get_stories(initiative_id or initiative, epic_id)  # spec 010 FR-3
 
 
 @planning_router.post("/stories", response_model=JiraStory, status_code=201)

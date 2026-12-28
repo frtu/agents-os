@@ -26,6 +26,7 @@ from app.domain.models import (
     Epic,
     HumanRequest,
     Initiative,
+    NoteLink,
     Notification,
     Provider,
     Schedule,
@@ -50,6 +51,7 @@ _MAPPED = (
     ("epics", "epics", Epic),
     ("stories", "stories", Story),
     ("tasks", "tasks", Task),
+    ("note_links", "note_links", NoteLink),
     ("capabilities", "capabilities", Capability),
     ("providers", "providers", Provider),
     ("workflow_definitions", "workflow_definitions", WorkflowDefinition),
@@ -105,6 +107,14 @@ class PgDatabase:
                 "`cd backend && uv run python -m migration.run` (./start.sh applies "
                 "pending migrations automatically when DATABASE_URL is set)"
             ) from exc
+        if not self._conn.execute(
+                "SELECT 1 FROM information_schema.columns WHERE table_schema = %s AND "
+                "table_name = 'aggregates' AND column_name = 'priority' AND data_type = 'text'",
+                (SCHEMA,)).fetchone():
+            self._conn.close()  # spec 012 FR-2: saving would fail on the first P1
+            raise RuntimeError(
+                "PostgreSQL migration V6 is pending in this database — run "
+                "`cd backend && uv run python -m migration.run` (./start.sh does it)")
         self._lock = threading.Lock()
 
     # -- write-through -----------------------------------------------------

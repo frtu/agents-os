@@ -15,9 +15,10 @@ router = APIRouter(tags=["tasks"])
 async def list_tasks(
     story_id: Annotated[str | None, Query(alias="storyId")] = None,
     initiative_id: Annotated[str | None, Query(alias="initiativeId")] = None,
+    epic_id: Annotated[str | None, Query(alias="epicId")] = None,  # spec 012 FR-10
     cc: ControlCenter = Depends(get_control_center),
 ):
-    return cc.get_tasks(story_id, initiative_id)  # spec 010 FR-7
+    return cc.get_tasks(story_id, initiative_id, epic_id)  # spec 010 FR-7
 
 
 @router.post("/tasks/{task_id}/ready", status_code=status.HTTP_204_NO_CONTENT)

@@ -6,6 +6,7 @@ import re
 from typing import Callable
 
 from app.application.errors import InvariantError, NotFoundError
+from app.domain.board import planning_status
 from app.domain.enums import PlanningStatus
 from app.domain.events import MessageType
 from app.domain.models import Epic, ExternalLink, Initiative, Story, Task
@@ -111,8 +112,33 @@ class JiraLinks:
             source=SOURCE, **link.model_dump(exclude={"id", "collection", "item_id"})))
         if old_key != link.key:
             self._emit(link.collection, link.item_id, old_key, link.key, by)  # also persists
-        elif self.store.db is not None:
-            self.store.db.save(self.store)  # baseline only: persist without an event
+        else:
+            self._save()  # baseline only: persist without an event
+
+    def _save(self) -> None:
+        if self.store.db is not None:
+            self.store.db.save(self.store)
+
+    # -- what differs between the stored items and notes (spec 012 FR-7) --------------
+    def same(self, item, field: str, value) -> bool:
+        return getattr(item, field) == value
+
+    def patch(self, collection: str, item_id: str, **updates):
+        return patch_planning(self.store, collection, item_id, **updates)
+
+    @staticmethod
+    def project_of(initiative: Initiative) -> str | None:
+        """Key of the Jira project an Initiative stands for (spec 008 FR-7)."""
+        ext = initiative.external_link
+        if ext and ext.source == SOURCE and "-" not in ext.key:
+            return ext.key
+        return initiative.id if initiative.source == SOURCE else None
+
+    def initiative_of(self, project: str) -> Initiative | None:
+        """The Initiative of a Jira project; a live one when there are several."""
+        found = [i for i in self.store.initiatives.values() if self.project_of(i) == project]
+        found.sort(key=lambda i: i.status == PlanningStatus.DELETED)
+        return found[0] if found else self.store.initiatives.get(project)
 
     def _emit(self, collection, item_id, old_key, new_key, by) -> None:
         # FR-11: on the core bus, as a StoryUpdated for the item (clients refresh);
@@ -162,10 +188,12 @@ class JiraLinks:
 
 def patch_planning(store: Store, collection: str, item_id: str, **updates):
     """Apply fields pulled from Jira (FR-23), assignee included (core field,
-    spec 006): bumps version like any edit, never touches status or acceptance
-    criteria."""
+    spec 006): bumps version like any edit, never touches acceptance criteria. The
+    planning status follows the progress (spec 012 FR-5), except an Archived one."""
     items = getattr(store, collection)
     current = items[item_id]
+    if "progress" in updates and current.status in (PlanningStatus.DRAFT, PlanningStatus.READY):
+        updates["status"] = type(current.status)(planning_status(updates["progress"]).value)
     updated = current.model_copy(update={
         **updates, "version": current.version + 1, "updated_at": now()})
     items[item_id] = updated

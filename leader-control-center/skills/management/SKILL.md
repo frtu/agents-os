@@ -11,7 +11,7 @@ description: >
   go through the console or the API's commands. Not for editing the Control Center's code.
 allowed-tools: Bash(python3 *management/scripts/lcc_query.py*)
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # Control Center queries
@@ -32,7 +32,7 @@ $Q epics                              # every Epic with its Initiative (zero or 
 $Q epic EPIC_ID                       # the epic + its stories
 $Q stories column=Blocked             # every board; initiative=ID narrows
 $Q story STORY_ID                     # story + board column + execution + tasks
-$Q tasks STORY_ID
+$Q tasks STORY_ID                     # epic-tasks EPIC_ID: of all its stories
 $Q attention                          # open Human Requests, all initiatives
 $Q execution EXEC_ID                  # also: timeline, decisions, decision-history
 $Q schedules initiative=ID            # also: schedule ID, schedule-runs ID
@@ -58,6 +58,9 @@ $Q get /any/read/route                # escape hatch, GET under /api/v1
 | recurring, scheduled story | `schedules`, `schedule ID`, `schedule-runs ID` |
 | workflow template, blueprint | `workflows`, `workflow ID` |
 | capability, provider, model | `capabilities`, `providers` |
+| done, finished, in review, backlog | `progress=Approved`, `InReview`, `NotStarted` on `stories` / `epics`; `column=Completed` |
+| urgent, top priority | `priority=P0` (highest) … `P4` |
+| not in Jira yet | `jira-export EPIC_ID` |
 | Jira ticket, PROJ-123, "link to Jira" | `jira-links KEY`; filter rows on `jiraKey=`; `jira` for status |
 | owner, assigned to, who works on | filter `assignee.displayName=*name*` on `stories` / `epics` |
 

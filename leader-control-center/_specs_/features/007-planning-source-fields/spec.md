@@ -63,7 +63,8 @@ that says where it came from and when it is expected. Jira sub-tasks become Task
   Story, importing the parent first when needed. A sub-task whose parent cannot
   be a Story is skipped with the reason.
 - **FR-6:** Linked Tasks MUST be updated from Jira like Stories, and MUST NOT be
-  pushed to Jira.
+  pushed to Jira. (Amended 2026-12-27, [spec 012](../012-planning-storage-and-exchange/spec.md) FR-13: an unlinked Task can be
+  created there with its Epic; a linked one is still not updated.)
 - **FR-7:** Pull MUST copy the Jira due date to the estimated time of arrival.
 - **FR-8:** An imported issue without a parent Epic goes under the Initiative
   whose id is its Jira project key when one exists, else under `Misc`.

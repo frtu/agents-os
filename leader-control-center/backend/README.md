@@ -299,9 +299,17 @@ Try a sync with `{"dryRun": true}` first.
 **Without a token.** An agent with its own Jira login (for example an Atlassian MCP
 server, which signs in through the browser) can read the issues and hand them over:
 `POST /jira/import {"issues": [...]}`, each as Jira's REST API returns it, with the fields
-`summary, description, issuetype, parent, assignee, priority, updated, duedate, project`.
+`summary, description, issuetype, parent, assignee, priority, updated, duedate, project, status`.
+The [`jira-sync`](../skills/jira-sync/SKILL.md) skill does this, and the export below.
 Only `JIRA_BASE_URL` is needed. `JIRA_PROJECT_KEY` is optional everywhere: pull with
 `{"projectKey": "PROJ"}` or `{"key": "PROJ-1"}` instead.
+
+**Status, priority, issue types.** Jira's names, translations included, are mapped in
+`app/extensions/jira/mapping.json`. Add a name there when a report says it is missing.
+
+**Export.** `GET /jira/export?epicId=…` lists what Jira lacks; `POST /jira/push/epics/{id}`
+with `{"children": true}` creates it (token needed). Design and mapping tables:
+[`docs/designs/sync-design.md`](../docs/designs/sync-design.md).
 
 ## Jira and Obsidian together (spec 010)
 
@@ -310,9 +318,10 @@ Only `JIRA_BASE_URL` is needed. `JIRA_PROJECT_KEY` is optional everywhere: pull 
 
 | | `obsidian,jira` | `jira,obsidian` |
 | --- | --- | --- |
-| Listed first, and gets new initiatives | notes | stored items |
+| Listed first | notes | stored items |
+| New initiatives and imported issues, unless `LCC_STORAGE` says otherwise | notes | database |
 | Issue that is both a note (`Ref link`) and a stored item | the note shows | the stored item shows |
-| Jira pull / import of an issue that is a note | skipped | creates the stored item |
+| Import into the database (`LCC_STORAGE=core`) of an issue that is a note | skipped | creates the stored item |
 
 The other copy is only hidden from the planning lists, never changed; swap the order to see
 it. A command goes to the side that holds the item.
@@ -332,20 +341,19 @@ OBSIDIAN_WORKSPACES_PATH=~/Workspaces OBSIDIAN_WORKSPACE_DEFAULT=garden \
 - **Workspace:** `?workspace=<name>` on any call, else `OBSIDIAN_WORKSPACE_DEFAULT`. A name
   that is no folder is a product: the notes whose `Product` has it, in the default workspace. In
   Python: `ObsidianPlanning(config, workspace="garden")`, or `workspace=` per call.
-- **Available:** create, retrieve, modify (description, priority, assignee, ETA) and
+- **Available:** create, retrieve, modify (title, description, priority, assignee, ETA) and
   soft-delete Initiatives, Epics, Stories and Tasks; mark a Task ready. The id
-  is the note's name. The skill also adds its dashboard files on the first create.
+  is the note's name, the title its heading. The skill also adds its dashboard files on the first create.
 - **Soft delete:** the note gets `Deleted: true` and stays in the vault; remove the
   property to restore it. Children are not deleted.
-- **Not available (`501`):** what the skill does not have: rename, reorder, draft,
-  start, acceptance criteria, and values it cannot record on create
-  (description, ETA, acceptance criteria, a priority other than medium).
+- **Not available (`501`):** what the skill does not have: reorder, draft, start,
+  acceptance criteria and workflow definitions.
+- **Labels:** `Kind`, `Status` and `Priority` are those of the skill's `config/labels.json`.
 - **Assignee:** the note's `Owner`, on create and modify. Only the display name is
   kept: an external account id (e.g. Jira's) is accepted but not recorded.
   When the workspace has a page for that member (`people/members/`), `Owner` links to it:
   `[[page|display name]]`.
 - **Unchanged:** executions, catalog and Schedules still use the core store.
-  Run either this extension or the Jira one, not both.
 
 Contract: [`rest-api.md` → Obsidian workspaces](../_specs_/api/rest-api.md#obsidian-workspaces-spec-009).
 
@@ -380,6 +388,7 @@ Precedence in `start.sh`: CLI flags > shell environment > `backend/.env` > defau
 | `HOST` | `127.0.0.1` | backend bind address (`start.sh -h`); `0.0.0.0` exposes the unauthenticated API and logs a warning ([spec 003](../_specs_/features/003-runtime-health-and-local-bind/spec.md)) |
 | `PORT` | `8010` | backend port (`start.sh -p`); `start.sh` points the vite `/api` proxy at it |
 | `LCC_EXTENSION` | `core` | app `start.sh` serves (`-x`, `--extension`): `core`, `jira`, `obsidian`, or both as `obsidian,jira`, the first being the primary ([spec 010](../_specs_/features/010-story-list-and-extension-start/spec.md)) |
+| `LCC_STORAGE` | first of `LCC_EXTENSION` | where new initiatives and imported issues are stored: `core` (database) or `obsidian` (notes). A value the extensions cannot serve stops startup ([spec 012](../_specs_/features/012-planning-storage-and-exchange/spec.md)) |
 | `FRONTEND_PORT` | `5173` | vite dev server port (`start.sh -f`) |
 | `WITH_TEMPORAL` | `0` | `1` makes `start.sh` start and stop Temporal (see [Dependencies](#dependencies)) |
 | `SQLITE_PATH` | `../data/leader-control-center.db` | SQLite file path (project-root `data/`); dir is created on startup |
@@ -397,7 +406,7 @@ Precedence in `start.sh`: CLI flags > shell environment > `backend/.env` > defau
 | `JIRA_PROJECT_KEY` | *(unset)* | optional: default scope of a pull (`project = KEY`), and project of new issues whose parent is not in Jira |
 | `JIRA_JQL` | *(unset)* | sync scope override (JQL) |
 | `JIRA_EMAIL` · `JIRA_API_TOKEN` | *(unset)* | credentials: cloud = account email + API token; server = PAT in `JIRA_API_TOKEN`. Never logged or returned |
-| `JIRA_EPIC_ISSUE_TYPE` · `JIRA_STORY_ISSUE_TYPE` | `Epic` · `Story` | issue types for Initiatives / Stories |
+| `JIRA_EPIC_ISSUE_TYPE` · `JIRA_STORY_ISSUE_TYPE` | `Epic` · `Story` | issue types tried first for Epics / Stories, before those of `mapping.json` |
 | `JIRA_EPIC_LINK_FIELD` · `JIRA_EPIC_NAME_FIELD` | *(unset)* | server only: Epic Link / Epic Name custom field ids (e.g. `customfield_10014`) when the instance uses them |
 | `JIRA_TIMEOUT_SECONDS` | `15` | per-request timeout to Jira |
 | `OBSIDIAN_WORKSPACES_PATH` | *(unset)* | Obsidian extension only. Absolute base path, one folder per workspace; unset → planning calls are refused; invalid → startup fails ([spec 009](../_specs_/features/009-obsidian-workspaces/spec.md)) |

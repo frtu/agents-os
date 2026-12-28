@@ -4,7 +4,8 @@ tolerated, matching the frontend which omits bodies for approve/continue/etc."""
 from __future__ import annotations
 
 from app.domain.enums import ActivityKind, OverlapPolicy, WebhookMethod
-from app.domain.models import KEEP, Assignee, Schema, ScheduleSpec
+from app.domain.enums import PlanningPriority
+from app.domain.models import DEFAULT_PRIORITY, KEEP, Assignee, Schema, ScheduleSpec
 
 
 class RejectBody(Schema):
@@ -48,7 +49,7 @@ class CreateStoryBody(Schema):
     epic_id: str
     title: str
     description: str = ""
-    priority: int = 1
+    priority: PlanningPriority = DEFAULT_PRIORITY  # spec 012 FR-2
     acceptance_criteria: list[str] = []
     workflow_definition_id: str | None = None
     template_input: dict | None = None
@@ -59,7 +60,7 @@ class CreateStoryBody(Schema):
 class UpdateStoryBody(Schema):
     title: str
     description: str = ""
-    priority: int = 1
+    priority: PlanningPriority = DEFAULT_PRIORITY  # spec 012 FR-2
     acceptance_criteria: list[str] = []
     assignee: Assignee | None = None  # spec 006 FR-3: omitted = unchanged, null = cleared
     products: list[str] | None = None  # spec 011 FR-1: same rule

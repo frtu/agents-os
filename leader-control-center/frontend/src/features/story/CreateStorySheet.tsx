@@ -9,16 +9,12 @@ import { Button } from "@/components/ui/button";
 import { useUiStore } from "@/store/ui";
 import { useInitiatives, useWorkflowDefinition } from "@/hooks/queries";
 import { useCreateStory, useDraftStory } from "@/hooks/mutations";
+import { DEFAULT_PRIORITY, PRIORITY_OPTIONS } from "@/lib/priority";
+import type { PlanningPriority } from "@/types/domain";
 
 // react-jsonschema-form renders its own submit button; we submit from the
 // sheet's footer instead, so suppress it.
 const RJSF_UI_SCHEMA: UiSchema = { "ui:submitButtonOptions": { norender: true } };
-
-const PRIORITY_OPTIONS = [
-  { value: 0, label: "High" },
-  { value: 1, label: "Medium" },
-  { value: 2, label: "Low" },
-];
 
 const inputClass =
   "w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary";
@@ -36,7 +32,7 @@ export function CreateStorySheet() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [priority, setPriority] = useState(1);
+  const [priority, setPriority] = useState<PlanningPriority>(DEFAULT_PRIORITY);
   const [criteria, setCriteria] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [useTemplate, setUseTemplate] = useState(false);
@@ -54,7 +50,7 @@ export function CreateStorySheet() {
     if (open) {
       setTitle("");
       setDescription("");
-      setPriority(1);
+      setPriority(DEFAULT_PRIORITY);
       setCriteria([]);
       setMessage("");
       setUseTemplate(false);
@@ -144,7 +140,7 @@ export function CreateStorySheet() {
             <span className="text-xs font-medium text-muted-foreground">Priority</span>
             <select
               value={priority}
-              onChange={(e) => setPriority(Number(e.target.value))}
+              onChange={(e) => setPriority(e.target.value as PlanningPriority)}
               className={inputClass}
             >
               {PRIORITY_OPTIONS.map((o) => (

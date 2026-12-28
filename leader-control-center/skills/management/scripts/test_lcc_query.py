@@ -15,7 +15,7 @@ INI = lambda i, title: {"id": i, "title": title, "status": "Ready",  # noqa: E73
                         "portfolioId": "portfolio_default"}
 STORY = lambda i, epic, title, status="Ready": {"id": i, "epicId": epic,  # noqa: E731
                                                 "title": title, "status": status,
-                                                "priority": 1}
+                                                "priority": "P2"}
 
 ROUTES = {
     "/api/v1/initiatives": [
@@ -60,6 +60,8 @@ ROUTES = {
                                    "openHumanRequests": 0}]},
     },
     "/api/v1/stories/st_plan/tasks": [{"id": "t_1", "storyId": "st_plan", "name": "Measure"}],
+    "/api/v1/tasks?epicId=epic_garden": [{"id": "t_2", "storyId": "st_seeds"}],
+    "/api/v1/jira/export?epicId=epic_garden&projectKey=PROJ": {"epicId": "epic_garden", "items": []},
     "/api/v1/executions/ex_1/timeline": [{"id": "tl_1"}, {"id": "tl_2"}],
     "/api/v1/attention": [{"id": "hr_1", "storyId": "st_plan", "type": "Approval"}],
     "/api/v1/schedules": [{"id": "sch_all"}],
@@ -98,6 +100,7 @@ class Planning(unittest.TestCase):
         self.assertEqual(out["data"][0], {"id": "epic_garden", "title": "Spring",
                                           "initiativeId": "ini_garden",
                                           "initiativeTitle": "Garden club", "status": "Ready",
+                                          "progress": None,
                                           "priority": None, "assignee": None, "source": None,
                                           "eta": None, "jiraKey": None, "jiraUrl": None})
 
@@ -138,6 +141,11 @@ class Planning(unittest.TestCase):
         self.assertEqual(out["data"]["column"], "Blocked")
         self.assertEqual(out["data"]["execution"]["id"], "ex_1")
         self.assertEqual(out["data"]["tasks"][0]["name"], "Measure")
+
+    def test_what_is_under_an_epic(self):
+        # spec 012 FR-10, FR-11
+        self.assertEqual(call("epic-tasks", "epic_garden")[1]["data"][0]["id"], "t_2")
+        self.assertEqual(call("jira-export", "epic_garden", "project=PROJ")[1]["data"]["items"], [])
 
     def test_tasks_maps_to_story_route(self):
         _, out, fetch = call("tasks", "st_plan")

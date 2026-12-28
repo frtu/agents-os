@@ -4,7 +4,7 @@ Mapping (spec 008): Jira project -> Initiative; Epic <-> Epic; any other
 non-sub-task issue <-> Story, under its Epic or directly under the Initiative;
 sub-task -> Task, pull only (spec 007).
 Fields: title <-> summary, description <-> description, assignee <-> assignee;
-priority and due date are pulled only. Change detection compares each side with the baseline
+priority, due date and status are pulled only (a due date is also sent on creation). Change detection compares each side with the baseline
 kept on the JiraLink at the last sync: Jira's `updated`, the item's version.
 
 Jira is reached only through `JiraPort` (adapter: http.py); tests use an
@@ -18,8 +18,9 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from app.application.errors import InvariantError, NotFoundError
-from app.domain.enums import PlanningStatus
+from app.domain.enums import PlanningStatus, Progress
 from app.domain.models import Epic, Story, Task
+from app.extensions.jira import mapping
 from app.extensions.jira.config import JiraConfig, project_jql
 from app.extensions.jira.links import (
     KEY_RE,
@@ -28,10 +29,11 @@ from app.extensions.jira.links import (
     SYNCED,
     JiraLinks,
     link_id,
-    patch_planning,
 )
 from app.extensions.jira.models import (
     Assignee,
+    ExportItem,
+    JiraExport,
     JiraLink,
     SyncAction,
     SyncDirection,
@@ -40,9 +42,6 @@ from app.extensions.jira.models import (
     SyncReport,
 )
 from app.infra.store import MISC_INITIATIVE_ID, Store, now
-
-# spec 005 FR-22 (amendment): Jira priority names -> local priority (0 = high).
-PRIORITY_FROM_JIRA = {"highest": 0, "high": 0, "medium": 1, "low": 2, "lowest": 2}
 
 _HIDDEN = (PlanningStatus.DELETED, PlanningStatus.ARCHIVED)
 
@@ -72,6 +71,8 @@ class JiraIssue:
     parent_key: str | None = None
     due_date: str | None = None  # YYYY-MM-DD
     project_name: str | None = None
+    status: str | None = None  # spec 012 FR-4: name, and category key
+    status_category: str | None = None
 
 
 @dataclass
@@ -84,6 +85,7 @@ class IssueFields:
     assignee_id: str | None = None
     parent_key: str | None = None
     project_key: str | None = None  # where to create it (FR-25)
+    due_date: str | None = None  # on creation only (spec 012 FR-13)
 
 
 class JiraError(Exception):
@@ -109,7 +111,7 @@ class JiraPort(Protocol):
 
     def get(self, key: str) -> JiraIssue | None: ...  # None when Jira says 404
 
-    def create(self, kind: str, fields: IssueFields) -> str: ...  # kind: epic | story
+    def create(self, kind: str, fields: IssueFields) -> str: ...  # kind: mapping.json issueType
 
     def update(self, key: str, fields: IssueFields) -> None: ...
 
@@ -142,6 +144,10 @@ class _Run:
     def add(self, collection: str, action: SyncAction, item_id: str | None = None,
             key: str | None = None, title: str | None = None,
             detail: str | None = None) -> None:
+        issue = self.issues.get(key or "")
+        if issue and action in (SyncAction.CREATED_LOCAL, SyncAction.UPDATED_LOCAL):
+            unknown = mapping.progress(issue.status, issue.status_category)[1]  # spec 012 FR-4
+            detail = "; ".join(filter(None, (detail, unknown))) or None
         self.items.append(SyncItem(collection=collection, item_id=item_id, key=key,
                                    title=title, action=action, detail=detail))
 
@@ -217,7 +223,7 @@ class JiraSyncService:
                                  "Jira project, and tasks are pull-only")
         run = _Run(SyncDirection.PUSH, dry_run, prefer)
         link = self.links.get(collection, item_id)
-        if link is None and getattr(self.store, collection)[item_id].source:
+        if link is None and getattr(self.store, collection)[item_id].source == SOURCE:
             raise InvariantError(  # spec 007 FR-11
                 f"{item_id} was imported from Jira and has no linked issue; attach a key to push it")
         if link and len(self._links_for_key(link.key)) > 1:
@@ -303,7 +309,7 @@ class JiraSyncService:
                 for item in list(getattr(self.store, collection).values()):
                     if item.status in _HIDDEN:
                         continue
-                    if item.source and not self.links.get(collection, item.id):
+                    if item.source == SOURCE and not self.links.get(collection, item.id):
                         continue  # spec 007 FR-11
                     if self.links.get(collection, item.id) or link_id(collection, item.id) in run.done:
                         continue
@@ -327,9 +333,12 @@ class JiraSyncService:
             return
         can_pull = run.direction != SyncDirection.PUSH
         can_push = run.direction != SyncDirection.PULL and link.collection in PUSHED
+        progress = mapping.progress(issue.status, issue.status_category)[0]
         never = link.remote_updated is None or link.local_version is None
         remote_changed = never or link.remote_updated != issue.updated
         local_changed = never or link.local_version != item.version
+        if item.progress is None and progress and not local_changed:
+            remote_changed = True  # imported before statuses were read (spec 012 FR-5)
 
         def choose(reason: str) -> None:
             if run.prefer == SyncPreference.REMOTE and can_pull:
@@ -361,20 +370,24 @@ class JiraSyncService:
 
     def _apply_remote(self, run: _Run, link: JiraLink, item, issue: JiraIssue) -> None:
         updates = {k: v for k, v in self._fields_from_issue(link.collection, issue).items()
-                   if getattr(item, k) != v}
+                   if not self.links.same(item, k, v)}
+        note = None
         if link.collection == "stories":
-            updates.update(self._moved(run, item, issue))
+            moved = self._moved(run, item, issue)
+            if moved and not getattr(self.store, "can_move", True):
+                moved, note = {}, "its parent changed in Jira: move the note by hand"
+            updates.update(moved)
         if not updates:
             if not run.dry_run:
                 self._baseline(link.collection, item.id, issue.key, issue.updated, item.version)
             run.add(link.collection, SyncAction.UNCHANGED, item.id, issue.key, _title(item),
-                    detail="Jira changed fields that are not synced")
+                    detail=note or "Jira changed fields that are not synced")
             return
-        detail = "fields: " + ", ".join(sorted(updates))
+        detail = "fields: " + ", ".join(sorted(updates)) + (f"; {note}" if note else "")
         if run.dry_run:
             run.add(link.collection, SyncAction.UPDATED_LOCAL, item.id, issue.key, _title(item), detail)
             return
-        updated = patch_planning(self.store, link.collection, item.id, **updates)
+        updated = self.links.patch(link.collection, item.id, **updates)
         self._baseline(link.collection, item.id, issue.key, issue.updated, updated.version)
         run.add(link.collection, SyncAction.UPDATED_LOCAL, item.id, issue.key, _title(updated), detail)
 
@@ -423,9 +436,9 @@ class JiraSyncService:
                     detail=note)
             return
         story = self.store.create_story(
-            parent_id, fields["title"], fields["description"], fields.get("priority", 1),
-            assignee=fields["assignee"], id=issue.key, source=SOURCE,
-            eta=fields["eta"], products=self._products(run, issue))
+            parent_id, id=issue.key, source=SOURCE, products=self._products(run, issue),
+            **({"kind": "bug"} if getattr(self.store, "has_bugs", False)
+               and mapping.is_bug(issue.issue_type) else {}), **fields)
         self._baseline("stories", story.id, issue.key, issue.updated, story.version)
         run.add("stories", SyncAction.CREATED_LOCAL, story.id, issue.key, story.title, note)
 
@@ -497,9 +510,9 @@ class JiraSyncService:
         """spec 008 FR-7: the Initiative of the issue's Jira project, created when
         missing; Misc when it was deleted here. None in a dry run until it exists."""
         key = _project(issue)
-        initiative = self.store.initiatives.get(key)
+        initiative = self.links.initiative_of(key)
         if initiative and initiative.status not in _HIDDEN:
-            return key
+            return initiative.id
         if initiative:
             return MISC_INITIATIVE_ID if run.dry_run else self.store.ensure_misc_initiative().id
         title = issue.project_name or key
@@ -508,11 +521,11 @@ class JiraSyncService:
                 run.planned.add(key)
                 run.add("initiatives", SyncAction.CREATED_LOCAL, key=key, title=title)
             return None
-        self.store.create_initiative(title, f"Imported from Jira project {key}.",
-                                     id=key, source=SOURCE,
-                                     products=self._products(run, issue))
-        run.add("initiatives", SyncAction.CREATED_LOCAL, key, key, title)
-        return key
+        created = self.store.create_initiative(title, f"Imported from Jira project {key}.",
+                                               id=key, source=SOURCE,
+                                               products=self._products(run, issue))
+        run.add("initiatives", SyncAction.CREATED_LOCAL, created.id, key, title)
+        return created.id
 
     def _moved(self, run: _Run, story: Story, issue: JiraIssue) -> dict:
         """spec 008 FR-9: the parent change a Jira edit implies, if any. A Story
@@ -537,26 +550,121 @@ class JiraSyncService:
         item = getattr(self.store, collection)[item_id]
         run.done.add(link_id(collection, item_id))
         fields, note = self._fields_from_item(collection, item)
-        kind = "epic" if collection == "epics" else "story"
-        if kind == "story":
+        kind = self._kind(collection, item)
+        if collection == "tasks":
+            parent = self.links.get("stories", item.story_id)
+            fields.parent_key = parent.key if parent else self._under(item.story_id)
+        elif collection == "stories":
             epic = self.store.epics.get(item.epic_id)  # None: directly under its Initiative
             link = self.links.get("epics", epic.id) if epic else None
             if link:
                 fields.parent_key = link.key
-            elif epic and not epic.source and link_id("epics", epic.id) not in run.done:
+            elif (epic and epic.source != SOURCE and epic.status not in _HIDDEN
+                  and link_id("epics", epic.id) not in run.done):
                 fields.parent_key = self._push_new(run, "epics", epic.id)
         fields.project_key = self._target_project(collection, item, fields)
         if not fields.project_key:
             raise JiraError("no Jira project to create the issue in: set JIRA_PROJECT_KEY, or "
                             "put the item under an Epic or Initiative that is in Jira")
         if run.dry_run:
-            run.add(collection, SyncAction.CREATED_REMOTE, item_id, title=item.title, detail=note)
+            run.add(collection, SyncAction.CREATED_REMOTE, item_id, title=_title(item), detail=note)
             return None
         key = self.port.create(kind, fields)
+        # Recorded before anything else can fail: it would be created twice (spec 012 FR-13).
+        self._baseline(collection, item_id, key, None, item.version)
         issue = self.port.get(key)
+        item = getattr(self.store, collection)[item_id]
         self._baseline(collection, item_id, key, issue.updated if issue else None, item.version)
-        run.add(collection, SyncAction.CREATED_REMOTE, item_id, key, item.title, note)
+        run.add(collection, SyncAction.CREATED_REMOTE, item_id, key, _title(item), note)
         return key
+
+    def _kind(self, collection: str, item) -> str:
+        """spec 012 FR-11: which of mapping.json's issue types an item is created as."""
+        if collection == "tasks":
+            return "subtask" if item.story_id in self.store.stories else "task"
+        if collection == "stories":
+            return "bug" if item.id in getattr(self.store, "bugs", ()) else "story"
+        return "epic"
+
+    def _under(self, parent_id: str) -> str | None:
+        link = self.links.get("epics", parent_id)
+        return link.key if link else None
+
+    # -- an Epic and what is under it (spec 012 FR-11, FR-13) --------------------------------
+    def _family(self, epic_id: str) -> list[tuple[str, object]]:
+        """Live (collection, item): the Epic, its Stories, their Tasks."""
+        epic = self.store.epics.get(epic_id)
+        if epic is None or epic.status in _HIDDEN:
+            raise NotFoundError(f"Epic not found: {epic_id}")
+        stories = [s for s in self.store.stories.values()
+                   if s.epic_id == epic_id and s.status not in _HIDDEN]
+        parents = {epic_id, *(s.id for s in stories)}
+        tasks = [t for t in self.store.tasks.values()
+                 if t.story_id in parents and t.status not in (*_HIDDEN, "Cancelled")]
+        return [("epics", epic), *(("stories", s) for s in stories), *(("tasks", t) for t in tasks)]
+
+    def export(self, epic_id: str, project_key: str | None = None) -> JiraExport:
+        """FR-11: what the tracker lacks, as issues to create. Reads only."""
+        family = self._family(epic_id)
+        items, skipped = [], []
+        for collection, item in family:
+            if self.links.get(collection, item.id):
+                continue
+            if item.source == SOURCE:
+                skipped.append(SyncItem(
+                    collection=collection, item_id=item.id, title=_title(item),
+                    action=SyncAction.SKIPPED, detail="imported from Jira, link removed: attach its key"))
+                continue
+            kind = self._kind(collection, item)
+            parent_id = {"stories": lambda: item.epic_id, "tasks": lambda: item.story_id,
+                         "epics": lambda: None}[collection]()
+            parent = (self.links.get("stories", parent_id) or self.links.get("epics", parent_id)
+                      ) if parent_id else None
+            items.append(ExportItem(
+                collection=collection, item_id=item.id, kind=kind, issue_types=self._types(kind),
+                subtask=kind == "subtask", parent_item_id=parent_id,
+                parent_key=parent.key if parent else None, summary=_title(item),
+                description=item.description or "", assignee=item.assignee, due_date=item.eta,
+                priority=mapping.priority_name(item.priority), progress=item.progress,
+                status_will_differ=item.progress not in (None, Progress.IDEA, Progress.NOT_STARTED)))
+        epic = family[0][1]
+        link = self.links.get("epics", epic_id)
+        fields = IssueFields(summary="", parent_key=link.key if link else None)
+        return JiraExport(epic_id=epic_id, items=items, skipped=skipped,
+                          project_key=project_key or self._target_project("epics", epic, fields))
+
+    def _types(self, kind: str) -> list[str]:
+        first = {"epic": self.config.epic_issue_type, "story": self.config.story_issue_type}
+        return mapping.issue_types(kind, first.get(kind, ""))
+
+    def push_children(self, epic_id: str, dry_run: bool = False) -> SyncReport:
+        """FR-13: create the unlinked items of an Epic, parents first. One that fails
+        leaves its own children aside; the next run takes them up."""
+        self._require()
+        run = _Run(SyncDirection.PUSH, dry_run, None)
+        failed: set[str] = set()
+        skipped = {i.item_id: i for i in self.export(epic_id).skipped}
+        for collection, item in self._family(epic_id):
+            parent = getattr(item, "epic_id", None) or getattr(item, "story_id", None)
+            if self.links.get(collection, item.id):
+                continue
+            if item.id in skipped:
+                run.items.append(skipped[item.id])
+                failed.add(item.id)
+            elif parent in failed:
+                failed.add(item.id)
+                run.add(collection, SyncAction.SKIPPED, item.id, title=_title(item),
+                        detail=f"its parent {parent} is not in Jira")
+            else:
+                try:
+                    self._push_new(run, collection, item.id)
+                except JiraError as exc:
+                    linked = self.links.get(collection, item.id)
+                    if linked is None:
+                        failed.add(item.id)
+                    run.add(collection, SyncAction.ERROR, item.id, linked.key if linked else None,
+                            _title(item), exc.message)
+        return run.report()
 
     # -- mapping ------------------------------------------------------------------------
     def _fields_from_issue(self, collection: str, issue: JiraIssue) -> dict:
@@ -567,16 +675,19 @@ class JiraSyncService:
         fields = {"name" if collection == "tasks" else "title": issue.summary,
                   "description": issue.description or "", "assignee": assignee,
                   "eta": issue.due_date}
-        if issue.priority:
-            rank = PRIORITY_FROM_JIRA.get(issue.priority.strip().lower())
-            if rank is not None:
-                fields["priority"] = rank
+        level = mapping.priority(issue.priority)
+        if level:
+            fields["priority"] = level
+        progress, _ = mapping.progress(issue.status, issue.status_category)
+        if progress:
+            fields["progress"] = progress  # spec 012 FR-5
         return fields
 
     def _fields_from_item(self, collection: str,
-                          item: Epic | Story) -> tuple[IssueFields, str | None]:
+                          item: Epic | Story | Task) -> tuple[IssueFields, str | None]:
         """FR-21: push the assignee only when its Jira account id is known."""
-        fields = IssueFields(summary=item.title, description=item.description or "")
+        fields = IssueFields(summary=_title(item), description=item.description or "",
+                             due_date=item.eta)
         note = None
         assignee = item.assignee  # core field (spec 006)
         if assignee is None:
@@ -607,12 +718,15 @@ class JiraSyncService:
         """FR-25: the parent's Jira project, else the configured one."""
         if fields.parent_key:
             return fields.parent_key.rsplit("-", 1)[0]
-        parent = item.initiative_id if collection == "epics" else \
-            self.store.initiative_id_of(item.epic_id)
-        initiative = self.store.initiatives.get(parent)
-        if not self.config.project_key and initiative and initiative.source == SOURCE:
-            return initiative.id  # an imported Initiative is a Jira project (spec 008)
-        return self.config.project_key or None
+        if collection == "tasks":
+            story = self.store.stories.get(item.story_id)
+            parent = story.epic_id if story else item.story_id
+        else:
+            parent = item.initiative_id if collection == "epics" else item.epic_id
+        initiative = self.store.initiatives.get(self.store.initiative_id_of(parent))
+        if self.config.project_key:
+            return self.config.project_key
+        return self.links.project_of(initiative) if initiative else None  # spec 008
 
     @staticmethod
     def _products(run: _Run, issue: JiraIssue) -> list[str]:
@@ -678,4 +792,7 @@ class JiraSyncService:
             story = self._story_for_key(issue.parent_key)
             return story is not None and self._in_scope("stories", story.id, initiative_id)
         epic = self._epic_for_key(issue.parent_key) if issue.parent_key else None
-        return (epic.initiative_id if epic else _project(issue)) == initiative_id
+        if epic:
+            return epic.initiative_id == initiative_id
+        initiative = self.links.initiative_of(_project(issue))
+        return (initiative.id if initiative else _project(issue)) == initiative_id

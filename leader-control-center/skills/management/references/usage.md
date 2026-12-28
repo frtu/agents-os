@@ -27,11 +27,12 @@ and no epic route: the runner reads the `epics` list of each Initiative (zero or
 | `initiatives` | — | `GET /initiatives` | `[{initiative, epicId, epics, storyCount, openHumanRequests}]` |
 | `initiative` | initiative id | `GET /initiatives/{id}/board` | the initiative + `epics` (ids), `storyCount`, `storiesByColumn` |
 | `board` | initiative id | `GET /initiatives/{id}/board` | raw board: `columns` → story cards |
-| `epics` | — | `GET /initiatives` | `[{id, title, initiativeId, initiativeTitle, status, priority, assignee, source, eta}]` |
+| `epics` | — | `GET /initiatives` | `[{id, title, initiativeId, initiativeTitle, status, progress, priority, assignee, source, eta}]` |
 | `epic` | epic id | initiatives + that board | the epic + `storyCount`, `stories` (id, title, status, column, priority) |
 | `stories` | — (`initiative=ID` narrows) | every board | `[story + column, initiativeId, openHumanRequests, execution]` |
 | `story` | story id (`initiative=ID` speeds up) | boards + `GET /stories/{id}/tasks` | one story row + `tasks` |
 | `tasks` | story id | `GET /stories/{id}/tasks` | the story's tasks |
+| `epic-tasks` | epic id | `GET /tasks?epicId=` | tasks of all the epic's stories |
 | `artifacts` | story id | `GET /stories/{id}/artifacts` | the story's artifacts |
 | `artifact` | artifact id | `GET /artifacts/{id}` | one artifact |
 | `workspaces` | — | `GET /workspaces` | `[{name, type: folder \| product}]` |
@@ -47,6 +48,7 @@ and no epic route: the runner reads the `epics` list of each Initiative (zero or
 | `workflows` / `workflow` | — / id | `GET /workflow-definitions[/{id}]` | workflow definitions |
 | `activities` / `activity` | — / id | `GET /activity-definitions[/{id}]` | activity definitions |
 | `capabilities`, `providers` | — | `GET /capabilities`, `GET /providers` | the catalog |
+| `jira-export` | epic id (`project=KEY`) | `GET /jira/export` | the epic's items without a Jira issue, parents first |
 | `jira` | — | `GET /jira/status` | Jira links/sync enabled, host, project, missing settings (never credentials) |
 | `jira-links` | Jira key | `GET /jira-links?key=KEY` | the items linked to that key `[{collection, itemId, title, key, url}]` |
 | `health`, `ready` | — | `GET /health`, `GET /ready` | liveness / readiness (outside `/api/v1`) |

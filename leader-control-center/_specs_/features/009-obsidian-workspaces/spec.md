@@ -63,12 +63,11 @@ reported as *Not available*, never imitated.
 - **FR-5:** Initiatives, Epics, Stories and Tasks MUST be retrievable, one by one
   or as a list, optionally limited to one parent.
 - **FR-6:** An operation the skill does not have MUST return *Not available* and
-  change nothing. Today: rename, reorder, draft and start (amended 2026-12-27:
+  change nothing. Today: reorder, draft and start (amended 2026-12-27: rename is available, FR-12; amended 2026-12-27:
   modify, soft delete and mark ready are available, FR-12, FR-13).
 - **FR-7:** A create request carrying a value the skill cannot record MUST return
-  *Not available* naming those fields, before anything is written. A value
-  equal to the skill's own default (medium priority) is accepted. The assignee
-  is recorded (amended 2026-12-27, FR-14).
+  *Not available* naming those fields, before anything is written. Today: acceptance
+  criteria, workflow definition (amended 2026-12-27, [spec 012](../012-planning-storage-and-exchange/spec.md) FR-8).
 - **FR-8:** Notes map to planning items by the skill's dictionary (see Key
   Entities). An unknown status counts as Draft.
 - **FR-9:** The existing planning interface (routes, bodies, responses) MUST NOT
@@ -79,9 +78,9 @@ reported as *Not available*, never imitated.
 - **FR-11:** The operator MUST be able to read the extension's state: missing
   settings, default workspace, workspaces and available operations.
 - **FR-12:** (2026-12-27) Modifying an item MUST change only the note properties
-  that differ: description, priority, assignee, ETA. Mark ready MUST set a Draft
-  Task's status to `unstarted`. A field the skill cannot change (title, acceptance
-  criteria, workflow definition) MUST return *Not available*
+  that differ: title (the heading; the note keeps its name), description, priority,
+  assignee, ETA (amended 2026-12-27). Mark ready MUST set a Draft
+  Task's status to not started. A field the skill cannot change (acceptance criteria, workflow definition) MUST return *Not available*
   naming it, before anything is written.
 - **FR-13:** (2026-12-27) Soft delete MUST flag the note `Deleted: true` and keep
   the file. Only an explicit `true` counts; an absent flag means not deleted. A
@@ -109,20 +108,16 @@ reported as *Not available*, never imitated.
 | Portfolio | the workspace folder (its name is the portfolio id) |
 | Initiative / Epic / Task | note of kind `project` / `epic` / `task` |
 | Story | note of kind `story` or `bug` |
-| id and title | the note's name |
+| id | the note's name |
+| title | its level-1 heading, else its name |
 | parent | `Parent`, else `Project` |
 | assignee, ETA, priority, description | `Owner`, `Due-date`, `Priority`, `Description` |
 | source | `obsidian` |
 | products | `Product` |
-| tracker link | `Ref link`, when it is a Jira issue |
+| tracker link | `Ref link`, when it is a Jira issue (an Initiative: a Jira project) |
 
-| Note status | Planning state | Board column |
-| --- | --- | --- |
-| `backlog`, unknown or empty | Draft | Todo |
-| `unstarted` | Ready | Ready |
-| `in progress` | Ready | Running |
-| `blocked` | Ready | Blocked |
-| `completed` | Ready | Completed |
+Statuses, columns and priorities: [planning/exchange.md](../../planning/exchange.md#status)
+(amended 2026-12-27, [spec 012](../012-planning-storage-and-exchange/spec.md) FR-1 … FR-3). An unknown or empty status is Draft, Todo.
 
 Acceptance criteria live in the note body, which the skill does not read: they
 are returned empty.
@@ -136,7 +131,7 @@ Initiative list, board, Story tasks, planning items, extension status.
 ## Constraints & Assumptions
 
 - The skill also creates its dashboard files next to the first note it writes.
-- Items have no version in notes: `version` is always 1.
+- Items have no version in notes: `version` is always 1 in responses.
 
 ## Acceptance Criteria
 
@@ -147,7 +142,7 @@ Initiative list, board, Story tasks, planning items, extension status.
 - [x] AC-3: A created note is exactly what the skill produces.
 - [x] AC-4: Each of the four kinds can be created and is returned with its parent.
 - [x] AC-5: Each of the four kinds can be listed, filtered by parent and read.
-- [x] AC-6: Rename, unsupported fields, reorder, draft and start answer
+- [x] AC-6: Unsupported fields, reorder, draft and start answer
   *Not available*, and no file changes.
 - [x] AC-7: A create carrying an unrecordable field names it and writes nothing.
 - [x] AC-8: Fields, planning state and board column follow the mapping.

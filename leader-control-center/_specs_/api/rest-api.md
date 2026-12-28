@@ -192,9 +192,9 @@ POST   /executions/{id}/decisions/{decisionId}/custom      { "actionName": "..."
 ```
 GET    /initiatives                 list initiative summaries (order + counts)
 GET    /initiatives/{id}/board      per-initiative Kanban view
-GET    /stories?initiativeId=       board cards of all Initiatives, or of one
+GET    /stories?initiativeId=&epicId=   board cards of all Initiatives, or of one
 GET    /epics?initiativeId=         Epics
-GET    /tasks?storyId=&initiativeId=   Tasks of the boards' Stories
+GET    /tasks?storyId=&initiativeId=&epicId=   Tasks of the boards' Stories
 GET    /artifacts?storyId=          all Artifacts, newest first
 GET    /decisions?storyId=          all recorded Decisions, newest first
 GET    /workspaces                  names `?workspace=` accepts [{ name, type: folder | product }]
@@ -218,14 +218,20 @@ GET    /attention                   Attention Queue (cross-initiative)
 > in ascending `order`; drag-to-reorder persists the new order atomically via
 > `POST /initiatives/reorder` (`{ initiativeIds: [...] }`, order = list index).
 
-> **Story list (amended 2026-12-28, [spec 010](../features/010-story-list-and-extension-start/spec.md)).**
+> **Story list (amended 2026-12-27, [spec 010](../features/010-story-list-and-extension-start/spec.md)).**
 > `GET /stories` returns the boards' cards as one flat list (`{ story, column,
 > execution, openHumanRequests }`), in Initiative order, then column, then priority.
 > `initiativeId` (synonym: `initiative`) limits it to one Initiative; unknown → `404`.
 > With the Jira extension the Stories carry `jiraKey` / `jiraUrl`; with the Obsidian
 > extension `?workspace=` applies.
 
-> **Workspace (amended 2026-12-28, [spec 011](../features/011-product-workspaces/spec.md)).**
+> **Progress and priority (amended 2026-12-27, [spec 012](../features/012-planning-storage-and-exchange/spec.md)).**
+> Initiatives, Epics, Stories and Tasks carry `progress` (read-only: `Idea`, `NotStarted`,
+> `Blocked`, `InProgress`, `Staging`, `DevDone`, `Paused`, `InReview`, `Releasing`, `Approved`,
+> or `null`). It gives a Story without an execution its column. `priority` is `P0` (highest)
+> to `P4`, `P2` by default on Stories; anything else is `422`. An unknown `epicId` is `404`.
+
+> **Workspace (amended 2026-12-27, [spec 011](../features/011-product-workspaces/spec.md)).**
 > Planning items carry `products: string[]`, accepted on create and update (omitted =
 > unchanged, `null` = cleared). Every route under `/api/v1` takes `?workspace=NAME`: the
 > notes folder of that name (Obsidian extension), else the items of that product,
@@ -263,13 +269,21 @@ settings; import needs neither (FR-24), and the project key is optional (FR-25).
 ```
 GET    /jira/status                       links/sync enabled, host, deployment, projectKey, missing settings (never credentials)
 GET    /jira-links?key=PROJ-1             items a key is attached to [{collection, itemId, title, key, url}]
-PUT    /jira-links/{collection}/{itemId}  attach or replace { key }; 422 invalid key, 404 unknown item
+GET    /jira/export?epicId=&projectKey=   the Epic's items without a key, as issues to create, parents first -> JiraExport
+PUT    /jira-links/{collection}/{itemId}  attach or replace { key }, on a note too; 422 invalid key, 404 unknown item
 DELETE /jira-links/{collection}/{itemId}  detach (idempotent, 204)
 POST   /jira/import                       { issues: [Jira REST issues], product?, dryRun?, prefer? } reconcile issues the caller read -> SyncReport
 POST   /jira/pull                         { key?, projectKey?, product?, dryRun?, prefer? } import one issue or the JQL scope -> SyncReport
-POST   /jira/push/{collection}/{itemId}   { dryRun?, prefer? } create or update the issue of an Epic or Story -> SyncReport
+POST   /jira/push/{collection}/{itemId}   { dryRun?, prefer?, children? } create or update the issue of an Epic or Story; `children` (Epic): create all its unlinked items -> SyncReport
 POST   /jira/sync                         { direction?: pull|push|both, dryRun?, prefer?: local|remote, pushNew?, initiativeId?, projectKey?, product? } -> SyncReport
 ```
+
+`JiraExport = { epicId, projectKey, items: [{ collection, itemId, kind, issueTypes, subtask,
+parentItemId, parentKey, summary, description, assignee, dueDate, priority, progress,
+statusWillDiffer }], skipped }`. `issueTypes` are the names to try, best first.
+
+Import, pull and sync write to `LCC_STORAGE`; push, export and links work on the side that
+holds the item. A status is only read from Jira.
 
 `SyncReport = { direction, dryRun, items: [{collection, itemId, key, title, action, detail}], counts }`,
 with `action` one of `created-local`, `updated-local`, `created-remote`,
@@ -296,8 +310,8 @@ sides appears once, as the primary's; a command goes to the side that holds the 
 GET    /obsidian/status                    enabled, missing settings, default workspace, workspaces, operations
 GET    /obsidian/{collection}?parentId=    initiatives | epics | stories | tasks, optionally of one parent
 GET    /obsidian/{collection}/{id}         one item; the id is the note's name
-POST   /obsidian/epics                     { initiativeId, title, assignee? } -> Epic
-POST   /obsidian/tasks                     { storyId, name, assignee? } -> Task
+POST   /obsidian/epics                     { initiativeId, title, description?, priority?, assignee?, eta?, products? } -> Epic
+POST   /obsidian/tasks                     { storyId, name, description?, priority?, assignee?, eta?, products? } -> Task
 PATCH  /obsidian/epics/{id} · /obsidian/tasks/{id}   { description?, priority?, assignee?, eta? } omitted = unchanged, null = cleared
 DELETE /obsidian/epics/{id} · /obsidian/tasks/{id}   soft delete (204): the note gets `Deleted: true`
 ```

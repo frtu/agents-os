@@ -54,6 +54,10 @@ available even when the workflow engine is degraded (Availability NFR).
   `LCC_EXTENSION` (`core`, `jira`, `obsidian`, or both separated by a comma; default
   `core`) selects what the start command loads; its `--extension` option wins. With both,
   the first is the primary.
+- **Storage (amended 2026-12-27, [spec 012](../features/012-planning-storage-and-exchange/spec.md)).**
+  `LCC_STORAGE` (`core`, `obsidian`) says where new Initiatives and imported items are stored.
+  Default: `obsidian` when it is the first extension, else `core`. A value the loaded
+  extensions or their settings cannot serve stops startup.
 - **Obsidian (amended 2026-12-27, [spec 009](../features/009-obsidian-workspaces/spec.md)).**
   `OBSIDIAN_WORKSPACES_PATH` (absolute base path) turns the extension on;
   `OBSIDIAN_WORKSPACE_DEFAULT` sets the default workspace. The host needs `bash`,

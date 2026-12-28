@@ -208,7 +208,9 @@ deletions are not synced.
   by key or every issue in the JQL scope. Unlinked issues create local items
   (Initiative for an Epic, Story otherwise), linked to their key. A Story's
   parent Epic is imported first when it is not yet linked.
-- **FR-16 (push):** A leader MUST be able to push one Initiative or Story. An
+- **FR-16 (push):** (amended 2026-12-27, [spec 012](../012-planning-storage-and-exchange/spec.md) FR-11, FR-13: an Epic can be
+  pushed with its children, and the issue type is chosen among the project's.)
+  A leader MUST be able to push one Initiative or Story. An
   unlinked item creates a Jira issue (an Epic for an Initiative; the configured
   story issue type, with its parent Epic, for a Story; the Story's Initiative
   is pushed first when unlinked, except `Misc`). A linked item updates its
@@ -242,7 +244,8 @@ deletions are not synced.
   addresses are never stored.
 - **FR-22:** A key attached to more than one synced item (FR-13) MUST be
   reported as a conflict by sync, and neither item is synced.
-- **FR-23:** Pulling or pushing MUST NOT change an item's planning status.
+- **FR-23:** Pushing MUST NOT change an item's planning status, nor send one to Jira.
+  Pulling sets it from the issue's status (amended 2026-12-27, [spec 012](../012-planning-storage-and-exchange/spec.md) FR-5).
   Updates from Jira bump the item's version like any edit. Attaching or
   detaching a key still does not (FR-7).
 

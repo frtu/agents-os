@@ -29,8 +29,8 @@ Portfolio (a workspace)
 | **Idea** | | A notion not planned yet; becomes an initiative by changing its `Kind`. Not in the domain model | `Kind: idea` | none | none |
 
 **Project or Initiative?** Same thing. Say *initiative* when talking about the
-outcome; the stored value is always `project`, because dashboards filter on it.
-The script accepts `--kind initiative` and writes `Kind: project`.
+outcome; the stored value is always `0-Project`, because dashboards filter on it.
+The script accepts `--kind initiative` and writes `Kind: 0-Project`.
 
 ## Supporting terms
 
@@ -49,34 +49,56 @@ an Epic, its sub-task a Task, and any other issue a Story (or a Bug).
 
 ## Placement convention
 
-The wiki schema's `projects/` folders name pages after their kind; the parent
-decides the folder. `scripts/pm_lib.py` implements it (`KIND_PREFIXES`,
-`prefixed_stem()`, `placement()`); the orchestrator applies it on every create.
+The wiki schema's `projects/` folders name pages after their kind; the epic, else the
+initiative, decides the folder. `scripts/pm_lib.py` implements it (`KIND_PREFIXES`,
+`prefixed_stem()`, `placement()`, `leaf_folder()`); the orchestrator applies it on every create.
 
 | Kind | Prefix | Folder |
 | --- | --- | --- |
 | project (initiative) | `initiative-` | its own: `initiative-{slug}/initiative-{slug}.md`; `product-{slug}/` with `--product-line` |
 | epic | `epic-` | its own: `epic-{slug}/epic-{slug}.md` |
-| story / bug | `story-` / `bug-` | next to the parent note (the epic's folder, else the initiative's) |
-| task | `task-` | next to the parent note (the story's or bug's folder) |
+| story / bug | `story-` / `bug-` | the folder of its epic, else of its initiative |
+| task | `task-` | the folder of its story's or bug's epic, else initiative |
+
+An epic or initiative note lying in the notes folder itself (a page from before the
+convention) still gives its children a folder: `epic-{slug}/` or `initiative-{slug}/`.
 
 The slug is the kebab-case name; a page keeps links by stem, so `Parent` and
 `Project` hold the prefixed stems of the parent and initiative. Pages written
 before the convention (plain names, one flat folder) still resolve: `--set`,
-`--delete` and `--parent` accept either form.
+`--delete` and `--parent` accept either form. `--convert` moves them.
+
+## Labels
+
+`Kind`, `Status` and `Priority` hold the labels of `config/labels.json`: one code per
+meaning, the label written in the notes, and the other values accepted when reading. To
+rename a label, change it there, keep the former one as an alias, then run `--convert`.
 
 ## Status
 
 The domain model separates the planning state (Draft, Ready, Archived;
 Cancelled for a task) from execution. A page has one `Status`, which covers both:
 
-| `Status` | Planning state | Board column |
-| --- | --- | --- |
-| `backlog` | Draft | none |
-| `unstarted` | Ready | Ready |
-| `in progress` | Ready | Running |
-| `blocked` (optional) | Ready | Blocked |
-| `completed` | Ready, then Archived | Completed |
+| `Status` | Meaning | Planning state | Board column |
+| --- | --- | --- | --- |
+| `0-Idea` | A proposal: draft, idea, intake | Draft | Todo |
+| `1-Not Started` | Backlog: wanted, not begun | Ready | Ready |
+| `2-Blocked` | Cannot go on | Ready | Blocked |
+| `3-In progress` | Being built | Ready | Running |
+| `4-Staging for test` | Being tested | Ready | Running |
+| `5-Done` | Development complete, **not** the end | Ready | Running |
+| `6-Paused` | Stopped on purpose | Ready | Blocked |
+| `7-To be reviewed` | Waits for a person | Ready | Blocked |
+| `8-Release to prod` | Being released | Ready | Running |
+| `9-Approved` | Accepted: the end | Ready | Completed |
+
+Usual order: 0 → 1 → 3 → 5 → 4 → 7 → 8 → 9. The numbers sort the views; they are not the order.
+
+An external tracker's "Done" is the end of the work: `9-Approved`, not `5-Done`.
+
+## Priority
+
+`P0-Critical`, `P1-High`, `P2-Medium` (default), `P3-Low`, `P4-Lowest`.
 
 ## Soft delete
 
@@ -86,18 +108,19 @@ restores the item. Its children are not deleted with it.
 
 ## Older labels
 
-Numbered labels from earlier note templates, and the value to use now. The
-dashboard does not recognise the old ones.
+Pages from before the numbered labels are read as follows; the dashboards show them only
+after `--convert`.
 
-| Property | Older label → value |
+| Property | Older value → label |
 | --- | --- |
-| `Kind` | `0-Project`, `1-Initiative` → `project` · `1-Idea` → `idea` · `10-Epic` → `epic` · `11-Story` → `story` · `12-Task` → `task` · `13-Bug` → `bug` |
-| `Status` | `1-Not Started` → `unstarted` · `2-Blocked` → `blocked` · `3-In progress` → `in progress` · `5-Done` → `completed` |
-| `Priority` | `P0-Critical`, `P1-High` → `high` · `P2-Medium` → `medium` · `P3-Low`, `P4` → `low` |
-| `Due` | → `Due-date` |
+| `Kind` | `project`, `initiative` → `0-Project` · `idea` → `1-Idea` · `epic` → `10-Epic` · `story` → `11-Story` · `task` → `12-Task` · `bug` → `13-Bug` |
+| `Status` | `backlog`, `unstarted` → `1-Not Started` · `blocked` → `2-Blocked` · `in progress` → `3-In progress` · `completed` → `9-Approved` |
+| `Priority` | `high` → `P1-High` · `medium` → `P2-Medium` · `low` → `P3-Low` |
+
+`backlog` was also used for mere ideas: set those to `0-Idea` after converting.
 
 ## Adding a term
 
-Add a row here first. A new `Kind` also needs a template, an entry in
+Add a row here and an entry in `config/labels.json` first. A new `Kind` also needs a template, an entry in
 `PAGE_TEMPLATES` and `ALLOWED_PARENTS` (`scripts/pm_lib.py`), and a view in
 `templates/project-base.md`.

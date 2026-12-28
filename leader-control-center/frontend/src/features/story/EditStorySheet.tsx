@@ -5,12 +5,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { useUiStore } from "@/store/ui";
 import { useUpdateStory } from "@/hooks/mutations";
-
-const PRIORITY_OPTIONS = [
-  { value: 0, label: "High" },
-  { value: 1, label: "Medium" },
-  { value: 2, label: "Low" },
-];
+import { DEFAULT_PRIORITY, PRIORITY_OPTIONS } from "@/lib/priority";
+import type { PlanningPriority } from "@/types/domain";
 
 const inputClass =
   "w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary";
@@ -27,7 +23,7 @@ export function EditStorySheet() {
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [priority, setPriority] = useState(1);
+  const [priority, setPriority] = useState<PlanningPriority>(DEFAULT_PRIORITY);
   const [criteria, setCriteria] = useState<string[]>([]);
 
   // Load the story's current fields each time the drawer opens.
@@ -95,7 +91,7 @@ export function EditStorySheet() {
             <span className="text-xs font-medium text-muted-foreground">Priority</span>
             <select
               value={priority}
-              onChange={(e) => setPriority(Number(e.target.value))}
+              onChange={(e) => setPriority(e.target.value as PlanningPriority)}
               className={inputClass}
             >
               {PRIORITY_OPTIONS.map((o) => (
