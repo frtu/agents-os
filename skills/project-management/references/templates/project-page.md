@@ -21,7 +21,7 @@ Tags: [project/active/product-name]   # replace product-name with the product li
 Product: []              # product line note(s), e.g. "[[Product - Name]]"
 Domain: []               # business or technical domain(s)
 Project: ""              # self-reference used by per-project embedded views
-Parent:                  # enclosing epic/project note name, or empty
+Parent:                  # project: its workspace page, "[[workspace-name|Workspace Name]]"; other kinds: the enclosing epic/project/story
 Priority: P2-Medium      # P0-Critical … P4-Lowest: config/labels.json
 Effort:                  # 1-Small | 2-Medium | 3-Large | 4-XL
 Status: 1-Not Started    # 0-Idea … 9-Approved: config/labels.json
@@ -36,6 +36,16 @@ Created:                 # ISO date, set by the script
 Last Updated:            # ISO date, set by the script, then kept current
 ---
 ```
+
+### Parent of a project
+
+The parent of a project is its workspace (Portfolio) page, `workspace-{slug}.md`
+([`portfolio-page.md`](./portfolio-page.md)). That link is what lists the project in the
+`Embedded Projects` view of the workspace page, which filters on `Parent == this.file`.
+
+- The script fills it with the workspace page found above the notes folder; `--parent` names another one.
+- Without a workspace page it stays empty, and the project shows in the dashboard only.
+- `Project` stays the self-reference: it gathers the items *below* the project.
 
 ## Body skeleton (fenced)
 
@@ -93,4 +103,5 @@ Reader must learn the outcome, not the activity.]
 
 - [ ] Frontmatter renders with all schema properties present (empty is fine, absent is not)
 - [ ] The embed lines are intact and point at the embed base
+- [ ] `Parent` links to the workspace page, when the workspace has one
 - [ ] Goal states an outcome, not a plan to have a plan

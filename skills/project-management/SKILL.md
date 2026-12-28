@@ -5,15 +5,15 @@ description: >
   tasks, modify or soft-delete them, and build the one-big-base dashboard that gathers them into a single Bases
   file. Use when the user says "create a project page", "new initiative",
   "add an epic / story / bug / task", "change the status / owner / due date / sprint of a project or story", "delete an epic",
-  "portfolio page", "embed the trackers in
-  the README or a product page", "new project in Obsidian", "gather all my projects into a
+  "portfolio page", "workspace page", "embed the trackers in
+  the workspace page or a product page", "new project in Obsidian", "gather all my projects into a
   base", "project dashboard", "obsidian base for projects", or wants a
   project-management scaffold inside an Obsidian vault. Differs from
   /second-brain-ingest (turns existing sources into wiki pages; this skill
   scaffolds a running PM system) and /bootstrap-python (creates a code
   project, not a PM system).
 allowed-tools: Bash Read Glob Grep Write Edit Skill
-version: 0.11.0
+version: 0.12.0
 ---
 
 # Project Management — Obsidian project pages + one-big-base dashboard
@@ -60,7 +60,7 @@ folder.
 | `references/templates/task-page.md` | Before creating a task |
 | `references/templates/project-base.md` | Before creating or changing the dashboard `.base` |
 | `references/templates/embed-base.md` | Before embedding a view in a page, or adding or changing a filter |
-| `references/templates/portfolio-page.md` | Before adding the trackers to a workspace README |
+| `references/templates/portfolio-page.md` | Before creating, naming or adding the trackers to a workspace page |
 | `references/templates/product-page.md` | Before adding the trackers to a product page |
 | `config/labels.json` | When a `Kind`, `Status` or `Priority` label is needed, or must change |
 | `references/schema.md` | When the user asks for different/extra properties or statuses |
@@ -73,7 +73,8 @@ folder.
    - **Page name(s)** — one page per item.
    - **Kind and parent** — `project` by default (`initiative` is the same).
      An epic, story, bug or task needs an existing parent; see
-     `references/dictionary.md` for which.
+     `references/dictionary.md` for which. A project's parent is its workspace page, which
+     the script finds; give `--parent` only when it lies elsewhere.
    - **Owner** — the person or team accountable for the item, when known. For an
      item imported from an external tracker, its **assignee** is the `Owner`:
      always carry it over; leave it empty when the item is unassigned.
@@ -90,7 +91,7 @@ folder.
    - **Status and priority** — when known (`--with Status=… --with Priority=…`): the labels of
      `config/labels.json`. A tracker's "Done" is `9-Approved`; `5-Done` only means
      development is complete.
-   - **Tracker pages** — a workspace `README.md` (`--portfolio`) or a product
+   - **Tracker pages** — a workspace page `workspace-{slug}.md` (`--portfolio`) or a product
      page (`--product`), when the user wants trackers embedded there.
    - **Vault root** — the folder containing `.obsidian/`; default `.`.
    - **Notes folder** — where project notes live; default
@@ -105,7 +106,7 @@ folder.
    <skills-dir>/project-management/scripts/project-management.sh \
        "<Name A>" ["<Name B>" ...] [--kind <kind>] [--parent "<Note>"] [--owner "<Name>"] \
        [--product-line "<Line>"] [--vault <dir>] [--notes-dir <dir>] \
-       [--portfolio <README>] [--product <page>] [--dry-run] [--json]
+       [--portfolio <workspace page>] [--product <page>] [--dry-run] [--json]
    ```
 
    Use `--json` and branch on each item's `status`:
@@ -151,7 +152,8 @@ folder.
   deleted with it: name them too if the user wants that.
 - **Two bases, many views.** One dashboard, one base for embeds. Aggregate by filtering on the `Kind` property
   across the whole vault; never scaffold per-folder bases. The portfolio views
-  are the one exception to property filtering: a portfolio is a folder.
+  are the one exception to property filtering: a portfolio is a folder. Its projects are
+  listed by `Parent`, so link each project to its workspace page.
 - **Placement is the convention, not the filter.** Folders group by initiative
   and product; the bases still filter by `Kind` across the whole vault. Never
   filter or link by folder path.
@@ -163,7 +165,7 @@ folder.
 
 ## Chaining
 
-- `/second-brain`: creates the workspace `README.md` that becomes the Portfolio
-  page. Its refresh leaves the tracker section alone.
+- `/second-brain`: creates the workspace and its index page. Give that page the name, title and
+  header of `portfolio-page.md` to make it the Portfolio page. Its refresh leaves the tracker section alone.
 - `/second-brain-ingest`: ingest meeting/project sources into the wiki.
 - `/change-management-1-stage`: stage the new pages when the user asks.

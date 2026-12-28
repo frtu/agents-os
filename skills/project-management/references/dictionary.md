@@ -20,8 +20,8 @@ Portfolio (a workspace)
 
 | Term | Also called | Meaning | In the vault | Parent | Template |
 | --- | --- | --- | --- | --- | --- |
-| **Portfolio** | Workspace | Top-level boundary that owns initiatives | The workspace folder holding the vault. Its page is the workspace `README.md`; no `Kind` | none | `portfolio-page.md` (tracker section) |
-| **Initiative** | Project | A business outcome. The object leaders follow; groups epics, decisions and history | `Kind: project`, note `initiative-{slug}.md` in its own folder (or `product-{line}/` with `--product-line`) | Portfolio (implied by the folder) | `project-page.md` |
+| **Portfolio** | Workspace | Top-level boundary that owns initiatives | The workspace folder holding the vault. Its page is `workspace-{slug}.md`, `Category: workspace`; no `Kind` | none | `portfolio-page.md` |
+| **Initiative** | Project | A business outcome. The object leaders follow; groups epics, decisions and history | `Kind: project`, note `initiative-{slug}.md` in its own folder (or `product-{line}/` with `--product-line`) | Portfolio: `Parent` links to the workspace page | `project-page.md` |
 | **Epic** | | Planning container for stories serving one initiative; about one month | `Kind: epic`, note `epic-{slug}.md` in its own folder | Initiative | `epic-page.md` |
 | **Story** | Deliverable | A business deliverable, with acceptance criteria | `Kind: story`, note `story-{slug}.md` next to its parent | Epic, or Initiative when there is no epic | `story-page.md` |
 | **Bug** | Defect | A story that corrects a defect | `Kind: bug`, note `bug-{slug}.md` next to its parent | Same as a story | `story-page.md` |

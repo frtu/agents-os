@@ -127,17 +127,18 @@ def main():
     try:
         vault = Path(tmp.name) / "vault"
         (vault / "wiki" / "projects").mkdir(parents=True)
-        readme, product = vault / "README.md", vault / "wiki" / "Seeds.md"
-        readme.write_text("# Garden\n\n## Projects\n\n| a |\n", encoding="utf-8")
+        workspace, product = vault / "workspace-garden.md", vault / "wiki" / "Seeds.md"
+        workspace.write_text("---\nCategory: workspace\n---\n\n# Workspace Garden\n\n"
+                             "## Projects\n\n| a |\n", encoding="utf-8")
         product.write_text("# Seeds\n", encoding="utf-8")
-        args = ("--portfolio", "README.md", "--product", "wiki/Seeds.md")
+        args = ("--portfolio", "workspace-garden.md", "--product", "wiki/Seeds.md")
         first = [r["status"] for r in run(*args, vault=vault)[1]["results"]]
-        once = readme.read_text(encoding="utf-8")
+        once = workspace.read_text(encoding="utf-8")
         second = [r["status"] for r in run(*args, vault=vault)[1]["results"]]
         check("E7 g-portfolio-and-product-trackers",
               first.count("tracker-written") == 2 and second.count("tracker-ok") == 2
-              and readme.read_text(encoding="utf-8") == once
-              and once.endswith("## Projects\n\n| a |\n") and "#Portfolio Projects]]" in once
+              and workspace.read_text(encoding="utf-8") == once
+              and once.endswith("## Projects\n\n| a |\n") and "#Embedded Projects]]" in once
               and "#Embedded Projects]]" in product.read_text(encoding="utf-8"),
               f"first={first} second={second}")
     finally:
@@ -193,6 +194,17 @@ def main():
     check("E11 k-product-line-on-every-kind",
           code12 == 0 and len(notes12) == 2
           and all('Product: ["Seeds"]\n' in t for t in notes12), "")
+
+    # E12 l-project-links-to-workspace-page — so its Embedded Projects view lists it
+    with tempfile.TemporaryDirectory() as tmp:
+        vault = Path(tmp) / "vault"
+        (vault / "wiki" / "projects").mkdir(parents=True)
+        (vault / "workspace-garden.md").write_text(
+            "---\nCategory: workspace\n---\n\n# Workspace Garden\n", encoding="utf-8")
+        code13, _, files13 = run("Plan a Garden", vault=vault)
+    check("E12 l-project-links-to-workspace-page",
+          code13 == 0 and 'Parent: "[[workspace-garden|Workspace Garden]]"\n' in files13[GARDEN]
+          and "Parent == this.file" in files13["wiki/projects/project management embed.base"], "")
 
     print(f"\n{sum(results)}/{len(results)} evals passed")
     return 0 if all(results) else 1

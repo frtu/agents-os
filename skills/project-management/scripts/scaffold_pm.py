@@ -129,7 +129,8 @@ def change_page(vault: Path, name: str, values: dict[str, str], kind: str = "",
 def convert(vault: Path, notes_dir: Path, dry_run: bool = False) -> list[dict]:
     """Bring the pages of notes_dir to the current labels, link labels and folders. Only pages
     lying directly in notes_dir move; names do not change, so links by name hold.
-    Bases get the current labels in their filters."""
+    A project without a Parent gets its workspace page. Bases get the current labels in
+    their filters."""
     pages = lib.scan_vault(notes_dir)
     titles = {p.stem: lib.title_of(p.read_text(encoding="utf-8")) for p in pages}
     moves = {}
@@ -147,6 +148,10 @@ def convert(vault: Path, notes_dir: Path, dry_run: bool = False) -> list[dict]:
         text = path.read_bytes().decode("utf-8")
         new, unknown = lib.convert_labels(text)
         new = lib.relabel(new, titles)
+        if lib.kind_of(new) == "project" and not lib.property_of(new, "Parent"):
+            workspace = lib.workspace_page(path.parent)
+            if workspace:
+                new = lib.set_properties(new, {"Parent": lib.workspace_link(workspace)})
         target = moves.get(path, path.parent) / path.name
         result = {"name": path.stem, "path": str(target)}
         if unknown:
@@ -210,6 +215,9 @@ def scaffold_tracker(vault: Path, page: str, tracker: str, base_name: str,
     if not path.is_file():
         return {**result, "status": "error", "detail": f"{path} not found: create the page first"}
     text = path.read_bytes().decode("utf-8")
+    if tracker == "portfolio" and not lib.is_workspace_page(path):
+        result["detail"] = ("not named workspace-{slug}.md with Category: workspace, so new "
+                            "projects do not link to it (portfolio-page.md)")
     new = lib.add_tracker(text, tracker, base_name)
     if new is None:
         return {**result, "status": "tracker-skipped",
@@ -244,9 +252,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("names", nargs="*", help="page names (one page each)")
-    ap.add_argument("--portfolio", action="append", default=[], metavar="README",
-                    help="add or refresh the portfolio tracker in a workspace README "
-                         "(path relative to the vault, repeatable)")
+    ap.add_argument("--portfolio", action="append", default=[], metavar="PAGE",
+                    help="add or refresh the portfolio tracker in a workspace page, "
+                         "workspace-{slug}.md (path relative to the vault, repeatable)")
     ap.add_argument("--product", action="append", default=[], metavar="PAGE",
                     help="add or refresh the product tracker in a product page "
                          "(path relative to the vault, repeatable)")
@@ -271,7 +279,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                     help="work-item kind of the pages (default: project; initiative = project). "
                          "With --set or --delete: only match pages of this kind")
     ap.add_argument("--parent", default="",
-                    help="parent note name; required for epic (project), story and bug "
+                    help="parent note name; for a project its workspace page (default: the one "
+                         "above the notes folder); required for epic (project), story and bug "
                          "(epic or project) and task (story or bug). Prefixed stems "
                          "(epic-raised-beds) and plain names (Raised Beds) both work")
     ap.add_argument("--product-line", action="append", default=[], metavar="LINE",
@@ -334,8 +343,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     allowed = lib.ALLOWED_PARENTS[args.kind]
     if allowed and not args.parent:
         ap.error(f"--kind {args.kind} needs --parent ({' or '.join(allowed)})")
-    if args.parent and not allowed:
-        ap.error("a project is top level: --parent is not allowed")
     args.product_line = [line.strip() for line in args.product_line if line.strip()]
     return args
 
@@ -365,8 +372,18 @@ def main(argv: list[str] | None = None) -> int:
         print_report(results, args.json, args.quiet)
         return 1 if any(r["status"] == "error" for r in results) else 0
 
-    project, parent_stem, parent_path = "", "", None
-    if args.parent:
+    project, parent_stem, parent_path, parent_title = "", "", None, ""
+    if args.kind == "project" and args.names:
+        workspace, problem = (lib.named_workspace(Path(args.vault), args.parent) if args.parent
+                              else (lib.workspace_page(notes_dir), ""))
+        if problem:
+            results = [{"name": n, "status": "error", "detail": problem} for n in args.names]
+            print_report(results, args.json, args.quiet)
+            return 1
+        if workspace:
+            parent_stem = workspace.stem
+            parent_title = lib.title_of(workspace.read_text(encoding="utf-8", errors="replace"))
+    elif args.parent:
         project, parent_stem, parent_path, problem = lib.resolve_parent(
             Path(args.vault), args.kind, args.parent)
         if problem:
@@ -394,7 +411,7 @@ def main(argv: list[str] | None = None) -> int:
                                      parent_stem or args.parent, project, parent_path,
                                      args.base_name, args.owner, args.product_line,
                                      args.title, args.values, Path(args.vault),
-                                     lib.title_at(Path(args.vault), parent_stem),
+                                     parent_title or lib.title_at(Path(args.vault), parent_stem),
                                      lib.title_at(Path(args.vault), project)))
 
     for tracker, pages in (("portfolio", args.portfolio), ("product", args.product)):

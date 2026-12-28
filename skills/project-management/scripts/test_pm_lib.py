@@ -184,20 +184,21 @@ class TestEmbedBase(unittest.TestCase):
 
 
 class TestTracker(unittest.TestCase):
-    README = "# Garden\n\nIntro.\n\n## Scope\n\n- beds\n\n## Product area\n\n| a |\n"
+    PAGE = ("# Workspace Garden\n\nIntro.\n\n## Product area\n\n| a |\n\n"
+            "## Dependencies\n\n- none\n")
 
-    def test_portfolio_goes_before_the_product_area_and_changes_nothing_else(self):
-        new = lib.add_tracker(self.README, "portfolio", "pm")
-        self.assertLess(new.index("## Scope"), new.index("## Portfolio tracker"))
-        self.assertLess(new.index(lib.TRACKER_END), new.index("## Product area"))
+    def test_portfolio_goes_after_the_product_area_and_changes_nothing_else(self):
+        new = lib.add_tracker(self.PAGE, "portfolio", "pm")
+        self.assertLess(new.index("## Product area"), new.index("## Portfolio tracker"))
+        self.assertLess(new.index(lib.TRACKER_END), new.index("## Dependencies"))
         head, rest = new.split("## Portfolio tracker")
-        self.assertEqual(head + rest.split(lib.TRACKER_END + "\n\n")[1], self.README)
+        self.assertEqual(head + rest.split(lib.TRACKER_END + "\n\n")[1], self.PAGE)
 
     def test_rerun_changes_nothing_and_a_new_base_name_refreshes(self):
-        once = lib.add_tracker(self.README, "portfolio", "pm")
+        once = lib.add_tracker(self.PAGE, "portfolio", "pm")
         self.assertEqual(lib.add_tracker(once, "portfolio", "pm"), once)
         renamed = lib.add_tracker(once, "portfolio", "plan")
-        self.assertIn("![[plan embed.base#Portfolio Projects]]", renamed)
+        self.assertIn("![[plan embed.base#Embedded Projects]]", renamed)
         self.assertNotIn("![[pm embed", renamed)
 
     def test_hand_written_section_or_broken_marker_is_left_alone(self):
@@ -659,6 +660,70 @@ class TestLabels(TempVaultTestCase):
         self.assertEqual((self.notes / "pm.base").read_text(encoding="utf-8"),
                          '- Kind.contains("11-Story")\n- mine\n')
         self.assertEqual({r["status"] for r in self.run_json("--convert")[1]}, {"unchanged"})
+
+    def workspace(self, folder, name="garden", category="workspace"):
+        page = folder / f"workspace-{name}.md"
+        page.write_text(f"---\nCategory: {category}\n---\n\n# Workspace {name.title()}\n",
+                        encoding="utf-8")
+        return page
+
+    def test_a_project_links_to_its_workspace_page(self):
+        self.workspace(self.vault)
+        self.run_json("Plan a Garden")
+        text = next(self.notes.rglob("initiative-plan-a-garden.md")).read_text(encoding="utf-8")
+        self.assertIn('\nParent: "[[workspace-garden|Workspace Garden]]"\n', text)
+        self.assertIn('\nProject: "[[initiative-plan-a-garden|Plan a Garden]]"\n', text)
+        # its children keep the project as parent
+        self.run_json("Beds", "--kind", "epic", "--parent", "Plan a Garden")
+        epic = next(self.notes.rglob("epic-beds.md")).read_text(encoding="utf-8")
+        self.assertIn('\nParent: "[[initiative-plan-a-garden|Plan a Garden]]"\n', epic)
+
+    def test_workspace_page_search_stops_at_its_boundary(self):
+        root = self.vault / "area"
+        projects = root / "vault" / "projects"
+        projects.mkdir(parents=True)
+        self.workspace(self.vault, "outer")
+        (root / "vault" / ".obsidian").mkdir()
+        self.assertIsNone(lib.workspace_page(projects))  # one above the vault's holder
+        mine = self.workspace(root, "area")
+        self.assertEqual(lib.workspace_page(projects), mine.resolve())
+        self.workspace(root, "other", category="wiki")  # not a workspace page
+        self.assertEqual(lib.workspace_page(projects), mine.resolve())
+        self.workspace(root, "second")
+        self.assertIsNone(lib.workspace_page(projects))  # two: no guess
+        mine.unlink()
+        (root / "workspace-second.md").unlink()
+        (root / ".git").mkdir()
+        self.assertIsNone(lib.workspace_page(projects))
+
+    def test_parent_of_a_project_can_be_named(self):
+        (self.vault / "far").mkdir()
+        self.workspace(self.vault / "far")
+        for name, parent in (("One", "garden"), ("Two", "workspace-garden")):
+            self.assertEqual(self.run_json(name, "--parent", parent)[0], 0)
+            text = next(self.notes.rglob(f"initiative-{name.lower()}.md")).read_text(encoding="utf-8")
+            self.assertEqual(lib.property_of(text, "Parent"), "workspace-garden")
+        code, results = self.run_json("Three", "--parent", "nowhere")
+        self.assertEqual((code, results[0]["status"]), (1, "error"))
+        self.assertEqual(list(self.notes.rglob("initiative-three.md")), [])
+
+    def test_convert_links_projects_without_a_parent(self):
+        self.workspace(self.vault)
+        self.old("Garden", "project")
+        self.old("Fence", "project", "Garden")  # has one: kept
+        self.run_json("--convert")
+        parents = {p.stem: lib.property_of(p.read_text(encoding="utf-8"), "Parent")
+                   for p in self.notes.rglob("*.md")}
+        self.assertEqual(parents, {"Garden": "workspace-garden", "Fence": "Garden"})
+        self.assertEqual({r["status"] for r in self.run_json("--convert")[1]}, {"unchanged"})
+
+    def test_portfolio_page_off_the_convention_is_reported(self):
+        (self.vault / "Home.md").write_text("# Home\n", encoding="utf-8")
+        self.workspace(self.vault)
+        results = self.run_json("--portfolio", "Home.md", "--portfolio", "workspace-garden.md")[1]
+        trackers = [r for r in results if r["name"] == "portfolio tracker"]
+        self.assertEqual([r["status"] for r in trackers], ["tracker-written"] * 2)
+        self.assertEqual(["detail" in r for r in trackers], [True, False])
 
     def test_convert_never_overwrites(self):
         self.old("Garden", "project")

@@ -14,7 +14,7 @@ scripts/project-management.sh "Raised Beds" --kind epic --parent "Plan a Garden"
 scripts/project-management.sh "Build the First Bed" --kind story --parent "Raised Beds"
 scripts/project-management.sh "Buy Planks" --kind task --parent "Build the First Bed"
 scripts/project-management.sh "Paint It" --kind task --parent "Build the First Bed" --owner "Alice"
-scripts/project-management.sh --portfolio README.md --product "wiki/Seeds.md"   # trackers only
+scripts/project-management.sh --portfolio workspace-garden.md --product "wiki/Seeds.md"   # trackers only
 scripts/project-management.sh "Raised Beds" --set "Status=3-In progress" --set Owner=Sam
 scripts/project-management.sh "Raised Beds" --delete          # soft delete: Deleted: true
 scripts/project-management.sh "Dig" --kind story --parent "Raised Beds" --with Status=idea --with Priority=P1
@@ -30,15 +30,15 @@ Requires `python3` (stdlib only). No venv, no third-party packages.
 | Option | Default | Effect |
 | --- | --- | --- |
 | `names...` | none | One page per name. Required unless `--portfolio`, `--product` or `--convert` is given |
-| `--portfolio README` | none | Add or refresh the portfolio tracker in a workspace README (vault-relative, repeatable) |
+| `--portfolio PAGE` | none | Add or refresh the portfolio tracker in a workspace page, `workspace-{slug}.md` (vault-relative, repeatable). Another name or `Category` is reported in `detail` |
 | `--product PAGE` | none | Add or refresh the product tracker in a product page (vault-relative, repeatable) |
 | `--set KEY=VALUE` | none | Change a property of the named **existing** pages (repeatable; an empty value clears it): `Priority`, `Effort`, `Status`, `Due-date`, `Owner`, `Ref link`, `Doc link`, `Description`, `Sprint`, `Product` (one `--set` per product; replaces the list), `Title` (the heading; the file name stays). `Status` and `Priority` take a label, code or alias of `config/labels.json`. Also sets `Last Updated` |
 | `--with KEY=VALUE` | none | Same keys, on the **new** pages of the run, except `Owner`, `Product` and `Title`, which have their own options |
 | `--title TEXT` | the name | Heading of the new page when it differs from its name, e.g. two items with the same title. One page only |
-| `--convert` | off | Bring the existing pages of the notes folder to the current labels, move the ones lying directly in it to their epic's or initiative's folder, and update the filters of its bases. File names do not change, so links by name hold; links by path do not. Values it does not know are kept and reported |
+| `--convert` | off | Bring the existing pages of the notes folder to the current labels, move the ones lying directly in it to their epic's or initiative's folder, and update the filters of its bases. File names do not change, so links by name hold; links by path do not. A project without a `Parent` gets its workspace page. Values it does not know are kept and reported |
 | `--delete` | off | Soft-delete the named existing pages: `Deleted: true`, the file stays. Undo by removing the property |
 | `--kind KIND` | `project` | `project` (or `initiative`), `epic`, `story`, `bug`, `task`. With `--set` / `--delete`: optional, only match pages of that kind |
-| `--parent NAME` | none | Parent note; required for every kind except `project`; `Project` is filled from it. The prefixed stem (`epic-raised-beds`) or the plain name (`Raised Beds`) |
+| `--parent NAME` | none | Parent note; required for every kind except `project`, whose parent is a workspace page: by default the one found above the notes folder. For the other kinds, `Project` is filled from it. The prefixed stem (`epic-raised-beds`) or the plain name (`Raised Beds`) |
 | `--product-line LINE` | the parent's | Product line of the new pages, written to `Product` and `Tags` (repeatable). A project also goes to `product-{line}/` instead of `initiative-*/` |
 | `--owner NAME` | none | Accountable person or team, written to `Owner` of every new page in the run. On existing pages use `--set Owner=NAME` |
 | `--vault DIR` | `.` | Vault root (the folder holding `.obsidian/`) |
@@ -48,6 +48,18 @@ Requires `python3` (stdlib only). No venv, no third-party packages.
 | `-f/--force` | off | Rewrite existing pages/base |
 | `--json` | off | JSON report on stdout |
 | `-q/--quiet` | off | Statuses only |
+
+## Workspace links
+
+The `Parent` of a project is its workspace page: `"[[workspace-garden|Workspace Garden]]"`.
+The `Embedded Projects` view of that page lists the projects linking to it.
+
+- Page searched: `workspace-*.md` with `Category: workspace`, going up from the notes folder to the
+  repository root, or to the folder holding the vault. The nearest one wins; two in one folder: none.
+- `--parent garden` or `--parent workspace-garden` names a page elsewhere in the vault; not found is an `error`.
+- Existing projects: `--convert` fills an empty `Parent`, and never changes one that is set.
+  Run it before refreshing a tracker from before 0.12.0: that one listed projects by folder
+  (`Portfolio Projects`, still in older embed bases), the current one by `Parent`.
 
 ## Owner links
 

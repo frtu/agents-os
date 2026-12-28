@@ -110,26 +110,6 @@ views:
       - property: file.name
         direction: ASC
   - type: table
-    name: Portfolio Projects
-    filters:
-      and:
-        - file.inFolder(this.file.folder)
-        - Kind.contains("project")
-        - '!Status.contains("approved")'
-    order:
-      - file.name
-      - Status
-      - Priority
-      - Due-date
-      - Product
-      - Owner
-      - Description
-    sort:
-      - property: Due-date
-        direction: ASC
-      - property: file.name
-        direction: ASC
-  - type: table
     name: Portfolio Epics
     filters:
       and:
@@ -206,7 +186,7 @@ views:
 
 | Page | Views to embed |
 | --- | --- |
-| Portfolio (workspace `README.md`) | `Portfolio Attention`, `Portfolio Projects`, `Portfolio Epics`, `Portfolio Stories` |
+| Portfolio (`workspace-{slug}.md`) | `Portfolio Attention`, `Embedded Projects`, `Portfolio Epics`, `Portfolio Stories` |
 | Product page | `Embedded Projects`, `Embedded Epics` |
 | Project / Initiative | `Embedded Epics`, `Embedded Stories` |
 | Epic | `Embedded Stories` |
@@ -219,7 +199,7 @@ rename a view here and in the page templates together.
 
 | Filter | Keeps |
 | --- | --- |
-| `Parent == this.file` | Direct children of the page |
+| `Parent == this.file` | Direct children of the page; on a workspace page, its projects |
 | `Project == this.file` | Everything in the project, at any level |
 | `Product.contains(this.file)` | Items whose `Product` lists the page. Set `Product` on epics too, or they do not show on a product page |
 | `file.inFolder(this.file.folder)` | Everything in the page's folder and below: the portfolio |

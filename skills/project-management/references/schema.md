@@ -18,7 +18,7 @@ below; each has its own dashboard view, except `idea`.
 | `Status` | list | `0-Idea` … `9-Approved` ([`dictionary.md`](./dictionary.md#status)); another stage is added in `config/labels.json` | views, archive filter |
 | `Priority` | list | `P0-Critical`, `P1-High`, `P2-Medium`, `P3-Low`, `P4-Lowest` | views, sort |
 | `Due-date` | date | ISO date; feeds days-remaining formula columns | formulas |
-| `Parent` | link | enclosing project, epic, story or bug, labelled with its title: `[[epic-raised-beds\|Raised Beds]]` | per-project roll-ups |
+| `Parent` | link | enclosing project, epic, story or bug, labelled with its title: `[[epic-raised-beds\|Raised Beds]]`; for a project, its workspace page: `[[workspace-garden\|Workspace Garden]]` | per-project roll-ups, projects of a workspace |
 | `Project` | link | owning project, labelled with its title (self-reference on the project note) | embedded per-project views |
 | `Category` | text | page type: `project` | trackers filtering on category |
 | `Tags` | list | `project/active/{product-name}`, plus free tags | tag pane, search |

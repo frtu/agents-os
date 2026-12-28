@@ -11,6 +11,7 @@ they are given:
 - owner_value()   — the Owner of a note: a link to the member page when there is one
 - product_value() — the Product list of a note, linked to the product pages; products_of() reads it
 - find_page()     — locate one existing note by name
+- workspace_page(), named_workspace() — the workspace page, parent of a project
 - base_yaml()     — render the dashboard .base file from the base template
 - read_labels(), code_of() — Kind, Status and Priority labels of config/labels.json
 - title_of(), set_title() — the page heading; relabel() — links that show it
@@ -101,7 +102,7 @@ PAGE_TEMPLATES = {
     "bug": "story-page.md",
     "task": "task-page.md",
 }
-# Kind -> kinds allowed as Parent (empty: top level).
+# Kind -> kinds allowed as Parent (empty: a workspace page, which has no Kind).
 ALLOWED_PARENTS = {
     "project": [],
     "epic": ["project"],
@@ -124,11 +125,14 @@ KIND_PREFIXES = {
 CONTAINER_KINDS = ["project", "epic"]
 # Tracker -> (section template, headings it goes before; empty: the first one)
 TRACKERS = {
-    "portfolio": ("portfolio-page.md", ["Product area", "Projects", "Dependencies"]),
+    "portfolio": ("portfolio-page.md", ["Projects", "Dependencies"]),
     "product": ("product-page.md", []),
 }
 TRACKER_START = "<!-- project-management:tracker:start -->"
 TRACKER_END = "<!-- project-management:tracker:end -->"
+
+# Workspace (Portfolio) page: `workspace-{slug}.md` with this Category.
+WORKSPACE = "workspace"
 
 FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.S)
 KIND_LINE_RE = re.compile(r"^kind:\s*(.+)$", re.M | re.I)
@@ -717,6 +721,42 @@ def resolve_parent(vault: Path, kind: str, parent: str,
                 return path.stem, path.stem, path, ""
             return property_of(text, "Project"), path.stem, path, ""
     return "", "", None, f"a {kind} needs a parent of kind {' or '.join(allowed)}, not {', '.join(found)}"
+
+
+def is_workspace_page(path: Path) -> bool:
+    """True for `workspace-{slug}.md` with `Category: workspace` (portfolio-page.md)."""
+    return path.stem.startswith(f"{WORKSPACE}-") and property_of(
+        path.read_text(encoding="utf-8", errors="replace"), "Category").casefold() == WORKSPACE
+
+
+def workspace_page(folder: Path) -> Path | None:
+    """Nearest workspace page going up from a folder: to its repository root, or to
+    the folder holding its vault. None when there is none, or several side by side."""
+    in_vault = False
+    for up in (folder.resolve(), *folder.resolve().parents):
+        found = [p for p in sorted(up.glob(f"{WORKSPACE}-*.md")) if is_workspace_page(p)]
+        if found:
+            return found[0] if len(found) == 1 else None
+        if in_vault or (up / ".git").exists():
+            return None
+        in_vault = (up / ".obsidian").exists()
+    return None
+
+
+def named_workspace(vault: Path, name: str) -> tuple[Path | None, str]:
+    """Return (path, problem) of the workspace page of that name, with or without its prefix."""
+    stems = {name.strip(), f"{WORKSPACE}-{slug(name)}"}
+    found = [p for p in sorted(vault.rglob(f"{WORKSPACE}-*.md")) if p.stem in stems
+             and not any(part.startswith(".") for part in p.relative_to(vault).parts)
+             and is_workspace_page(p)]
+    if len(found) == 1:
+        return found[0], ""
+    return None, f"{len(found) or 'no'} workspace page{'s' * (len(found) != 1)} named {name!r} in the vault"
+
+
+def workspace_link(path: Path) -> str:
+    """Rendered link to a workspace page, showing its title."""
+    return link(path.stem, title_of(path.read_text(encoding="utf-8", errors="replace")))
 
 
 def validate_base(yaml_text: str) -> list[str]:
