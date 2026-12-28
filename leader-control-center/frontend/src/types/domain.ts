@@ -95,6 +95,7 @@ export interface Story extends Resource, SourceFields {
   scheduleId?: string;
   scheduledFor?: string;
   assignee?: Assignee | null; // spec 006
+  sprint?: string | null; // spec 013 FR-10: name of its current Jira sprint
 }
 
 export interface AcceptanceCriteria {

@@ -14,6 +14,7 @@ Same properties as [`project-page.md`](./project-page.md), which owns them, with
 | `Kind` | `11-Story` | `13-Bug` |
 | `Parent` | the epic, or the project when there is no epic | same |
 | `Project` | the project | same |
+| `Sprint` | the sprint it is planned in, by name (after `Due-date`); empty when none | same |
 
 The block between the `bug-only` markers is rendered for a bug and removed for
 a story.

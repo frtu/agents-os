@@ -2,7 +2,7 @@
 
 **Feature ID:** `009-obsidian-workspaces`
 **Status:** Implemented
-**Created:** 2026-12-27 · **Last Updated:** 2026-12-27
+**Created:** 2026-12-27 · **Last Updated:** 2026-12-28
 
 **Amends:** [api/rest-api.md](../../api/rest-api.md) (Obsidian section, `501`) ·
 [domain/domain-model.md](../../domain/domain-model.md) (External Link: Obsidian
@@ -69,7 +69,8 @@ reported as *Not available*, never imitated.
   *Not available* naming those fields, before anything is written. Today: acceptance
   criteria, workflow definition (amended 2026-12-27, [spec 012](../012-planning-storage-and-exchange/spec.md) FR-8).
 - **FR-8:** Notes map to planning items by the skill's dictionary (see Key
-  Entities). An unknown status counts as Draft.
+  Entities). An unknown status counts as Draft. (Amended 2026-12-28, [spec 013](../013-jira-scoped-pull/spec.md) FR-11: a
+  Story's `sprint` is its note's `Sprint`.)
 - **FR-9:** The existing planning interface (routes, bodies, responses) MUST NOT
   change. Naming a workspace is optional.
 - **FR-10:** Failures MUST keep their cause: unknown parent is *not found*, a name

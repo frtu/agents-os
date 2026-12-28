@@ -27,7 +27,8 @@ STORY = "story_packet"  # seeded, under init_promo
 INITIATIVE = "init_promo"
 TOKEN = "s3cr3t-token-value"
 SYNC = JiraConfig(base_url="https://jira.example.com", deployment="cloud",
-                  project_key="PROJ", email="bot@example.com", api_token=TOKEN)
+                  project_key="PROJ", email="bot@example.com", api_token=TOKEN,
+                  sprint_field="customfield_10020")  # no field lookup (spec 013 FR-9)
 
 
 class FakeJira:

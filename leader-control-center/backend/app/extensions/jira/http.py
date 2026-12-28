@@ -8,6 +8,7 @@ Errors carry Jira's own messages (P9) and never a credential (FR-14)."""
 from __future__ import annotations
 
 import base64
+import re
 
 import httpx
 
@@ -24,6 +25,8 @@ class HttpJira:
     def __init__(self, config: JiraConfig, transport: httpx.BaseTransport | None = None) -> None:
         self.config = config
         self._types: dict[str, list[dict]] = {}  # project key -> its issue types
+        self._sprint_field: str | None = config.sprint_field or None  # spec 013 FR-9
+        self._sprint_looked_up = bool(config.sprint_field)
         self._client = httpx.Client(
             base_url=config.browse_base, timeout=config.timeout_seconds,
             headers={"Accept": "application/json", **self._auth_header(config)},
@@ -45,7 +48,26 @@ class HttpJira:
                   "priority", "updated", "duedate", "project", "status"]
         if self.config.epic_link_field:
             wanted.append(self.config.epic_link_field)
+        sprint = self.sprint_field()
+        if sprint:
+            wanted.append(sprint)
         return wanted
+
+    def sprint_field(self) -> str | None:
+        """spec 013 FR-9: the configured field, else the one Jira declares as its sprint
+        field, looked up once. None when there is none, or Jira would not say."""
+        if not self._sprint_looked_up:
+            self._sprint_looked_up = True
+            try:
+                resp = self._call("GET", "/field")
+                fields = resp.json() if resp.status_code != 404 else []
+            except (JiraError, ValueError):
+                fields = []  # no sprint read; the pull goes on
+            for f in fields if isinstance(fields, list) else []:
+                if str((f.get("schema") or {}).get("custom", "")).endswith(":gh-sprint"):
+                    self._sprint_field = f.get("id")
+                    break
+        return self._sprint_field
 
     # -- transport -------------------------------------------------------------------
     def _call(self, method: str, path: str, **kwargs) -> httpx.Response:
@@ -169,10 +191,41 @@ class HttpJira:
         return payload
 
     def _issue(self, raw: dict) -> JiraIssue:
-        return parse_issue(raw, self.config)
+        return parse_issue(raw, self.config, self._sprint_field)
 
 
-def parse_issue(raw: dict, config: JiraConfig) -> JiraIssue:
+_SPRINT_TEXT = re.compile(r"com\.atlassian\.greenhopper\.service\.sprint\.Sprint@\w*\[(.*)\]")
+
+
+def _sprint_of(value) -> tuple[str, str] | None:
+    """(name, state) of one sprint: a Cloud object, or a Server string
+    `…Sprint@1a[id=1,rapidViewId=2,state=ACTIVE,name=Sprint 1,…]`."""
+    if isinstance(value, dict) and value.get("name") and "state" in value:
+        return str(value["name"]), str(value.get("state") or "")
+    if isinstance(value, str):
+        match = _SPRINT_TEXT.search(value)
+        if match:
+            attrs = dict(re.findall(r"(\w+)=(.*?)(?=,\w+=|$)", match.group(1)))
+            if attrs.get("name"):
+                return attrs["name"], attrs.get("state", "")
+    return None
+
+
+def parse_sprint(fields: dict, field: str | None) -> str | None:
+    """spec 013 FR-9: name of the current sprint: the active one, else the last listed.
+    Without a known field, the first field holding sprints."""
+    candidates = [fields.get(field)] if field else [
+        v for k, v in fields.items() if k == "sprint" or k.startswith("customfield_")]
+    for value in candidates:
+        values = value if isinstance(value, list) else [value] if value else []
+        sprints = [s for s in map(_sprint_of, values) if s]
+        if sprints:
+            active = [name for name, state in sprints if state.lower() == "active"]
+            return active[-1] if active else sprints[-1][0]
+    return None
+
+
+def parse_issue(raw: dict, config: JiraConfig, sprint_field: str | None = None) -> JiraIssue:
     """One issue as Jira's REST API returns it."""
     f = raw.get("fields") or {}
     itype = f.get("issuetype") or {}
@@ -195,6 +248,7 @@ def parse_issue(raw: dict, config: JiraConfig) -> JiraIssue:
         due_date=f.get("duedate") or None,  # spec 007 FR-7
         status=status.get("name"),  # spec 012 FR-4
         status_category=(status.get("statusCategory") or {}).get("key"),
+        sprint=parse_sprint(f, sprint_field or config.sprint_field or None),  # spec 013 FR-9
     )
 
 

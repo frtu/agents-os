@@ -39,6 +39,7 @@ The script accepts `--kind initiative` and writes `Kind: 0-Project`.
 | **Assignee** | Person or team accountable for the item. From an external tracker: its assignee's display name, never the reporter | `Owner`, linked to the person's member page when there is one |
 | **Collaborator** | Contributes, not accountable. Not in the domain model | `Collaborators` |
 | **ETA** | Expected completion date | `Due-date` |
+| **Sprint** | The time box a story or bug is planned in. From an external tracker: its current sprint (the active one, else the last), by name | `Sprint`, on stories and bugs |
 | **External link** | The matching item in an external tracker | `Ref link` |
 | **Acceptance criteria** | Conditions that define completion | Section of a story, bug or task |
 | **Dependency** | Something that must come first. Informational | `Dependencies` section |

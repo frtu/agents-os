@@ -45,6 +45,7 @@ _specs_/features/
 | [010-story-list-and-extension-start](./010-story-list-and-extension-start/spec.md) | Implemented | Lists of Stories, Epics, Tasks, Executions, Artifacts, Decisions; `start.sh --extension jira\|obsidian\|jira,obsidian`; Jira and Obsidian together; usual API docs addresses redirect. |
 | [011-product-workspaces](./011-product-workspaces/spec.md) | Implemented | `products` on planning items (`Product` on notes), recorded on import; `?workspace=` narrows every list to a notes folder or a product. |
 | [012-planning-storage-and-exchange](./012-planning-storage-and-exchange/spec.md) | Implemented | `LCC_STORAGE` sends imports to the database or to notes; progress and `P0`…`P4` on one vocabulary; export of an Epic to Jira. |
+| [013-jira-scoped-pull](./013-jira-scoped-pull/spec.md) | Implemented | Pull and sync narrowed to an Epic, a Sprint or a time frame (`GET /jira/jql` for agents); linked issues read in bulk; Story `sprint`, `Sprint` on notes. |
 
 ## Before this model (area specs only)
 

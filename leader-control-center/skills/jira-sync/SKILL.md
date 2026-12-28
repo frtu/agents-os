@@ -3,15 +3,16 @@ name: jira-sync
 description: >
   Move planning items between Jira and the Leader Control Center, in both directions, using the
   agent's own Jira login (an Atlassian MCP server) and the Control Center's REST API. Import: a
-  Jira project, epic or issue becomes initiatives, epics, stories and tasks, stored in the
+  Jira project, epic, sprint or time frame becomes initiatives, epics, stories (with their
+  sprint) and tasks, stored in the
   database or as Obsidian notes. Export: an epic with its stories and tasks is created in Jira
-  and the keys are recorded. Use when the user says "import PROJ from Jira", "sync Jira into
-  Obsidian", "refresh the status from Jira", "create this epic in Jira", "export the stories to
+  and the keys are recorded. Use when the user says "import PROJ from Jira", "import the current sprint",
+  "pull what changed this week from Jira", "sync Jira into Obsidian", "refresh the status from Jira", "create this epic in Jira", "export the stories to
   Jira", "which items are not in Jira yet?". Not for reading the Control Center (skill
   `management`) nor for writing notes without Jira (skill `project-management`).
 allowed-tools: Bash(curl *127.0.0.1*), Bash(curl *localhost*)
 metadata:
-  version: "0.1.0"
+  version: "0.2.0"
 ---
 
 # Jira ↔ Control Center
@@ -27,6 +28,9 @@ only carries issues between Jira and its API. Calls, fields and mappings: `refer
 - **The status goes one way:** read from Jira, never written. Do not transition an issue.
 - Dry run first, in both directions, and show the result.
 - Write notes and links through the API only, never by editing files.
+- **Work in slices.** A whole project can take more than the five minutes a call may last.
+  Pull one sprint, one epic or one time frame at a time (see below); never a whole large
+  project in one call.
 
 ## Before starting
 
@@ -35,17 +39,35 @@ only carries issues between Jira and its API. Calls, fields and mappings: `refer
 2. If the user names a workspace or product, add `?workspace=NAME` to every call.
 
 With `syncEnabled: true` the service has its own token, and `/jira/pull` and
-`/jira/push/epics/{id}` do the whole job: see `references/usage.md`.
+`/jira/push/epics/{id}` do the whole job: see `references/usage.md`. Give `/jira/pull` the
+slice: `{"projectKey": "PROJ", "sprint": "open"}`, `{"epic": "PROJ-1"}` or
+`{"updatedSince": "-7d"}`; it reads only that, and the rest in bulk.
+
+## Slices
+
+| The user asks for | Filter (`/jira/pull` body, or `/jira/jql` query) |
+| --- | --- |
+| a project | `projectKey` (any project, not only the configured one) |
+| the current sprint · the next · a given one | `sprint`: `open` · `future` · its id or name |
+| one epic, with its stories and sub-tasks | `epic`: its key |
+| what changed lately, or between two dates | `updatedSince`, `updatedUntil`: `-7d`, `-2w`, `-12h` or `YYYY-MM-DD` |
+
+Filters combine. A first import of a large project: its epics first
+(`issuetype = Epic` in the project), then one sprint or one month of `updated` at a time,
+oldest first. Afterwards, `updatedSince` of the last run keeps it current.
 
 ## Import (Jira → Control Center)
 
-1. Search Jira for the scope (`project = PROJ`, or an epic: `key = PROJ-1 OR parent = PROJ-1`),
-   asking for the fields listed in `references/usage.md`. **Read every page.** Sub-tasks of an
-   epic's stories need a second search: `parent in (PROJ-2, PROJ-3)`.
-2. Write the issues unchanged into a file: `{"issues": [...], "dryRun": true}`.
-3. `POST {API}/jira/import`. Show the user the counts and every `conflict`, `skipped` and
-   `error` line with its reason, then send it again without `dryRun`.
-4. Report. A line saying a status "is not in mapping.json" was read from its category: tell the
+1. Get the JQL of the slice: `GET {API}/jira/jql?projectKey=PROJ&sprint=open` (same
+   filters as above). Import the slice's epics first when they are not imported yet.
+2. Search Jira with it, asking for the fields listed in `references/usage.md`, **the sprint
+   field included**. **Read every page.** Sub-tasks of an epic's stories need a second
+   search: `parent in (PROJ-2, PROJ-3)`.
+3. Write the issues unchanged into a file: `{"issues": [...], "dryRun": true}`. More than a
+   few hundred issues: split them into several files, epics in the first.
+4. `POST {API}/jira/import` each file. Show the user the counts and every `conflict`,
+   `skipped` and `error` line with its reason, then send it again without `dryRun`.
+5. Next slice, until the scope is covered. Report. A line saying a status "is not in mapping.json" was read from its category: tell the
    user, who may want it added.
 
 On `conflict`, ask which side wins, then send only those issues with `"prefer": "remote"`

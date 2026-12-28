@@ -12,7 +12,6 @@ in-memory fake. Local writes go through the core Store's public commands plus
 the item's external link (spec 007); the assignee is the core field (spec 006)."""
 from __future__ import annotations
 
-import re
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Protocol
@@ -22,6 +21,7 @@ from app.domain.enums import PlanningStatus, Progress
 from app.domain.models import Epic, Story, Task
 from app.extensions.jira import mapping
 from app.extensions.jira.config import JiraConfig, project_jql
+from app.extensions.jira.scope import PROJECT_RE, ScopeFilter, build_jql, keys_jql
 from app.extensions.jira.links import (
     KEY_RE,
     PUSHED,
@@ -73,6 +73,10 @@ class JiraIssue:
     project_name: str | None = None
     status: str | None = None  # spec 012 FR-4: name, and category key
     status_category: str | None = None
+    sprint: str | None = None  # spec 013 FR-9: name of the current sprint
+
+
+BULK = 100  # spec 013 FR-7: keys per `key in (…)` search
 
 
 @dataclass
@@ -194,12 +198,12 @@ class JiraSyncService:
 
     def pull(self, key: str | None = None, dry_run: bool = False,
              prefer: SyncPreference | None = None, project_key: str | None = None,
-             product: str | None = None) -> SyncReport:
-        """FR-15: one issue by key, or every issue in the JQL scope."""
+             product: str | None = None, scope: ScopeFilter | None = None) -> SyncReport:
+        """FR-15: one issue by key, or every issue in the JQL scope (spec 013 FR-1)."""
         self._require()
         if not key:
             return self.sync(SyncDirection.PULL, dry_run, prefer, project_key=project_key,
-                             product=product)
+                             product=product, scope=scope)
         run = _Run(SyncDirection.PULL, dry_run, prefer, product)
         issue = self._fetch(run, key.strip(), whole_run=True)
         if issue is None:
@@ -247,27 +251,38 @@ class JiraSyncService:
     def sync(self, direction: SyncDirection = SyncDirection.BOTH, dry_run: bool = False,
              prefer: SyncPreference | None = None, push_new: bool = False,
              initiative_id: str | None = None, project_key: str | None = None,
-             product: str | None = None) -> SyncReport:
+             product: str | None = None, scope: ScopeFilter | None = None) -> SyncReport:
         """FR-17: reconcile linked pairs, import new issues in scope, and push new
-        local items when asked."""
+        local items when asked. spec 013: `scope` narrows what is read (FR-6)."""
         self._require()
         if initiative_id and initiative_id not in self.store.initiatives:
             raise NotFoundError(f"Initiative not found: {initiative_id}")
+        scope = scope or ScopeFilter()
+        narrow = scope.narrow and direction != SyncDirection.PUSH
         run = _Run(direction, dry_run, prefer, product)
+        found: list[str] = []  # keys the search returned, in its order
         if direction != SyncDirection.PUSH:
-            scope = self._scope(project_key)
+            jql = self.jql(project_key, scope)
             try:
-                for issue in self.port.search(scope):
-                    run.issues[issue.key] = issue
+                found = self._search(run, jql)
+                if scope.epic:  # spec 013 FR-4: sub-tasks of the epic's children
+                    children = [run.issues[k].key for k in found
+                                if not run.issues[k].is_subtask and not self._is_epic(run.issues[k])]
+                    for i in range(0, len(children), BULK):
+                        found += [k for k in self._search(
+                            run, f"parent in ({', '.join(children[i:i + BULK])})") if k not in found]
             except JiraError as exc:
                 raise UpstreamError(f"Jira search failed: {exc.message}") from exc
+        returned = set(found)
 
         # 1. linked pairs (epics before stories)
         synced = [l for l in self.links.links.values() if l.collection in SYNCED]
         per_key = Counter(l.key for l in synced)
-        for link in sorted(synced, key=lambda l: (SYNCED.index(l.collection), l.item_id)):
-            if not self._in_scope(link.collection, link.item_id, initiative_id):
-                continue
+        pairs = [l for l in sorted(synced, key=lambda l: (SYNCED.index(l.collection), l.item_id))
+                 if self._in_scope(l.collection, l.item_id, initiative_id)
+                 and (not narrow or l.key in returned)]  # spec 013 FR-6
+        self._prefetch(run, [l.key for l in pairs if per_key[l.key] == 1])  # spec 013 FR-7
+        for link in pairs:
             if link.id in run.done:
                 continue
             if per_key[link.key] > 1:
@@ -289,8 +304,8 @@ class JiraSyncService:
         # 2. new remote issues -> local (epics first so stories find their parent)
         if direction != SyncDirection.PUSH:
             linked_keys = {l.key for l in synced}
-            fresh = [i for i in run.issues.values()
-                     if i.key not in linked_keys and i.key not in run.planned]
+            fresh = [run.issues[k] for k in found
+                     if k not in linked_keys and k not in run.planned]
             fresh.sort(key=self._import_order)
             for issue in fresh:
                 if issue.key in run.planned or self._links_for_key(issue.key):
@@ -339,6 +354,9 @@ class JiraSyncService:
         local_changed = never or link.local_version != item.version
         if item.progress is None and progress and not local_changed:
             remote_changed = True  # imported before statuses were read (spec 012 FR-5)
+        if (link.collection == "stories" and issue.sprint and not getattr(item, "sprint", None)
+                and not local_changed):
+            remote_changed = True  # imported before sprints were read (spec 013 FR-10)
 
         def choose(reason: str) -> None:
             if run.prefer == SyncPreference.REMOTE and can_pull:
@@ -681,6 +699,8 @@ class JiraSyncService:
         progress, _ = mapping.progress(issue.status, issue.status_category)
         if progress:
             fields["progress"] = progress  # spec 012 FR-5
+        if collection == "stories":
+            fields["sprint"] = issue.sprint  # spec 013 FR-10: pulled only
         return fields
 
     def _fields_from_item(self, collection: str,
@@ -703,16 +723,43 @@ class JiraSyncService:
         """Epics, then stories, then sub-tasks: parents come first."""
         return (2 if issue.is_subtask else int(not self._is_epic(issue)), issue.key)
 
-    def _scope(self, project_key: str | None) -> str:
-        """FR-25: what a whole pull covers."""
-        if project_key:
-            if not re.fullmatch(r"[A-Z][A-Z0-9_]+", project_key):
-                raise InvariantError(f"Invalid Jira project key: {project_key!r}")
-            return project_jql(project_key)
-        if not self.config.scope_jql:
+    def jql(self, project_key: str | None = None, scope: ScopeFilter | None = None) -> str:
+        """FR-25, spec 013 FR-1/FR-5: what a whole pull covers: the project given, else
+        the configured scope, AND the filters."""
+        if project_key and not PROJECT_RE.fullmatch(project_key):
+            raise InvariantError(f"Invalid Jira project key: {project_key!r}")
+        scope = scope or ScopeFilter()
+        base = project_jql(project_key) if project_key else self.config.scope_jql
+        if not base and not scope.narrow:
             raise InvariantError("Nothing says what to pull: give projectKey or one issue key, "
                                  "or set JIRA_PROJECT_KEY or JIRA_JQL")
-        return self.config.scope_jql
+        return build_jql(base, scope, self.config.epic_link_field)
+
+    def scope_jql(self, project_key: str | None = None, scope: ScopeFilter | None = None) -> str:
+        """spec 013 FR-5: the JQL of a pull, for a caller that reads Jira itself."""
+        if not self.config.base_url:
+            raise InvariantError("Jira import is not configured: set JIRA_BASE_URL")
+        return self.jql(project_key, scope)
+
+    def _search(self, run: _Run, jql: str) -> list[str]:
+        """Keys returned by one search; the issues are kept for the run."""
+        keys = []
+        for issue in self.port.search(jql):
+            run.issues[issue.key] = issue
+            keys.append(issue.key)
+        return keys
+
+    def _prefetch(self, run: _Run, keys: list[str]) -> None:
+        """spec 013 FR-7: read the issues the run lacks by `key in (…)`, 100 at a time.
+        A failed batch is left to the single reads of `_fetch`, which report each error."""
+        missing = list(dict.fromkeys(k for k in keys if k not in run.issues))
+        for i in range(0, len(missing), BULK):
+            batch = set(missing[i:i + BULK])
+            try:
+                issues = self.port.search(keys_jql(missing[i:i + BULK]))
+            except JiraError:
+                continue  # e.g. a deleted key makes Jira refuse the whole query
+            run.issues.update({issue.key: issue for issue in issues if issue.key in batch})
 
     def _target_project(self, collection: str, item, fields: IssueFields) -> str | None:
         """FR-25: the parent's Jira project, else the configured one."""

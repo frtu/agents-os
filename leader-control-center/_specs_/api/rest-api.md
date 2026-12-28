@@ -273,10 +273,18 @@ GET    /jira/export?epicId=&projectKey=   the Epic's items without a key, as iss
 PUT    /jira-links/{collection}/{itemId}  attach or replace { key }, on a note too; 422 invalid key, 404 unknown item
 DELETE /jira-links/{collection}/{itemId}  detach (idempotent, 204)
 POST   /jira/import                       { issues: [Jira REST issues], product?, dryRun?, prefer? } reconcile issues the caller read -> SyncReport
-POST   /jira/pull                         { key?, projectKey?, product?, dryRun?, prefer? } import one issue or the JQL scope -> SyncReport
+POST   /jira/pull                         { key?, projectKey?, epic?, sprint?, updatedSince?, updatedUntil?, product?, dryRun?, prefer? } import one issue or the JQL scope -> SyncReport
+GET    /jira/jql?projectKey&epic&sprint&updatedSince&updatedUntil   the JQL a pull with these filters runs, Jira not called -> { jql }
 POST   /jira/push/{collection}/{itemId}   { dryRun?, prefer?, children? } create or update the issue of an Epic or Story; `children` (Epic): create all its unlinked items -> SyncReport
-POST   /jira/sync                         { direction?: pull|push|both, dryRun?, prefer?: local|remote, pushNew?, initiativeId?, projectKey?, product? } -> SyncReport
+POST   /jira/sync                         { direction?: pull|push|both, dryRun?, prefer?: local|remote, pushNew?, initiativeId?, projectKey?, epic?, sprint?, updatedSince?, updatedUntil?, product? } -> SyncReport
 ```
+
+Filters (spec 013): `epic` (a key: the Epic, its children, their sub-tasks), `sprint`
+(`open`, `future`, `closed`, an id or a name), `updatedSince` / `updatedUntil` (`YYYY-MM-DD`
+or `-N` with `m`, `h`, `d`, `w`; the until day is included). They AND with `projectKey`,
+else the configured scope; a bad value is `422`. A filtered run reconciles only the issues
+its search returned; linked issues a run still needs are read 100 at a time (`key in`).
+A Story carries `sprint` (its current Jira sprint's name), pulled only.
 
 `JiraExport = { epicId, projectKey, items: [{ collection, itemId, kind, issueTypes, subtask,
 parentItemId, parentKey, summary, description, assignee, dueDate, priority, progress,

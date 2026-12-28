@@ -408,6 +408,7 @@ Precedence in `start.sh`: CLI flags > shell environment > `backend/.env` > defau
 | `JIRA_EMAIL` · `JIRA_API_TOKEN` | *(unset)* | credentials: cloud = account email + API token; server = PAT in `JIRA_API_TOKEN`. Never logged or returned |
 | `JIRA_EPIC_ISSUE_TYPE` · `JIRA_STORY_ISSUE_TYPE` | `Epic` · `Story` | issue types tried first for Epics / Stories, before those of `mapping.json` |
 | `JIRA_EPIC_LINK_FIELD` · `JIRA_EPIC_NAME_FIELD` | *(unset)* | server only: Epic Link / Epic Name custom field ids (e.g. `customfield_10014`) when the instance uses them |
+| `JIRA_SPRINT_FIELD` | *(unset: asked of Jira)* | sprint custom field id (e.g. `customfield_10020`); unset, the field Jira declares as its sprint field is used (spec 013) |
 | `JIRA_TIMEOUT_SECONDS` | `15` | per-request timeout to Jira |
 | `OBSIDIAN_WORKSPACES_PATH` | *(unset)* | Obsidian extension only. Absolute base path, one folder per workspace; unset → planning calls are refused; invalid → startup fails ([spec 009](../_specs_/features/009-obsidian-workspaces/spec.md)) |
 | `OBSIDIAN_WORKSPACE_DEFAULT` | *(unset)* | workspace used when a call names none |

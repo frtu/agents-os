@@ -404,6 +404,33 @@ class TestOrchestrator(TempVaultTestCase):
         self.assertTrue((self.notes / "product-seeds"
                          / "initiative-plan-a-garden.md").exists())
 
+    def test_sprint_on_stories_and_bugs(self):
+        # leader-control-center spec 013 AC-11: Sprint on story and bug pages
+        common = ("--vault", str(self.vault), "--notes-dir", "projects")
+
+        def text(stem):
+            return next(self.vault.rglob(f"{stem}.md")).read_text(encoding="utf-8")
+
+        self.run_main("Plan a Garden", *common)
+        self.run_main("Raised Beds", "--kind", "epic", "--parent", "Plan a Garden", *common)
+        self.run_main("Dig", "--kind", "story", "--parent", "Raised Beds",
+                      "--with", "Sprint=Sprint 12: [Spring]", *common)
+        self.run_main("Weeds", "--kind", "bug", "--parent", "Raised Beds", *common)
+        self.assertEqual(lib.property_of(text("story-dig"), "Sprint"), "Sprint 12: [Spring]")
+        self.assertIn("\nSprint:\n", text("bug-weeds"))
+        self.assertNotIn("Sprint:", text("epic-raised-beds"))
+        self.assertNotIn("Sprint:", text("initiative-plan-a-garden"))
+        keys = [l.split(":")[0] for l in lib.frontmatter_block_of(text("story-dig")).splitlines()]
+        self.assertEqual(keys[keys.index("Due-date") + 1], "Sprint")
+        code, _ = self.run_main("story-dig", "--set", "Sprint=Sprint 13", "--vault", str(self.vault))
+        self.assertEqual(code, 0)
+        self.assertEqual(lib.property_of(text("story-dig"), "Sprint"), "Sprint 13")
+        for name in ("project-base.md", "embed-base.md"):
+            yaml_text = lib.base_yaml(name)
+            view = "Stories & Bugs" if name == "project-base.md" else "Embedded Stories"
+            section = yaml_text.split(f"name: {view}\n")[1].split("  - type:")[0]
+            self.assertIn("      - Sprint\n", section, name)
+
     def test_product_is_written_inherited_and_changed(self):
         (self.vault / ".obsidian").mkdir()
         (self.vault / "Product - Seeds.md").write_text("# Seeds\n", encoding="utf-8")

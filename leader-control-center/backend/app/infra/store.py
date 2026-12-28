@@ -291,7 +291,7 @@ class Store:
         assignee: Assignee | None = None,
         id: str | None = None, source: str | None = None,
         eta: str | None = None, products: list[str] | None = None,
-        progress: Progress | None = None,
+        progress: Progress | None = None, sprint: str | None = None,
     ) -> Story:
         """Create a Draft story on an epic (lands in the Todo column).
         `id`/`source`: set for imported items (spec 007 FR-3)."""
@@ -309,7 +309,7 @@ class Store:
             schedule_id=schedule_id,
             scheduled_for=scheduled_for,
             assignee=assignee, source=source,
-            eta=eta, products=clean_products(products),
+            eta=eta, products=clean_products(products), sprint=sprint,
             created_at=now(), updated_at=now(),
         )
         self.stories[story_id] = story

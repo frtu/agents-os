@@ -32,7 +32,7 @@ Requires `python3` (stdlib only). No venv, no third-party packages.
 | `names...` | none | One page per name. Required unless `--portfolio`, `--product` or `--convert` is given |
 | `--portfolio README` | none | Add or refresh the portfolio tracker in a workspace README (vault-relative, repeatable) |
 | `--product PAGE` | none | Add or refresh the product tracker in a product page (vault-relative, repeatable) |
-| `--set KEY=VALUE` | none | Change a property of the named **existing** pages (repeatable; an empty value clears it): `Priority`, `Effort`, `Status`, `Due-date`, `Owner`, `Ref link`, `Doc link`, `Description`, `Product` (one `--set` per product; replaces the list), `Title` (the heading; the file name stays). `Status` and `Priority` take a label, code or alias of `config/labels.json`. Also sets `Last Updated` |
+| `--set KEY=VALUE` | none | Change a property of the named **existing** pages (repeatable; an empty value clears it): `Priority`, `Effort`, `Status`, `Due-date`, `Owner`, `Ref link`, `Doc link`, `Description`, `Sprint`, `Product` (one `--set` per product; replaces the list), `Title` (the heading; the file name stays). `Status` and `Priority` take a label, code or alias of `config/labels.json`. Also sets `Last Updated` |
 | `--with KEY=VALUE` | none | Same keys, on the **new** pages of the run, except `Owner`, `Product` and `Title`, which have their own options |
 | `--title TEXT` | the name | Heading of the new page when it differs from its name, e.g. two items with the same title. One page only |
 | `--convert` | off | Bring the existing pages of the notes folder to the current labels, move the ones lying directly in it to their epic's or initiative's folder, and update the filters of its bases. File names do not change, so links by name hold; links by path do not. Values it does not know are kept and reported |
@@ -92,10 +92,11 @@ Exit codes: `0` all fine, `1` some item failed, `2` bad arguments.
 ## Machine contract (do not rename)
 
 Frontmatter properties: `Category`, `Kind`, `Tags`, `Product`, `Domain`,
-`Parent`, `Priority`, `Effort`, `Status`, `Due-date`, `Owner`,
+`Parent`, `Priority`, `Effort`, `Status`, `Due-date`, `Sprint` (stories and bugs), `Owner`,
 `Collaborators`, `Ref link`, `Doc link`, `Source links`, `Description`,
 `Created`, `Last Updated`, `Project`, and `Deleted` (only on deleted pages). The base's filters, formulas and dropdowns
-read these. Changing the schema is a compute change: edit `pm_lib.SCHEMA`
+read these. Changing the schema is a compute change: edit `pm_lib.SCHEMA` (or
+`pm_lib.KIND_PROPERTIES` for a property of some kinds only)
 and the templates together, run tests.
 
 Filter rules the validators enforce. Dashboard: a `Kind` filter (property

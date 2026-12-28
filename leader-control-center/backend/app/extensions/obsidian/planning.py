@@ -53,7 +53,8 @@ def _parent(note: Note) -> str:
 def _recorded(fields: dict) -> dict[str, str]:
     """Takes out of `fields` the values a note has a property for, as the skill sets them."""
     values = {}
-    for field, key in (("description", "Description"), ("eta", "Due-date")):
+    for field, key in (("description", "Description"), ("eta", "Due-date"),
+                       ("sprint", "Sprint")):  # spec 013 FR-11
         if field in fields:
             values[key] = fields.pop(field) or ""
     if "priority" in fields:
@@ -152,7 +153,7 @@ class ObsidianPlanning:
         for field, value in fields.items():
             if value is KEEP or value == getattr(item, field, None):
                 continue
-            if field in ("description", "eta", "priority", "progress"):
+            if field in ("description", "eta", "priority", "progress", "sprint"):
                 changes.update(_recorded({field: value}))
             elif field == "assignee":  # FR-14: only the display name counts
                 if _owner(value) != _owner(item.assignee):
@@ -219,7 +220,8 @@ class ObsidianPlanning:
                         priority=priority)
         if collection == "stories":
             return Story(**common, title=note["title"], epic_id=_parent(note),
-                         priority=priority or DEFAULT_PRIORITY)
+                         priority=priority or DEFAULT_PRIORITY,
+                         sprint=note["Sprint"] or None)  # spec 013 FR-11
         common["status"] = common["status"].value
         return Task(**common, name=note["title"], goal=note["title"], story_id=_parent(note),
                     planning_mode=PlanningMode.GOAL_ORIENTED, order=order, priority=priority)

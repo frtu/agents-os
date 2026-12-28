@@ -4,7 +4,7 @@ description: >
   Create Obsidian pages for projects (initiatives), epics, stories, bugs and
   tasks, modify or soft-delete them, and build the one-big-base dashboard that gathers them into a single Bases
   file. Use when the user says "create a project page", "new initiative",
-  "add an epic / story / bug / task", "change the status / owner / due date of a project", "delete an epic",
+  "add an epic / story / bug / task", "change the status / owner / due date / sprint of a project or story", "delete an epic",
   "portfolio page", "embed the trackers in
   the README or a product page", "new project in Obsidian", "gather all my projects into a
   base", "project dashboard", "obsidian base for projects", or wants a
@@ -13,7 +13,7 @@ description: >
   scaffolds a running PM system) and /bootstrap-python (creates a code
   project, not a PM system).
 allowed-tools: Bash Read Glob Grep Write Edit Skill
-version: 0.10.0
+version: 0.11.0
 ---
 
 # Project Management — Obsidian project pages + one-big-base dashboard
@@ -83,6 +83,10 @@ folder.
      one: the product the user names, else the tracker project's name. A child
      gets its parent's when you give none. This skill takes a product, not a
      workspace: when another skill hands over a workspace name, that is the value.
+   - **Sprint** — for a story or bug, the sprint it is planned in, by name, when known
+     (`--with "Sprint=Sprint 12"`). For an item imported from an external tracker,
+     always carry its current sprint over (the active one, else the last listed); leave
+     it empty when it is in none. Change it with `--set "Sprint=…"`.
    - **Status and priority** — when known (`--with Status=… --with Priority=…`): the labels of
      `config/labels.json`. A tracker's "Done" is `9-Approved`; `5-Done` only means
      development is complete.

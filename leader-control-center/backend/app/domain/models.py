@@ -166,6 +166,7 @@ class Story(Resource):
     eta: Eta = None
     products: list[str] = []  # spec 011 FR-1
     progress: Progress | None = None  # spec 012 FR-1
+    sprint: str | None = None  # spec 013 FR-10: name of its current Jira sprint
     external_link: ExternalLink | None = None  # spec 007 FR-4
 
 

@@ -106,12 +106,31 @@ class JiraImportBody(Schema):
     prefer: SyncPreference | None = None
 
 
-class JiraPullBody(Schema):
+class ScopeFields(Schema):
+    """spec 013 FR-1: narrows what a pull reads from Jira."""
+
+    epic: str | None = None  # an Epic key: it, its children and their sub-tasks
+    sprint: str | None = None  # open | future | closed | an id | a name
+    updated_since: str | None = None  # YYYY-MM-DD or -Nm/-Nh/-Nd/-Nw
+    updated_until: str | None = None
+
+    def scope(self):
+        from app.extensions.jira.scope import ScopeFilter
+        return ScopeFilter(self.epic, self.sprint, self.updated_since, self.updated_until)
+
+
+class JiraPullBody(ScopeFields):
     key: str | None = None
     project_key: str | None = None  # spec 005 FR-25
     product: str | None = None
     dry_run: bool = False
     prefer: SyncPreference | None = None
+
+
+class JiraJql(Schema):
+    """spec 013 FR-5: the JQL a pull with the same filters runs."""
+
+    jql: str
 
 
 class JiraPushBody(Schema):
@@ -120,7 +139,7 @@ class JiraPushBody(Schema):
     prefer: SyncPreference | None = None
 
 
-class JiraSyncBody(Schema):
+class JiraSyncBody(ScopeFields):
     direction: SyncDirection = SyncDirection.BOTH
     dry_run: bool = False
     prefer: SyncPreference | None = None

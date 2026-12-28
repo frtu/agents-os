@@ -29,6 +29,7 @@ class JiraConfig:
     story_issue_type: str = "Story"
     epic_link_field: str = ""
     epic_name_field: str = ""
+    sprint_field: str = ""  # spec 013 FR-9: empty means asked of Jira
     timeout_seconds: float = 15.0
 
     @classmethod
@@ -45,6 +46,7 @@ class JiraConfig:
             story_issue_type=e.get("JIRA_STORY_ISSUE_TYPE", "Story"),
             epic_link_field=e.get("JIRA_EPIC_LINK_FIELD", "").strip(),
             epic_name_field=e.get("JIRA_EPIC_NAME_FIELD", "").strip(),
+            sprint_field=e.get("JIRA_SPRINT_FIELD", "").strip(),
             timeout_seconds=float(e.get("JIRA_TIMEOUT_SECONDS", "15")),
         )
         cfg.validate()

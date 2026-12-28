@@ -21,7 +21,8 @@ from app.extensions.obsidian.config import ObsidianConfig
 OPERATIONS = {"create": True, "retrieve": True, "modify": True, "softDelete": True}
 
 PROPERTIES = ("Kind", "Project", "Parent", "Priority", "Status", "Due-date",
-              "Owner", "Description", "Created", "Last Updated", "Ref link")
+              "Owner", "Description", "Created", "Last Updated", "Ref link",
+              "Sprint")  # spec 013 FR-11
 
 
 CODED = ("Kind", "Status", "Priority")
@@ -81,8 +82,8 @@ class ProjectManagementSkill:
             except Exception as exc:  # noqa: BLE001 - reported with its cause (P9)
                 raise SkillError(f"Cannot load the project-management skill: "
                                  f"{type(exc).__name__}: {exc}") from exc
-            if not hasattr(module, "code_of"):
-                raise SkillError("The project-management skill is too old: 0.9.0 or later is needed")
+            if not hasattr(module, "code_of") or "Sprint" not in getattr(module, "TEXT_PROPERTIES", []):
+                raise SkillError("The project-management skill is too old: 0.11.0 or later is needed")
             self._lib = module
         return self._lib
 

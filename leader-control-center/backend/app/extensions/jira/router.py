@@ -30,6 +30,7 @@ from app.extensions.jira.models import (
     JiraInitiative,
     JiraInitiativeBoardView,
     JiraInitiativeSummary,
+    JiraJql,
     JiraLinkBody,
     JiraLinkView,
     JiraPullBody,
@@ -77,8 +78,22 @@ async def import_from_jira(body: JiraImportBody, cc: JiraControlCenter = CC):
 
 @jira_router.post("/jira/pull", response_model=SyncReport)
 async def pull_from_jira(body: JiraPullBody, cc: JiraControlCenter = CC):
-    return cc.sync_for().pull(body.key, body.dry_run, body.prefer,
-                              body.project_key, body.product)  # FR-15
+    return cc.sync_for().pull(body.key, body.dry_run, body.prefer,  # FR-15
+                              body.project_key, body.product, body.scope())  # spec 013 FR-1
+
+
+@jira_router.get("/jira/jql", response_model=JiraJql)
+async def jira_jql(
+    project_key: Annotated[str | None, Query(alias="projectKey")] = None,
+    epic: str | None = None,
+    sprint: str | None = None,
+    updated_since: Annotated[str | None, Query(alias="updatedSince")] = None,
+    updated_until: Annotated[str | None, Query(alias="updatedUntil")] = None,
+    cc: JiraControlCenter = CC,
+):
+    from app.extensions.jira.scope import ScopeFilter  # spec 013 FR-5
+    return JiraJql(jql=cc.sync_for().scope_jql(
+        project_key, ScopeFilter(epic, sprint, updated_since, updated_until)))
 
 
 @jira_router.post("/jira/push/{collection}/{item_id}", response_model=SyncReport)
@@ -102,7 +117,7 @@ async def export_to_jira(
 async def sync_with_jira(body: JiraSyncBody, cc: JiraControlCenter = CC):
     return cc.sync_for(body.initiative_id, "initiatives").sync(  # FR-17
         body.direction, body.dry_run, body.prefer, body.push_new, body.initiative_id,
-        body.project_key, body.product)
+        body.project_key, body.product, body.scope())  # spec 013 FR-1
 
 
 # --- extended core planning routes (same paths, extended models) -------------------------

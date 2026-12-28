@@ -76,6 +76,7 @@ views:
       - Status
       - Priority
       - Due-date
+      - Sprint
       - Kind
       - Parent
       - Owner

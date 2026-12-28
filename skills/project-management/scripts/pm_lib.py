@@ -80,7 +80,10 @@ SCHEMA: dict[str, str] = {
 # What --set may change. Plain values are written as is; the others are quoted text.
 # Kind, Parent, Project and the dates are managed by the script, lists by hand.
 PLAIN_PROPERTIES = ["Priority", "Effort", "Status", "Due-date"]
-TEXT_PROPERTIES = ["Owner", "Ref link", "Doc link", "Description"]
+TEXT_PROPERTIES = ["Owner", "Ref link", "Doc link", "Description", "Sprint"]
+# Kind -> properties its pages add to SCHEMA, after `Due-date`. A story or bug is
+# planned in a sprint (an external tracker's current one, by name).
+KIND_PROPERTIES = {"story": {"Sprint": ""}, "bug": {"Sprint": ""}}
 LIST_PROPERTIES = ["Product"]  # one --set per value
 TITLE = "Title"  # not a property: the page's heading
 # Soft delete: `Deleted: true`. Absent means not deleted, so SCHEMA does not list it.
@@ -233,6 +236,17 @@ def own_stem(kind: str, stem: str) -> str:
     return stem if stem.startswith(f"{KIND_PREFIXES[kind]}-") else prefixed_stem(kind, stem)
 
 
+def schema_of(kind: str) -> dict[str, str]:
+    """SCHEMA with the properties of that kind (KIND_PROPERTIES) after `Due-date`."""
+    extra = KIND_PROPERTIES.get(KIND_ALIASES.get(kind, kind), {})
+    schema: dict[str, str] = {}
+    for key, default in SCHEMA.items():
+        schema[key] = default
+        if key == "Due-date":
+            schema.update(extra)
+    return schema
+
+
 def frontmatter_block(schema: dict[str, str] | None = None) -> str:
     """Render the YAML frontmatter block with every schema property present."""
     schema = schema or SCHEMA
@@ -303,7 +317,7 @@ def page(name: str, kind: str = "project", parent: str = "", project: str = "",
         body = re.sub(r"<!-- bug-only:start -->.*?<!-- bug-only:end -->\n", "", body, flags=re.S)
     body = body.replace("{Page Name}", title.strip() or name).replace("{base-name}", base_name)
     today = date.today().isoformat()
-    schema = {**SCHEMA, "Kind": LABELS["Kind"][kind], "Parent": link(parent, parent_title),
+    schema = {**schema_of(kind), "Kind": LABELS["Kind"][kind], "Parent": link(parent, parent_title),
               "Project": link(name, title) if kind == "project" else link(project, project_title),
               "Created": today, "Last Updated": today}
     if owner.strip():

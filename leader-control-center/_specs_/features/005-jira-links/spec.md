@@ -2,7 +2,7 @@
 
 **Feature ID:** `005-jira-links`
 **Status:** Implemented
-**Created:** 2026-12-25 · **Last Updated:** 2026-12-25
+**Created:** 2026-12-25 · **Last Updated:** 2026-12-28
 
 **Amends (on approval, in the implementing change):**
 [api/rest-api.md](../../api/rest-api.md) (link commands, `jiraUrl` on planning
@@ -207,7 +207,9 @@ deletions are not synced.
 - **FR-15 (pull):** A leader MUST be able to import from Jira, either one issue
   by key or every issue in the JQL scope. Unlinked issues create local items
   (Initiative for an Epic, Story otherwise), linked to their key. A Story's
-  parent Epic is imported first when it is not yet linked.
+  parent Epic is imported first when it is not yet linked. (Amended 2026-12-28, [spec 013](../013-jira-scoped-pull/spec.md)
+  FR-1, FR-6, FR-7: the scope can be narrowed to an Epic, a Sprint or a time frame, and
+  linked issues are read in bulk.)
 - **FR-16 (push):** (amended 2026-12-27, [spec 012](../012-planning-storage-and-exchange/spec.md) FR-11, FR-13: an Epic can be
   pushed with its children, and the issue type is chosen among the project's.)
   A leader MUST be able to push one Initiative or Story. An
@@ -292,7 +294,8 @@ Center has no token. And most operations never needed the project key.
 - **FR-25 (project key):** The project key MUST NOT be required to sync (amends FR-14,
   FR-20). It is needed only (a) to pull a whole scope, unless a JQL scope is set or the
   request names a project; (b) to create an issue whose parent does not tell the
-  project. Then the refusal MUST say what to give.
+  project. Then the refusal MUST say what to give. (Amended 2026-12-28, [spec 013](../013-jira-scoped-pull/spec.md) FR-1: an
+  Epic, Sprint or time-frame filter is enough to pull.)
 
 - [x] AC-25 Imported issues create and update items like a pull, without credentials, and
       leave other linked items alone; an incomplete issue is refused (FR-24).
