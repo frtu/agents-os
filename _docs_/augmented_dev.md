@@ -77,6 +77,20 @@ Knowledge Architects should ensure data is correctly modelled, data collected & 
 
 See [Knowledge system](knowledge.md)
 
+## Human vs machine development
+
+LLM makes a lot of **assumptions** based on previously known (all captured knowledge & average out) so it can fill the gap when you don't specify it. (This is sometime called _hallucination_ because it takes decision you haven't made).
+
+### Own your specification
+
+Since many company has many dev standards, you can skip the middle, but make sure to drive the high level objectives, but also the specific system interchange (API, enums & state machine)
+
+- Domain model vs API
+- Key enums (ex for project management : priorities can be mapped as int or Px, status can be coarse grain or fine grain, ..)
+- Concept mapping : sometimes a Task can be mapped to a Jira Story subtasks or Task (when no parent). Make sure those rules are well define & bi directional.
+
+You should make these **Key decisions**.
+
 ## Hands-on
 
 To follow up with [AI Code gen technical enablement](augmented_dev_tech_enablement.md)
