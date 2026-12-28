@@ -13,7 +13,7 @@ they are given:
 - find_page()     — locate one existing note by name
 - base_yaml()     — render the dashboard .base file from the base template
 - read_labels(), code_of() — Kind, Status and Priority labels of config/labels.json
-- title_of(), set_title() — the page heading
+- title_of(), set_title() — the page heading; relabel() — links that show it
 - scan_vault()    — find existing notes that carry a `kind` property
 - validate_base() — check a rendered .base file against the schema rules
 
@@ -85,6 +85,7 @@ LIST_PROPERTIES = ["Product"]  # one --set per value
 TITLE = "Title"  # not a property: the page's heading
 # Soft delete: `Deleted: true`. Absent means not deleted, so SCHEMA does not list it.
 DELETED = "Deleted"
+MAX_SLUG = 80  # characters of a page name after its prefix
 # Member pages of a wiki: one per person, named in kebab case.
 MEMBERS = Path("people") / "members"
 # Kinds are handled by code (config/labels.json); notes hold the label.
@@ -163,16 +164,28 @@ def _safe_name(name: str) -> str:
 
 def prefixed_stem(kind: str, name: str) -> str:
     """Note stem of `name` per the placement convention: the kebab-case slug
-    with the kind's prefix (`Garden Bed` epic → `epic-garden-bed`)."""
-    return f"{KIND_PREFIXES[kind]}-{_safe_name(name).lower().replace(' ', '-')}"
+    with the kind's prefix (`Garden Bed (new)` epic → `epic-garden-bed-new`)."""
+    return f"{KIND_PREFIXES[kind]}-{_page_slug(name)}"
+
+
+def _page_slug(name: str) -> str:
+    """Slug of a page name, cut at a word to MAX_SLUG characters."""
+    key = slug(name)
+    if len(key) <= MAX_SLUG:
+        return key
+    return key[:MAX_SLUG + 1].rpartition("-")[0] or key[:MAX_SLUG]
+
+
+def _former_slug(name: str) -> str:
+    """Slug of a page name before 0.10.0, which kept characters like ( ) or accents."""
+    return _safe_name(name).lower().replace(" ", "-")
 
 
 def stem_candidates(kind: str, name: str) -> list[str]:
     """Stems that may denote `name` of `kind`: the prefixed form first, then the
-    plain one (pages written before the convention)."""
-    safe = _safe_name(name)
-    prefixed = prefixed_stem(kind, name)
-    return [prefixed] if prefixed == safe else [prefixed, safe]
+    ones of older pages (former slug, plain name)."""
+    former = f"{KIND_PREFIXES[kind]}-{_former_slug(name)}"
+    return list(dict.fromkeys([prefixed_stem(kind, name), former, _safe_name(name)]))
 
 
 def placement(notes_dir: Path, kind: str, stem: str, parent_path: Path | None = None,
@@ -230,18 +243,48 @@ def frontmatter_block(schema: dict[str, str] | None = None) -> str:
     return "\n".join(lines)
 
 
-def link(name: str) -> str:
-    """Return a quoted frontmatter wikilink, or '' for an empty name."""
-    return f'"[[{name}]]"' if name else ""
+def link(name: str, label: str = "") -> str:
+    """Return a quoted frontmatter wikilink showing `label`, or '' for an empty name."""
+    label = " ".join(label.translate(str.maketrans("[]|", "()-")).split())  # would end the link
+    target = f"{name}|{label}" if label and label != name else name
+    return json.dumps(f"[[{target}]]", ensure_ascii=False) if name else ""
+
+
+def relabel(text: str, titles: dict[str, str]) -> str:
+    """The note with its Parent and Project links labelled with the title of the page
+    they lead to; `titles` maps a page name to its title. Other pages are left alone."""
+    values = {}
+    for key in ("Parent", "Project"):
+        if not re.search(rf"^{key}:[ \t]*[\"']?\[\[", frontmatter_block_of(text) or "", re.M | re.I):
+            continue
+        target = property_of(text, key)
+        title = titles.get(target.rsplit("/", 1)[-1].removesuffix(".md"))
+        # compared as read: a link already right keeps its line as written
+        if title and label_of(text, key) != label_of(f"---\n{key}: {link(target, title)}\n---\n", key):
+            values[key] = link(target, title)
+    return set_properties(text, values) if values else text
+
+
+def title_at(vault: Path, stem: str) -> str:
+    """Title of the work-item page of that name, '' when there is none."""
+    stem = stem.rsplit("/", 1)[-1].removesuffix(".md")
+    for path in sorted(vault.rglob("*.md")) if stem else []:
+        if path.stem == stem:
+            text = path.read_text(encoding="utf-8", errors="replace")
+            if kind_of(text):
+                return title_of(text)
+    return ""
 
 
 def page(name: str, kind: str = "project", parent: str = "", project: str = "",
          base_name: str = "project management", owner: str = "", title: str = "",
-         products: list[str] | None = None, product: str = "") -> str:
+         products: list[str] | None = None, product: str = "",
+         parent_title: str = "", project_title: str = "") -> str:
     """Render one note: schema frontmatter + the body skeleton of its kind.
 
     `name` is the note stem (prefixed per the convention); `parent` and
-    `project` are the stems to link. The body title stays the human name
+    `project` are the stems to link, shown as `parent_title` and `project_title`.
+    The body title stays the human name
     (`title`, default the stem): the prefix is for the file and the ids, not
     the reader. A project links to itself in Project. Created and Last Updated
     are set to today. Owner stays empty when not given. `products` are the
@@ -260,8 +303,8 @@ def page(name: str, kind: str = "project", parent: str = "", project: str = "",
         body = re.sub(r"<!-- bug-only:start -->.*?<!-- bug-only:end -->\n", "", body, flags=re.S)
     body = body.replace("{Page Name}", title.strip() or name).replace("{base-name}", base_name)
     today = date.today().isoformat()
-    schema = {**SCHEMA, "Kind": LABELS["Kind"][kind], "Parent": link(parent),
-              "Project": link(name if kind == "project" else project),
+    schema = {**SCHEMA, "Kind": LABELS["Kind"][kind], "Parent": link(parent, parent_title),
+              "Project": link(name, title) if kind == "project" else link(project, project_title),
               "Created": today, "Last Updated": today}
     if owner.strip():
         schema["Owner"] = property_line("Owner", owner)[0]
@@ -510,7 +553,7 @@ def label_of(text: str, key: str) -> str:
 # --------------------------------------------------------------------------- #
 
 def slug(name: str) -> str:
-    """Kebab-case page name of a person: accents dropped, lower case."""
+    """Kebab-case page name: accents and special characters dropped, lower case."""
     plain = unicodedata.normalize("NFKD", name)
     plain = "".join(c for c in plain if not unicodedata.combining(c)).casefold()
     return re.sub(r"[\W_]+", "-", plain).strip("-")
@@ -624,8 +667,8 @@ def parent_candidates(name: str) -> set[str]:
     prefixed form of it (`Plan a Garden` → also `initiative-plan-a-garden`),
     since the caller need not know the parent's kind."""
     safe = _safe_name(name)
-    key = safe.lower().replace(" ", "-")
-    return {safe, *(f"{prefix}-{key}" for prefix in set(KIND_PREFIXES.values()))}
+    return {safe, *(f"{prefix}-{key}" for prefix in set(KIND_PREFIXES.values())
+                    for key in (_page_slug(name), _former_slug(name)))}
 
 
 def resolve_parent(vault: Path, kind: str, parent: str,

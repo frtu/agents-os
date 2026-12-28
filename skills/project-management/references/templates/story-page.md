@@ -46,7 +46,7 @@ a story.
 
 ## Dependencies
 
-- [[{other story or task}]]: [what is needed from it]
+- {other story or task}: [what is needed from it]
 
 ## Links
 

@@ -79,7 +79,8 @@ reported as *Not available*, never imitated.
   settings, default workspace, workspaces and available operations.
 - **FR-12:** (2026-12-27) Modifying an item MUST change only the note properties
   that differ: title (the heading; the note keeps its name), description, priority,
-  assignee, ETA (amended 2026-12-27). Mark ready MUST set a Draft
+  assignee, ETA (amended 2026-12-27). Links to the note show its title and follow it
+  ([spec 012](../012-planning-storage-and-exchange/spec.md) FR-14). Mark ready MUST set a Draft
   Task's status to not started. A field the skill cannot change (acceptance criteria, workflow definition) MUST return *Not available*
   naming it, before anything is written.
 - **FR-13:** (2026-12-27) Soft delete MUST flag the note `Deleted: true` and keep

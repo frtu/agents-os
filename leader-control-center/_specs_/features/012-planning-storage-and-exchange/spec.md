@@ -84,6 +84,11 @@ side, and planned work can be created in the tracker from any of them.
 - **FR-13 (create in the tracker):** With credentials, one command MUST create the unlinked
   items of an Epic, from either storage, recording each key as soon as it exists. Existing
   sub-tasks are not updated (spec 007 FR-6).
+- **FR-14 (names and links of notes):** A new note's name MUST be kebab-case: lower case,
+  no accents or special characters, cut at a word to a reasonable length. A note without a
+  usable name MUST be refused. Links to its parent and Initiative MUST show their full
+  title as label, also after a title changes. A new note MUST NOT link to a page that does
+  not exist. Notes named before this rule MUST still be found and MUST keep their names.
 
 ## Key Entities & Concepts
 
@@ -112,6 +117,8 @@ Query: export of an Epic. Changed: pull, import, sync, push, attach, detach, lis
 - [x] AC-12: Attaching and detaching a key changes only the note's link.
 - [x] AC-13: Pushing an Epic with its children creates each once, with the right type and
   parent, and records the keys.
+- [x] AC-14: A title with special characters gives a kebab-case name and stays whole as
+  heading and as label of the links to it; a new title updates these labels.
 
 ## Open Questions
 

@@ -77,7 +77,7 @@ Reader must learn the outcome, not the activity.]
 
 - Requirements: [product requirements doc]
 - Design: [technical design doc]
-- [[{related note}]]: [why it matters]
+- {related note}: [why it matters]
 ```
 
 ## Style & format

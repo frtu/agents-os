@@ -13,7 +13,7 @@ description: >
   scaffolds a running PM system) and /bootstrap-python (creates a code
   project, not a PM system).
 allowed-tools: Bash Read Glob Grep Write Edit Skill
-version: 0.9.0
+version: 0.10.0
 ---
 
 # Project Management — Obsidian project pages + one-big-base dashboard
@@ -40,6 +40,9 @@ the kind is the filename prefix, the parent decides the folder:
 | epic | its own `epic-{slug}/` subfolder of the notes dir | `epic-raised-beds/epic-raised-beds.md` |
 | story / bug | the folder of its epic, else of its initiative | `epic-raised-beds/story-…` or `initiative-plan-a-garden/bug-…` |
 | task | the folder of its story's or bug's epic | `epic-raised-beds/task-…` |
+
+`{slug}` is kebab-case without special characters; `Parent` and `Project` link by
+stem and show the full title (`[[epic-raised-beds|Raised Beds]]`).
 
 Every note's stem (hence its id in tools that read the vault) is the prefixed
 one; `--set`/`--delete` accept both the plain name and the stem. A story or bug

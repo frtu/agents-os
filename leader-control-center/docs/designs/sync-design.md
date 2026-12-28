@@ -83,6 +83,9 @@ The **code** is the neutral name used in JSON and by the API. Reading ignores ca
 A Jira *Task* is read as a **Story**: it sits directly under an epic or project, and only
 stories have a place on the board.
 
+`{slug}` is the title in kebab-case, without accents or special characters. `Parent` and
+`Project` are links labelled with the full title: `[[epic-raised-beds|Raised Beds]]`.
+
 A story directly under an initiative goes in the `initiative-{slug}/` folder.
 
 ### 4.2 Status

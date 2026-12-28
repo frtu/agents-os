@@ -30,7 +30,7 @@ Same properties as [`project-page.md`](./project-page.md), which owns them, with
 
 ## Dependencies
 
-- [[{prerequisite task}]]: [what is needed from it]
+- {prerequisite task}: [what is needed from it]
 
 ## Links
 

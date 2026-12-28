@@ -105,8 +105,8 @@ def main():
         task = files5.get("wiki/projects/epic-raised-beds/task-buy-planks.md", "")
         check("E5 e-full-hierarchy",
               codes == [0, 0, 0, 0] and code5 == 0
-              and 'Parent: "[[story-build-the-first-bed]]"' in task
-              and 'Project: "[[initiative-plan-a-garden]]"' in task
+              and 'Parent: "[[story-build-the-first-bed|Build the First Bed]]"' in task
+              and 'Project: "[[initiative-plan-a-garden|Plan a Garden]]"' in task
               and "Kind: 0-Project" in files5.get(GARDEN, "")
               and "wiki/projects/epic-raised-beds/story-build-the-first-bed.md" in files5
               and "wiki/projects/initiative-plan-a-garden/bug-bed-leaks-soil.md" in files5,

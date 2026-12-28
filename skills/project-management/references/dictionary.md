@@ -63,8 +63,10 @@ initiative, decides the folder. `scripts/pm_lib.py` implements it (`KIND_PREFIXE
 An epic or initiative note lying in the notes folder itself (a page from before the
 convention) still gives its children a folder: `epic-{slug}/` or `initiative-{slug}/`.
 
-The slug is the kebab-case name; a page keeps links by stem, so `Parent` and
-`Project` hold the prefixed stems of the parent and initiative. Pages written
+The slug is the kebab-case name, as in the wiki schema: lower case, no accents or special
+characters, at most 80 characters. Links go by stem and show the full title, so `Parent`
+and `Project` read `[[epic-raised-beds|Raised Beds]]`; a new title updates them. Pages
+named otherwise before 0.10.0 keep their names and still resolve. Pages written
 before the convention (plain names, one flat folder) still resolve: `--set`,
 `--delete` and `--parent` accept either form. `--convert` moves them.
 

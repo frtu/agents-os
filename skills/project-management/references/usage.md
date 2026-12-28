@@ -111,7 +111,7 @@ Pages written before the embed base existed point at `{name}.base#Project Embed`
 That view is no longer in the template: keep it in an existing dashboard, or
 re-point those pages.
 
-## Names and placement (v0.7.0)
+## Names and placement
 
 Notes are named `{prefix}-{slug}.md` and placed per the placement convention
 (`references/dictionary.md`): initiatives and epics get their own subfolder,
@@ -119,3 +119,7 @@ leaves sit in the folder of their epic, else of their initiative. The `name` in 
 (`initiative-plan-a-garden`); `--set`/`--delete` and `--parent` accept the
 plain name too and resolve it to the page wherever it sits. Pages from before
 the convention keep working; only `--convert` moves them.
+
+`Raised Beds (2nd try)` gives `epic-raised-beds-2nd-try.md`: special characters are dropped
+from the name, never from the title. Links to a page show its title; `--set Title=…` updates
+them, and `--convert` adds the label to older links.

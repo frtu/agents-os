@@ -83,6 +83,32 @@ class TestKinds(TempVaultTestCase):
         self.assertEqual(lib.stem_candidates("epic", "epic-raised-beds"),
                          ["epic-epic-raised-beds", "epic-raised-beds"])
 
+    def test_stems_are_kebab_case(self):
+        for name, stem in (("(Example) Q1: Été & Co.", "epic-example-q1-ete-co"),
+                           ("A/B  test_one", "epic-a-b-test-one"),
+                           ("word " * 40, "epic-" + "-".join(["word"] * 16)),
+                           ("x" * 200, "epic-" + "x" * 80)):
+            self.assertEqual(lib.prefixed_stem("epic", name), stem)
+        # pages named before 0.10.0 are still found by the same name
+        self.note("Old", "epic")
+        (self.notes / "epic-(old)-way.md").write_text("---\nKind: epic\n---\n", encoding="utf-8")
+        for name in ("(Old) Way", "epic-(old)-way"):
+            self.assertEqual(lib.find_page(self.vault, name)[0].stem, "epic-(old)-way", name)
+            self.assertEqual(lib.resolve_parent(self.vault, "story", name)[1], "epic-(old)-way")
+
+    def test_links_show_the_title(self):
+        self.assertEqual(lib.link("epic-a", 'The [new] "A" | B'), '"[[epic-a|The (new) \\"A\\" - B]]"')
+        self.assertEqual((lib.link("epic-a"), lib.link("", "A")), ('"[[epic-a]]"', ""))
+        text = '---\nKind: story\nParent: "[[x/epic-a]]"\nProject: plain\n---\n'
+        new = lib.relabel(text, {"epic-a": "A (1)", "plain": "P"})
+        self.assertIn('Parent: "[[x/epic-a|A (1)]]"\nProject: plain\n', new)
+        self.assertEqual(lib.relabel(new, {"epic-a": "A (1)"}), new)
+        self.assertEqual(lib.property_of(new, "Parent"), "x/epic-a")
+
+    def test_new_pages_link_to_no_missing_page(self):
+        for kind in lib.PAGE_TEMPLATES:
+            self.assertNotIn("[[{", lib.page("x", kind), kind)
+
     def test_placement_containers_leaves_and_product(self):
         ini = lib.prefixed_stem("project", "Plan a Garden")
         epic = lib.prefixed_stem("epic", "Raised Beds")
@@ -357,8 +383,8 @@ class TestOrchestrator(TempVaultTestCase):
         self.assertTrue((epic_dir / "story-build-the-first-bed.md").exists())
         self.assertTrue((epic_dir / "task-buy-planks.md").exists())
         story = (epic_dir / "story-build-the-first-bed.md").read_text(encoding="utf-8")
-        self.assertIn('Parent: "[[epic-raised-beds]]"', story)
-        self.assertIn('Project: "[[initiative-plan-a-garden]]"', story)
+        self.assertIn('Parent: "[[epic-raised-beds|Raised Beds]]"', story)
+        self.assertIn('Project: "[[initiative-plan-a-garden|Plan a Garden]]"', story)
         self.assertTrue((ini_dir / "initiative-plan-a-garden.md").exists())
 
     def test_story_without_epic_lands_in_the_initiative_folder(self):
@@ -395,7 +421,7 @@ class TestOrchestrator(TempVaultTestCase):
             self.assertIn("Tags: [project/active/seeds]\n", text(stem))
         # an epic keeps its own folder: only a project is placed by product
         self.assertTrue((self.notes / "epic-raised-beds" / "epic-raised-beds.md").exists())
-        story = "story-dig,-then-rest"
+        story = "story-dig-then-rest"
         self.assertEqual(lib.products_of(text(story)), ["Tools, Hand", "Seeds"])
         self.run_main(story, "--set", "Product=Paths", "--set", "Product=Seeds",
                       "--vault", str(self.vault))

@@ -183,7 +183,7 @@ def test_a_title_is_never_an_option_ac4(client, base):
     # spec 009 AC-4
     post(client, "/initiatives", {"title": "Keep"})
     (base / "garden" / NOTES / "initiative-keep.md").write_text("---\nKind: project\n---\nmine\n")
-    assert post(client, "/initiatives", {"title": "--force"})["id"] == "initiative---force"
+    assert post(client, "/initiatives", {"title": "--force"})["id"] == "initiative-force"
     assert "mine" in (base / "garden" / NOTES / "initiative-keep.md").read_text()
 
 
@@ -253,8 +253,14 @@ def test_modify_each_kind_ac12(client, base):
         assert r.status_code == 200, r.text
         assert {k: r.json()[k] for k in body} == body
         after = files(base)
-        assert [k for k in after if after[k] != before[k]] == [
-            f"garden/{NOTES}/{stem}.md" for stem in stems]
+        own = {f"garden/{NOTES}/{stem}.md" for stem in stems}
+        changed = {k for k in after if after[k] != before[k]}
+        assert own <= changed
+        for k in changed - own:  # only the label of a link to it (spec 012 FR-14)
+            lines = zip(before[k].splitlines(), after[k].splitlines(), strict=True)
+            for old, new in ((a, b) for a, b in lines if a != b):
+                assert {"title", "name"} & set(body) and new.startswith((b"Parent:", b"Project:"))
+                assert old.split(b"|")[0] == new.split(b"|")[0]
         assert client.patch(BASE + path, json=body).status_code == 200
         assert files(base) == after  # same values: nothing is written
     # omitted = unchanged, null = cleared
@@ -267,6 +273,25 @@ def test_modify_each_kind_ac12(client, base):
     note(base, "A Bug", Kind="bug", Parent=f'"[[{GARDEN}]]"')
     bug = SKILL_STEM("bug", "A Bug")
     assert client.patch(f"{BASE}/stories/{bug}", json={"title": bug, "priority": "P1"}).status_code == 200
+
+
+def test_names_and_link_labels_follow_the_wiki_spec012_ac14(client, base):
+    # spec 012 AC-14
+    title = "(Example) Été: Q1 & Q2"
+    top = post(client, "/initiatives", {"title": title})
+    assert (top["id"], top["title"]) == ("initiative-example-ete-q1-q2", title)
+    epic = post(client, "/obsidian/epics", {"initiativeId": top["id"], "title": "Beds [new]"})
+    assert (epic["id"], epic["initiativeId"]) == ("epic-beds-new", top["id"])
+    story = post(client, "/stories", {"epicId": epic["id"], "title": "Dig"})
+    path = base / "garden" / NOTES / "epic-beds-new" / "story-dig.md"
+    text = path.read_text(encoding="utf-8")
+    assert '\nParent: "[[epic-beds-new|Beds (new)]]"\n' in text
+    assert f'\nProject: "[[initiative-example-ete-q1-q2|{title}]]"\n' in text
+    assert "[[{" not in text
+    client.patch(f"{BASE}/obsidian/epics/{epic['id']}", json={"title": "Raised"})
+    assert '\nParent: "[[epic-beds-new|Raised]]"\n' in path.read_text(encoding="utf-8")
+    assert client.get(f"{BASE}/obsidian/stories/{story['id']}").json()["epicId"] == epic["id"]
+    assert client.post(f"{BASE}/initiatives", json={"title": "(!)"}).status_code == 422
 
 
 def test_a_title_is_the_heading_not_the_id_spec012_ac8(client, base):

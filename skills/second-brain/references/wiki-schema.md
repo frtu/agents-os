@@ -27,6 +27,7 @@ Three directories, three roles:
 
 **Projects** — all content related to time-bounded development work:
 - `wiki/projects/initiative-{initiative-name}/` — transversal initiatives (e.g., kafka-migration, sso-enforcement)
+- `wiki/projects/epic-{epic-name}/` — an epic of an initiative or product, with its stories, bugs and tasks (e.g., schema-registry-rollout); its page links to its initiative in `Parent`
 - `wiki/projects/product-{product-name}/` — product or platform (e.g., search-platform)
 - `wiki/projects/product-{product-name}/{project-name}/` — specific project to create or extend product capabilities
 

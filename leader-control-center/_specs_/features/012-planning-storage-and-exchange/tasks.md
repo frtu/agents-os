@@ -11,3 +11,4 @@
 - [x] T050 Lists by Epic, export, keys on notes, push with children (FR-10 … FR-13)
 - [x] T060 Skill `jira-sync`; `management` updated
 - [x] T070 Amend area specs and docs; tests, one per AC; full suites
+- [x] T080 Names and links of notes follow the wiki conventions (FR-14)

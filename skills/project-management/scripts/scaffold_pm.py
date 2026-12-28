@@ -67,7 +67,8 @@ def scaffold_page(notes_dir: Path, name: str, force: bool, kind: str = "project"
                   parent: str = "", project: str = "", parent_path: Path | None = None,
                   base_name: str = DEFAULT_BASE_NAME, owner: str = "",
                   products: list[str] | None = None, title: str = "",
-                  values: dict[str, str] | None = None, vault: Path | None = None) -> dict:
+                  values: dict[str, str] | None = None, vault: Path | None = None,
+                  parent_title: str = "", project_title: str = "") -> dict:
     """Create one page of the given kind, placed per the placement convention;
     return a status dict."""
     stem = lib.prefixed_stem(kind, name)
@@ -79,7 +80,8 @@ def scaffold_page(notes_dir: Path, name: str, force: bool, kind: str = "project"
         return {"name": stem, "status": "skipped-exists", "path": str(path)}
     text = lib.page(stem, kind, parent, project, base_name,
                     lib.owner_value(owner, notes_dir), title=title or name, products=products,
-                    product=lib.product_value(products or [], notes_dir))
+                    product=lib.product_value(products or [], notes_dir),
+                    parent_title=parent_title, project_title=project_title)
     if values:
         text = lib.set_properties(text, values)
     problems = lib.validate_page(text)
@@ -112,16 +114,24 @@ def change_page(vault: Path, name: str, values: dict[str, str], kind: str = "",
         return {**result, "status": "unchanged"}
     if dry_run:
         return {**result, "status": "dry-run"}
+    if title:  # the links to this page show its title: its own Project, its children
+        new = lib.relabel(new, {path.stem: title})
     write_atomic(path, lib.set_properties(new, {"Last Updated": date.today().isoformat()}))
+    for other in lib.scan_vault(vault) if title else []:
+        before = other.read_bytes().decode("utf-8")
+        after = lib.relabel(before, {path.stem: title})
+        if after != before:
+            write_atomic(other, after)
     return {**result, "status": "deleted" if lib.DELETED in values else "modified",
             "properties": sorted(values)}
 
 
 def convert(vault: Path, notes_dir: Path, dry_run: bool = False) -> list[dict]:
-    """Bring the pages of notes_dir to the current labels and folders. Only pages
+    """Bring the pages of notes_dir to the current labels, link labels and folders. Only pages
     lying directly in notes_dir move; names do not change, so links by name hold.
     Bases get the current labels in their filters."""
     pages = lib.scan_vault(notes_dir)
+    titles = {p.stem: lib.title_of(p.read_text(encoding="utf-8")) for p in pages}
     moves = {}
     for path in pages:
         if path.parent != notes_dir:
@@ -136,6 +146,7 @@ def convert(vault: Path, notes_dir: Path, dry_run: bool = False) -> list[dict]:
     for path in pages:
         text = path.read_bytes().decode("utf-8")
         new, unknown = lib.convert_labels(text)
+        new = lib.relabel(new, titles)
         target = moves.get(path, path.parent) / path.name
         result = {"name": path.stem, "path": str(target)}
         if unknown:
@@ -382,7 +393,9 @@ def main(argv: list[str] | None = None) -> int:
         results.append(scaffold_page(notes_dir, name, args.force, args.kind,
                                      parent_stem or args.parent, project, parent_path,
                                      args.base_name, args.owner, args.product_line,
-                                     args.title, args.values, Path(args.vault)))
+                                     args.title, args.values, Path(args.vault),
+                                     lib.title_at(Path(args.vault), parent_stem),
+                                     lib.title_at(Path(args.vault), project)))
 
     for tracker, pages in (("portfolio", args.portfolio), ("product", args.product)):
         for page in pages:
